@@ -30,13 +30,25 @@ typedef socklen_t tSDL_socket_len;
 #define SOCKET_ERROR -1
 #endif
 
+/* Networking is gated off in the macOS build (user decision 2026-11-15): the transport is
+   Winsock/IPX-shaped (AF_IPX plus IPX node bytes read out of a sockaddr_in) and has no macOS
+   equivalent. Every entry point keeps its symbol and fails cleanly, so 01-network.c still links
+   unchanged and single-player is unaffected. Drop this define to re-enable the real code. */
+#if defined(SDL_PLATFORM_MACOS)
+#define REC2_NET_STUBBED 1
+#endif
+
 #define BROADCAST_HEADER "CAR2MSG"
 #define JOINABLE_GAMES_CAPACITY 16
+
+/* gPtr_local_address has to stay dereferenceable even when networking is stubbed
+   (01-network.c PDNetExtractPlayerID reads its node bytes); the real setup overwrites it. */
+static struct sockaddr_in gNet_default_address;
 
 int gMsg_header_strlen;
 struct sockaddr_in gLocal_address;
 struct sockaddr_in gLocal_address_2;
-struct sockaddr_in *gPtr_local_address;
+struct sockaddr_in *gPtr_local_address = &gNet_default_address;
 struct sockaddr_in gListen_address;
 struct sockaddr_in *gPtr_listen_address;
 struct sockaddr_in gBroadcast_address;
@@ -70,6 +82,7 @@ void PDNetObtainSystemUserName(char *pName, int pMax_length) {
 #endif
 }
 
+#ifndef REC2_NET_STUBBED
 #ifndef SDL_PLATFORM_WINDOWS
 #define WSAEWOULDBLOCK EWOULDBLOCK
 #define MAKEWORD(A,B) ((A)<<8)|((B)<<0)
@@ -419,6 +432,85 @@ void PDNetEndJoinList(void) {
     }
     gJoinable_games = NULL;
 }
+
+#else /* REC2_NET_STUBBED */
+
+/* macOS build: no IPX/UDP transport yet. Same symbols, so 01-network.c links and the single
+   player game never reaches them (PDNetInitialise fails, which is what "no network" means). */
+
+int PDNetInitialise(void) {
+    return -1;
+}
+
+int PDNetShutdown(void) {
+    return 0;
+}
+
+int PDNetJoinGame(tNet_game_details* pGame_details, const char *pName) {
+    (void)pGame_details;
+    (void)pName;
+    return -1;
+}
+
+void PDNetHostFinishGame(void) {
+}
+
+void PDNetLeaveGame(void) {
+}
+
+void MakeMessageToSend(int pMessage_type) {
+    (void)pMessage_type;
+}
+
+int GetMessageTypeFromMessage(const char *pMessage_str) {
+    (void)pMessage_str;
+    return -1;
+}
+
+int SameEthernetAddress(struct sockaddr_in *pAddr_ipx1, struct sockaddr_in *pAddr_ipx2) {
+    (void)pAddr_ipx1;
+    (void)pAddr_ipx2;
+    return 0;
+}
+
+int ReceiveHostResponses(void) {
+    return 0;
+}
+
+int BroadcastMessage(void) {
+    return 0;
+}
+
+int PDNetGetNextJoinGame(tNet_game_details *pGame, int pIndex) {
+    (void)pGame;
+    (void)pIndex;
+    return 0;
+}
+
+int PDNetGetHeaderSize(void) {
+    return 0;
+}
+
+tNet_message *PDNetGetNextMessage(tNet_game_details *pDetails, void **pSender_address) {
+    (void)pDetails;
+    (void)pSender_address;
+    return NULL;
+}
+
+int PDNetSendMessageToAddress(tNet_game_details *pDetails, tNet_message *pMessage, void *pAddress) {
+    (void)pDetails;
+    (void)pMessage;
+    (void)pAddress;
+    return -1;
+}
+
+void PDNetStartProducingJoinList(void) {
+}
+
+void PDNetEndJoinList(void) {
+}
+
+#endif /* REC2_NET_STUBBED */
 
 tS3_error_codes C2_HOOK_FASTCALL PDS3StartMidiChannel(tS3_channel *pChannel) {
     return eS3_error_memory;
