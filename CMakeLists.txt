@@ -170,7 +170,10 @@ endfunction()
 
 add_subdirectory(src/brender)
 add_subdirectory(src/carma2)
-add_subdirectory(src/launcher)
+# The launcher is a Win32 GUI program (windows.h, resources).
+if(WIN32)
+    add_subdirectory(src/launcher)
+endif()
 
 set(CARM2_LOCATION "" CACHE FILEPATH "Path of Carmageddon II")
 if(CARM2_LOCATION)
