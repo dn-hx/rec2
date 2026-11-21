@@ -12,7 +12,9 @@
 #include "devpmsys.h"
 #include "object.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <stdlib.h>
 
@@ -201,10 +203,18 @@ br_error C2_HOOK_CDECL DevicePixelmapD3DAllocateMode(br_device_d3d* dev, br_outp
     if (hWnd == NULL) {
         return 0xa001;
     }
+#ifdef _WIN32
     window_width = GetSystemMetrics(SM_CXSCREEN);
     window_height = GetSystemMetrics(SM_CYSCREEN);
     SetForegroundWindow(hWnd);
     MoveWindow(hWnd, 0, 0, window_width, window_height, TRUE);
+#else
+    /* The SDL window is sized and shown by the platform layer. */
+    window_width = 0;
+    window_height = 0;
+    (void)window_width;
+    (void)window_height;
+#endif
 
     C2_HOOK_BUG_ON(sizeof(br_device_pixelmap_d3d) != 0x5c);
 

@@ -5,9 +5,15 @@
 
 #include "c2_hooks.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <ddraw.h>
 #include <d3d.h>
+#else
+/* No DirectX outside Windows: d3dport.h declares the DirectDraw/Direct3D 5 subset used by this driver,
+ * implemented over OpenGL by d3dgl.c. */
+#include "d3dport.h"
+#endif
 
 #define QUEUE_RENDER_STATE(TYPE, VALUE) do {                                            \
         gQueued_render_states[gCount_queued_render_states].type = (TYPE);     \

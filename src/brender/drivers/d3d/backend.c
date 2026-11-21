@@ -8,9 +8,11 @@
 #include <stdlib.h>
 #include "c2_string.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <d3d.h>
 #include <ddraw.h>
+#endif
 
 typedef HRESULT WINAPI tDirectDrawCreate(GUID FAR *lpGUID, LPDIRECTDRAW FAR *lplpDD, IUnknown FAR *pUnkOuter );
 typedef HRESULT WINAPI tDirectDrawEnumerateA(LPDDENUMCALLBACKA lpCallback, LPVOID lpContext);
@@ -656,6 +658,7 @@ void C2_HOOK_CDECL RestoreSurface(LPDIRECTDRAWSURFACE lpddSurface) {
     }
 }
 
+#ifdef _WIN32
 // FUNCTION: D3D 0x10004f30
 LRESULT CALLBACK D3DWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
@@ -682,6 +685,7 @@ LRESULT CALLBACK D3DWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
     return gOriginal_wndproc(hWnd, uMsg, wParam, lParam);
 }
+#endif
 
 // FUNCTION: D3D 0x10005e20
 void C2_HOOK_CDECL d3d_debug_printf(const char* format, ...) {
@@ -781,6 +785,11 @@ BOOL CALLBACK DDEnumCallback(GUID* lpDriverGuid, LPSTR lpDriverName, LPSTR lpDri
 }
 
 // FUNCTION: D3D 0x10001f90
+#ifndef _WIN32
+void C2_HOOK_CDECL d3d_read_registry(void) {
+    /* No registry outside Windows: the driver and device GUIDs stay unset. */
+}
+#else
 void C2_HOOK_CDECL d3d_read_registry(void) {
     HKEY key;
     DWORD type;
@@ -834,6 +843,7 @@ void C2_HOOK_CDECL d3d_read_registry(void) {
     RegCloseKey(key);
     gRegister_guid_valid = 1;
 }
+#endif
 
 // FUNCTION: D3D 0x10005080
 int C2_HOOK_CDECL DetectD3DDevices(void) {
@@ -844,6 +854,7 @@ int C2_HOOK_CDECL DetectD3DDevices(void) {
     for (i = 0; i < BR_ASIZE(gCurrent_render_states); i++) {
         gCurrent_render_states[i].initialized = 0;
     }
+#ifdef _WIN32
     gActive_window = GetActiveWindow();
     if (gOriginal_wndproc == NULL) {
 #ifdef _M_IX86
@@ -852,9 +863,13 @@ int C2_HOOK_CDECL DetectD3DDevices(void) {
         gOriginal_wndproc = (WNDPROC)SetWindowLongPtrA(gActive_window, GWLP_WNDPROC, (LONG_PTR)D3DWndProc);
 #endif
     }
+#else
+    gActive_window = d3dgl_get_window();
+#endif
     d3d_debug_printf("Jims Brender driver for D3D  version 0.0.1");
     d3d_debug_printf("------------------------------------------");
     d3d_debug_printf("Compile with #define NOCONSOLE to remove these messages");
+#ifdef _WIN32
     gModule_ddraw = LoadLibraryA("DDRAW");
     if (gModule_ddraw == NULL) {
         return 0;
@@ -867,6 +882,10 @@ int C2_HOOK_CDECL DetectD3DDevices(void) {
     if (gDirectDrawEnumerateA == NULL) {
         return 0;
     }
+#else
+    gDirectDrawCreate = d3dgl_DirectDrawCreate;
+    gDirectDrawEnumerateA = d3dgl_DirectDrawEnumerateA;
+#endif
     d3d_debug_printf("Got proc details %d", gError_code);
     d3d_read_registry();
     gCount_ddraw_drivers = 0;
