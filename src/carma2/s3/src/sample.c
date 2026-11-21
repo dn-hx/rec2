@@ -4,7 +4,14 @@
 #include "resource.h"
 
 #include "platform.h"
+#ifdef _WIN32
 #include <dsound.h>
+#else
+/* No DirectSound outside Windows: sample playback is a no-op until an SDL audio backend exists. */
+typedef struct IDirectSoundBuffer IDirectSoundBuffer;
+#define IDirectSoundBuffer_Play(pBuffer, pReserved, pPriority, pFlags) ((void)(pBuffer), (void)(pFlags))
+#define IDirectSoundBuffer_SetCurrentPosition(pBuffer, pPosition) ((void)(pBuffer))
+#endif
 
 #include <brender/brender.h>
 #include "rec2_types.h"

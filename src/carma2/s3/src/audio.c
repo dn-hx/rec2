@@ -2145,6 +2145,7 @@ int C2_HOOK_FASTCALL S3MIDILoadSong2(tS3_channel* pChannel) {
 
 extern int gPDS3_midi_playing;
 
+#ifdef _WIN32
 // FUNCTION: CARMA2_HW 0x00569d01
 int C2_HOOK_FASTCALL PDS3CloseMidiChannel(tS3_channel* pChannel) {
     uintptr_t mciDevice;
@@ -2156,6 +2157,15 @@ int C2_HOOK_FASTCALL PDS3CloseMidiChannel(tS3_channel* pChannel) {
     }
     return 0;
 }
+
+#else
+/* No MCI outside Windows: MIDI control entry points do nothing. */
+int C2_HOOK_FASTCALL PDS3CloseMidiChannel(tS3_channel* pChannel) {
+    (void) pChannel;
+    return 0;
+}
+
+#endif
 
 // FUNCTION: CARMA2_HW 0x00569d3f
 int C2_HOOK_FASTCALL S3SetMIDIVolume2(tS3_channel* pChannel, int pVolume) {
@@ -2173,6 +2183,7 @@ int C2_HOOK_FASTCALL FUN_00569d5a(int pVolume) {
     return 0;
 }
 
+#ifdef _WIN32
 // GLOBAL: CARMA2_HW 0x007a00a0
 MCI_SET_PARMS gPDS3_mci_audio_parms;
 
@@ -2216,6 +2227,24 @@ int C2_HOOK_FASTCALL PDS3UnmuteMidiChannel(tS3_channel* pChannel) {
     }
     return 0;
 }
+
+#else
+int C2_HOOK_FASTCALL PDApplyFrequencyMidi(tS3_channel* pChannel, int pPitch) {
+    (void) pChannel;
+    (void) pPitch;
+    return 0;
+}
+
+int C2_HOOK_FASTCALL PDS3MuteMidiChannel(tS3_channel* pChannel) {
+    (void) pChannel;
+    return 0;
+}
+
+int C2_HOOK_FASTCALL PDS3UnmuteMidiChannel(tS3_channel* pChannel) {
+    (void) pChannel;
+    return 0;
+}
+#endif
 
 // FUNCTION: CARMA2_HW 0x0056a280
 int C2_HOOK_FASTCALL S3ServiceSpatialSound(tS3_channel* pChannel) {

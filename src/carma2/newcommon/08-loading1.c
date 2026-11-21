@@ -27,7 +27,9 @@
 
 #include <ctype.h>
 #include <stdarg.h>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include "c2_string.h"
 #include "10-loading2.h"
 #include "01-network.h"
@@ -1262,6 +1264,12 @@ int C2_HOOK_FASTCALL GetRegisterSourceLocation(char* pSource_location) {
 
 // PARTIAL 8.57%: DRfopen 0x00491170 [rec2-worker] - frame size mismatch (ours 0x464 vs orig 0x560), missing code in most sections, structure diffs in S01, S06, S14, S16
 
+#ifndef _WIN32
+/* No registry or CD-install lookup outside Windows: open the file directly. */
+FILE* C2_HOOK_FASTCALL DRfopen(const char* pFilename, const char* pMode) {
+    return PFfopen(pFilename, pMode);
+}
+#else
 // FUNCTION: CARMA2_HW 0x00491170
 FILE* C2_HOOK_FASTCALL DRfopen(const char* pFilename, const char* pMode) {
     HKEY hKey;
@@ -1966,6 +1974,7 @@ LAB_0049186a:
     }
     return (FILE*)hKey;
 }
+#endif
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
