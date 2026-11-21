@@ -76,6 +76,7 @@ typedef void C2_HOOK_FASTCALL tForEachPedestrian_cbfn(tPedestrian*, tCar_spec*, 
 typedef void C2_HOOK_FASTCALL material_cbfn(br_material*);
 typedef int C2_HOOK_FASTCALL tMaterialMaybeUpdate_cbfn(br_material*);
 typedef int C2_HOOK_FASTCALL tEnumCollision_cbfn(tPhysics_object* pCollision_info, void* pUser_data);
+typedef int C2_HOOK_FASTCALL tNonCarSnapOffCallback(tPhysics_object* pObject);
 typedef void C2_HOOK_FASTCALL tAddToJoinListProc(tNet_game_details*);
 typedef int C2_HOOK_FASTCALL tARScanBuffer_callback(tPipe_chunk*, int, tU32);
 typedef int C2_HOOK_FASTCALL tARScanBuffer_time_check(tU32);
@@ -4268,7 +4269,16 @@ typedef struct tPhysics_object {
     tPhysics_joint* physics_joint1;
     tPhysics_joint* physics_joint2;
     tU8 uid;
-    undefined field_0x191[11];
+    undefined field_0x191[3];
+#if defined(__LP64__) || defined(_WIN64)
+    /* The original stores two 32-bit function pointers here; on LP64 they become ids
+     * dispatched through CallNonCarSnapCallback() (00-car.c). */
+    tU32 field_0x194;
+    tU32 field_0x198;
+#else
+    tNonCarSnapOffCallback* field_0x194;
+    tNonCarSnapOffCallback* field_0x198;
+#endif
     int flags;
     int field_0x1a0;
     undefined4 field_0x1a4;

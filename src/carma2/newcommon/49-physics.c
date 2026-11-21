@@ -5393,9 +5393,15 @@ int C2_HOOK_FASTCALL ClampObjectSpin(tPhysics_object* pObject) {
             other->omega.v[2] = other->omega.v[2] / (2.f * t);
         }
         FUN_004bc8e0(pObject, t * t);
-        if (*(int*)((tU8*)pObject + 0x198) != 0) {
-            ((int (C2_HOOK_FASTCALL *)(tPhysics_object*))*(int*)((tU8*)pObject + 0x198))(pObject);
+#if defined(__LP64__) || defined(_WIN64)
+        if (pObject->field_0x198 != 0) {
+            CallNonCarSnapCallback(pObject, pObject->field_0x198);
         }
+#else
+        if (pObject->field_0x198 != NULL) {
+            pObject->field_0x198(pObject);
+        }
+#endif
         return 1;
     }
     return 0;

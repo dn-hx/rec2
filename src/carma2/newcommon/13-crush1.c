@@ -2542,7 +2542,7 @@ void C2_HOOK_FASTCALL QueueCarCrush(tCar_spec* pCar, int pChain_count, br_vector
     br_vector3 average;
     br_vector3 scaled_force;
 
-    if (pCar->car_crush_spec == NULL || *(int*)((tU8*)pCar + 0x1b4) != 0 || pCar->car_crush_spec->field_0x4b8 != 0) {
+    if (pCar->car_crush_spec == NULL || pCar->invulnerable_no_crushage != 0 || pCar->car_crush_spec->field_0x4b8 != 0) {
         return;
     }
     force_length = (float)sqrt((double)(pForce->v[0] * pForce->v[0] + pForce->v[2] * pForce->v[2] + pForce->v[1] * pForce->v[1]));
@@ -3192,7 +3192,7 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
                     } else if (*(int*)((tU8*)crush + 0x494) != 8) {
                         PipeSingleRelink(0, child);
                         BrActorRemove(child);
-                        *(br_actor**)((tU8*)crush + 0x498 + *(int*)((tU8*)crush + 0x494) * 4) = child;
+                        ((br_actor**)((tU8*)crush + 0x498))[*(int*)((tU8*)crush + 0x494)] = child;
                         (*(int*)((tU8*)crush + 0x494))++;
                     }
                 }
@@ -3490,7 +3490,7 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
             if (*(int*)((tU8*)child_car->car_crush_spec + 0x494) != 8) {
                 PipeSingleRelink(0, child_actor);
                 BrActorRemove(child_actor);
-                *(br_actor**)((tU8*)child_car->car_crush_spec + 0x498 + *(int*)((tU8*)child_car->car_crush_spec + 0x494) * 4) = child_actor;
+                ((br_actor**)((tU8*)child_car->car_crush_spec + 0x498))[*(int*)((tU8*)child_car->car_crush_spec + 0x494)] = child_actor;
                 (*(int*)((tU8*)child_car->car_crush_spec + 0x494))++;
             }
             *(tDriver*)((tU8*)child_info + 0xc) = 0;
@@ -5372,7 +5372,7 @@ tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, b
     int flag;
     int j;
 
-    if (*(int*)((char*)pCar + 0x1b4) != 0
+    if (pCar->invulnerable_no_crushage != 0
             || pCar->car_crush_spec == NULL
             || pCar->car_crush_spec->field_0x4b8 != 0
             || (user = pActor->user) == NULL
@@ -5675,8 +5675,7 @@ void C2_HOOK_FASTCALL BendCar(tCar_spec* pCar, br_angle pAngle_x, br_angle pAngl
     int i;
 
     car_crush = pCar->car_crush_spec;
-    /* UNCERTAIN: offset 0x1b4 of tCar_spec has no name in rec2_types.h */
-    if (car_crush != NULL && *(int*)((char*)pCar + 0x1b4) == 0 && car_crush->field_0x144 == 0) {
+    if (car_crush != NULL && pCar->invulnerable_no_crushage == 0 && car_crush->field_0x144 == 0) {
         z = pArg5->v[2];
         for (i = 0; i < car_crush->field_0x270; i++) {
             user = (tPhysics_object**)car_crush->field_0x274[i].field_0x0->user;
@@ -7091,7 +7090,7 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
     int zero;
 
     *pArg4 = 0;
-    if (*(int*)((char*)pCar + 0x1b4) != 0) {
+    if (pCar->invulnerable_no_crushage != 0) {
         goto fail;
     }
     if (pCar->car_crush_spec == NULL) {
@@ -7171,7 +7170,7 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
             if (*(int*)((tU8*)child_crush_spec + 0x494) != 8) {
                 PipeSingleRelink(0, child_actor);
                 BrActorRemove(child_actor);
-                *(br_actor**)((tU8*)child_crush_spec + 0x498 + *(int*)((tU8*)child_crush_spec + 0x494) * 4) = child_actor;
+                ((br_actor**)((tU8*)child_crush_spec + 0x498))[*(int*)((tU8*)child_crush_spec + 0x494)] = child_actor;
                 (*(int*)((tU8*)child_crush_spec + 0x494))++;
             }
             *(tDriver*)&child_info->field_0xc = eDriver_non_car_unused_slot;
@@ -7291,7 +7290,7 @@ bit_found:
         centre.v[2] = (pArg6->max.v[2] + pArg6->min.v[2]) * 0.5f;
         LazyMoveModel(user->models[0], &centre);
     }
-    *(int*)((tU8*)pCar + 0xe24) = 0;
+    pCar->use_shell_model = 0;
     flap_data = crush_data->flap_data;
     if (flap_data != NULL) {
         flap_data->field_0x0 = 1;
