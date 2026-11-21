@@ -598,8 +598,8 @@ void C2_HOOK_FASTCALL ProcessModelFaceMaterials2(br_model* pModel, material_cbfn
 
                 /* FIXME: can this inner loop be removed? */
                 for (j = 0; j < pModel->prepared->groups[i].nfaces; j++) {
-                    if (*pModel->prepared->groups[i].face_colours.materials != NULL) {
-                        pCallback(*pModel->prepared->groups[i].face_colours.materials);
+                    if (V11GROUP_MATERIAL(pModel->prepared->groups[i]) != NULL) {
+                        pCallback(V11GROUP_MATERIAL(pModel->prepared->groups[i]));
                     }
                 }
             }

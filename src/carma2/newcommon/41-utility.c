@@ -1285,7 +1285,7 @@ void C2_HOOK_FASTCALL DRModelUpdateAndKevificateMaterials(br_model* pModel, br_u
         for (i = 0; i < V11MODEL(pModel)->ngroups; i++) {
 
             v11g = &V11MODEL(pModel)->groups[i];
-            *v11g->face_colours.materials = pModel->faces[*v11g->face_user].material;
+            V11GROUP_MATERIAL(*v11g) = pModel->faces[*v11g->face_user].material;
         }
     }
 }

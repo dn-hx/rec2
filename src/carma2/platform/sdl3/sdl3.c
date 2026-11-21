@@ -15,6 +15,7 @@
 #include "platform.h"
 #include "41-utility.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 
 #ifdef SDL_PLATFORM_WINDOWS
@@ -101,9 +102,130 @@ char gExtendedAsciiToNormalAscii[128] = {
     'd', '}',  'o',  'o', 'o',  'o', 'o', '/', '0', 'u', 'u', 'u', 'u', 'y', 'b', 'y',
 };
 
+/*
+ * Test aid: REC2_INPUT_SCRIPT=<file> injects input. Each line is "<milliseconds since start> <verb> <a> <b>":
+ *   move <x> <y>       move the mouse
+ *   click <x> <y>      move, press the left button, release it 150 ms later
+ *   keydown <scancode> 0   hold a key (SDL scancode, Return is 40)
+ *   keyup <scancode> 0     release it
+ * Blank lines and lines starting with # are ignored.
+ */
+#define REC2_SCRIPT_MAX 512
+enum { kScript_move, kScript_mouse_down, kScript_mouse_up, kScript_key_down, kScript_key_up };
+typedef struct {
+    Uint64 time_ms;
+    int verb;
+    float a;
+    float b;
+    int done;
+} tScript_step;
+static tScript_step gScript_steps[REC2_SCRIPT_MAX];
+static int gScript_count = -1;
+
+static void AddScriptStep(Uint64 pTime, int pVerb, float pA, float pB) {
+    if (gScript_count < REC2_SCRIPT_MAX) {
+        gScript_steps[gScript_count].time_ms = pTime;
+        gScript_steps[gScript_count].verb = pVerb;
+        gScript_steps[gScript_count].a = pA;
+        gScript_steps[gScript_count].b = pB;
+        gScript_steps[gScript_count].done = 0;
+        gScript_count += 1;
+    }
+}
+
+static void LoadInputScript(void) {
+    const char* path;
+    FILE* f;
+    char line[128];
+
+    gScript_count = 0;
+    path = getenv("REC2_INPUT_SCRIPT");
+    if (path == NULL) {
+        return;
+    }
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        unsigned long long t;
+        char verb[16];
+        float a;
+        float b;
+
+        if (line[0] == '#' || sscanf(line, "%llu %15s %f %f", &t, verb, &a, &b) != 4) {
+            continue;
+        }
+        if (strcmp(verb, "click") == 0) {
+            AddScriptStep(t, kScript_move, a, b);
+            AddScriptStep(t + 20, kScript_mouse_down, a, b);
+            AddScriptStep(t + 170, kScript_mouse_up, a, b);
+        } else if (strcmp(verb, "move") == 0) {
+            AddScriptStep(t, kScript_move, a, b);
+        } else if (strcmp(verb, "keydown") == 0) {
+            AddScriptStep(t, kScript_key_down, a, b);
+        } else if (strcmp(verb, "keyup") == 0) {
+            AddScriptStep(t, kScript_key_up, a, b);
+        }
+    }
+    fclose(f);
+}
+
+static void RunInputScript(void) {
+    int i;
+    Uint64 now;
+
+    if (gScript_count < 0) {
+        LoadInputScript();
+    }
+    now = SDL_GetTicks();
+    for (i = 0; i < gScript_count; i++) {
+        SDL_Event e;
+        tScript_step* step = &gScript_steps[i];
+
+        if (step->done || now < step->time_ms) {
+            continue;
+        }
+        step->done = 1;
+        SDL_zero(e);
+        switch (step->verb) {
+        case kScript_move:
+            e.type = SDL_EVENT_MOUSE_MOTION;
+            e.motion.timestamp = SDL_GetTicksNS();
+            e.motion.x = step->a;
+            e.motion.y = step->b;
+            SDL_PushEvent(&e);
+            break;
+        case kScript_mouse_down:
+        case kScript_mouse_up:
+            e.type = (step->verb == kScript_mouse_down) ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            e.button.timestamp = SDL_GetTicksNS();
+            e.button.button = 1;
+            e.button.down = (step->verb == kScript_mouse_down);
+            e.button.x = step->a;
+            e.button.y = step->b;
+            SDL_PushEvent(&e);
+            break;
+        case kScript_key_down:
+        case kScript_key_up: {
+            int count = 0;
+            bool* state = (bool*)SDL_GetKeyboardState(&count);
+
+            /* SDL derives this array from real key events only, so set it directly */
+            if (state != NULL && (int)step->a >= 0 && (int)step->a < count) {
+                state[(int)step->a] = (step->verb == kScript_key_down);
+            }
+            break;
+        }
+        }
+        break; /* one step per service call, so the game sees every change */
+    }
+}
+
 void SDL3ServiceMessages(void) {
     SDL_Event event;
 
+    RunInputScript();
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_MOUSE_MOTION) {
             gPD_mouse_position_x = event.motion.x;

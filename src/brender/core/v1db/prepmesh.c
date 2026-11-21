@@ -226,6 +226,9 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
 
         gp->faces = &v11f[f];
         gp->face_colours.colours = &v11fcolours[f];
+#if defined(__LP64__) || defined(_WIN64)
+        gp->world_material = NULL;
+#endif
         gp->face_user = &v11fuser[f];
         if (sorted_faces[f]->material == NULL) {
             gp->stored = NULL;

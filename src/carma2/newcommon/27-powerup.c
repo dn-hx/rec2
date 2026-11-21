@@ -195,6 +195,14 @@ float gMutant_speed;
    corrupting gApplication_path and crashing MungeBoxObject on a NULL TAILLINK model (rec2.exe 08:05). */
 // GLOBAL: CARMA2_HW 0x006a0960
 tRepulse_link gRepulse_links[6] = { 0 };
+/* The original loops until the address of the array element reaches the global that follows the array in
+ * memory, which does not hold (and truncates addresses) on 64-bit hosts: the array has 6 entries. */
+#if defined(__LP64__) || defined(_WIN64)
+#define REPULSE_LINK_INDEX_VALID(I) ((I) < (int)REC2_ASIZE(gRepulse_links))
+#else
+#define REPULSE_LINK_INDEX_VALID(I) ((int)&gRepulse_links[I].actor < (int)&gINT_006a0a5c)
+#endif
+
 
 // GLOBAL: CARMA2_HW 0x006a0a50
 tU8* gRace_powerup_respawn_bools = NULL;
@@ -2177,7 +2185,12 @@ void C2_HOOK_FASTCALL InitPowerups(void) {
     tPhysics_object* parent_collision_info;
     tPath_name the_path;
     tTWTVFS twt;
+#if defined(__LP64__) || defined(_WIN64)
+    /* the padded tail view only has the 32-bit stride; walk the real array on 64-bit hosts */
+    tRepulse_link* link;
+#else
     tRepulse_link_tail* link;
+#endif
 
     repulse = LoadPixelmap("REPULSE.PIX");
     if (!repulse) {
@@ -2185,7 +2198,11 @@ void C2_HOOK_FASTCALL InitPowerups(void) {
     }
     BrMapAdd(repulse);
 
+#if defined(__LP64__) || defined(_WIN64)
+    link = &gRepulse_links[0];
+#else
     link = (tRepulse_link_tail*)&gRepulse_links[0].actor;
+#endif
     do {
         br_model* model;
         br_material* material;
@@ -2233,7 +2250,11 @@ void C2_HOOK_FASTCALL InitPowerups(void) {
         link->material = material;
         BrModelAdd(model);
         link++;
+#if defined(__LP64__) || defined(_WIN64)
+    } while (link < &gRepulse_links[REC2_ASIZE(gRepulse_links)]);
+#else
     } while ((int)link < (int)&gINT_006a0a5c);
+#endif
 
     parent_collision_info = NULL;
     PathCat(the_path, gApplication_path, "TAIL");
@@ -2446,7 +2467,7 @@ void C2_HOOK_FASTCALL ResetPowerups(void) {
             BrActorRemove(link->actor);
         }
         i++;
-    } while ((int)&gRepulse_links[i].actor < (int)&gINT_006a0a5c);
+    } while (REPULSE_LINK_INDEX_VALID(i));
     gNext_goody_time = 0;
 }
 
@@ -2588,7 +2609,7 @@ void C2_HOOK_FASTCALL ResetRepulseRay(void) {
         }
         link->time = 0;
         i++;
-    } while ((int)&gRepulse_links[i].actor < (int)&gINT_006a0a5c);
+    } while (REPULSE_LINK_INDEX_VALID(i));
 }
 // FUNCTION: CARMA2_HW 0x004da9d0
 void C2_HOOK_FASTCALL ToggleInventory(void) {

@@ -1952,7 +1952,7 @@ void C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pTrack_spec
                 gTrack_storage_space.models[i]->flags &= ~(BR_MODF_KEEP_ORIGINAL | BR_MODF_UPDATEABLE);
             }
             for (j = 0; j < V11MODEL(gTrack_storage_space.models[i])->ngroups; j++) {
-                material = V11MODEL(gTrack_storage_space.models[i])->groups[j].face_colours.materials[0] = gTrack_storage_space.models[i]->faces[*V11MODEL(gTrack_storage_space.models[i])->groups[j].face_user].material;
+                material = V11GROUP_MATERIAL(V11MODEL(gTrack_storage_space.models[i])->groups[j]) = gTrack_storage_space.models[i]->faces[*V11MODEL(gTrack_storage_space.models[i])->groups[j].face_user].material;
                 if (material != NULL) {
                     SmoothificateWorldMaterial(material);
                     if (material->index_shade == NULL) {

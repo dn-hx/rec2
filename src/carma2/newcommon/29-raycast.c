@@ -331,7 +331,7 @@ int C2_HOOK_FASTCALL DRModelPick2D_raycast(br_model* model, br_material* materia
     for (group = 0; group < V11MODEL(model)->ngroups; group++) {
         fp = V11MODEL(model)->groups[group].faces;
         for (f = 0; f < V11MODEL(model)->groups[group].nfaces; f++, fp++) {
-            this_material = V11MODEL(model)->groups[group].face_colours.materials[0];
+            this_material = V11GROUP_MATERIAL(V11MODEL(model)->groups[group]);
             if (this_material == NULL) {
                 this_material = material;
             }

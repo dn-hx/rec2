@@ -2970,7 +2970,20 @@ typedef struct v11group {
     br_uint_16 nvertices;
     br_uint_16 nedges;
     br_uint_16 unused_0x22;
+#if defined(__LP64__) || defined(_WIN64)
+    /* The 32-bit code keeps a track model group's material in the first face colour slot
+     * (face_colours.materials[0]), which holds one pointer there. A pointer takes two colour slots on 64-bit,
+     * so it lives in this field instead. */
+    br_material* world_material;
+#endif
 } v11group;
+
+/* A group's material: kept in the first face colour slot by the 32-bit code, in world_material on 64-bit */
+#if defined(__LP64__) || defined(_WIN64)
+#define V11GROUP_MATERIAL(GROUP) ((GROUP).world_material)
+#else
+#define V11GROUP_MATERIAL(GROUP) (*(GROUP).face_colours.materials)
+#endif
 
 typedef struct v11model {
     br_size_t size;

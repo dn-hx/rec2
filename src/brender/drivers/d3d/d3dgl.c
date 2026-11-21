@@ -190,6 +190,13 @@ static int find_handle(d3dgl_object* obj) {
             return i;
         }
     }
+    /* reuse the slot of a released object before growing the table */
+    for (i = 1; i <= G.count_handles; i++) {
+        if (G.handles[i] == NULL) {
+            G.handles[i] = obj;
+            return i;
+        }
+    }
     if (G.count_handles + 1 >= D3DGL_MAX_HANDLES) {
         return 0;
     }

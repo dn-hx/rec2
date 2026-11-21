@@ -53,7 +53,7 @@ void C2_HOOK_FASTCALL ActorFindFace(br_vector3* pPosition, br_vector3* pDir, br_
     if (gNearest_T < 100.f) {
         group = gNearest_face_group;
         BrVector3Copy(pNormal, &V11MODEL(gNearest_model)->groups[group].faces[gNearest_face].eqn);
-        *pMaterial = *V11MODEL(gNearest_model)->groups[group].face_colours.materials;
+        *pMaterial = V11GROUP_MATERIAL(V11MODEL(gNearest_model)->groups[group]);
         if (pActor != NULL) {
             *pActor = gNearest_actor;
         }
@@ -237,7 +237,7 @@ int C2_HOOK_FASTCALL DRModelPick2D__finteray(br_model* model, br_material* mater
     for (group = 0; group < V11MODEL(model)->ngroups; group++) {
         fp = V11MODEL(model)->groups[group].faces;
         for (f = 0; f < V11MODEL(model)->groups[group].nfaces; f++, fp++) {
-            this_material = *V11MODEL(model)->groups[group].face_colours.materials;
+            this_material = V11GROUP_MATERIAL(V11MODEL(model)->groups[group]);
             if (!this_material) {
                 this_material = material;
             }
@@ -1389,7 +1389,7 @@ int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* mode
                 face_list->normal.v[1] = face->eqn.v[1];
                 face_list->normal.v[2] = face->eqn.v[2];
             }
-            face_list->material = *model->prepared->groups[group].face_colours.materials;
+            face_list->material = V11GROUP_MATERIAL(model->prepared->groups[group]);
             if (face_list->material == NULL) {
                 face_list->material = model_material;
             }
