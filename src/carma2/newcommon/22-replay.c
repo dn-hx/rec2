@@ -807,7 +807,7 @@ void C2_HOOK_FASTCALL PedApplyPedFPChange(int field_0x0, tPipe_stack_word field_
 }
 
 // FUNCTION: CARMA2_HW 0x004ca680
-void C2_HOOK_FASTCALL PedApplyStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5, tU8 field_0x6, tU8 field_0x7, tU8 field_0x9, tU8 field_0xb, br_vector3* p0xc, br_vector3* p0x18, br_vector3* p0x24) {
+void C2_HOOK_FASTCALL PedApplyStatus(uintptr_t field_0x0, tU8 field_0x4, tU8 field_0x5, tU8 field_0x6, tU8 field_0x7, tU8 field_0x9, tU8 field_0xb, br_vector3* p0xc, br_vector3* p0x18, br_vector3* p0x24) {
     extern int C2_HOOK_FASTCALL MakeCharacterRenderable2(tPed_character_instance* pCharacter, int pIndex);
     extern int C2_HOOK_FASTCALL CharacterNoLongerRenderable(tPed_character_instance* pCharacter);
     extern void C2_HOOK_FASTCALL RecalculateOrientationOfRoot(tPed_character_instance* pPed);
@@ -1076,7 +1076,7 @@ void C2_HOOK_FASTCALL ARUndoShitMine(int field_0x0, br_vector3* pPos) {
 }
 
 // FUNCTION: CARMA2_HW 0x004df200
-void C2_HOOK_FASTCALL ARPowerupGot(int field_0x0, int field_0x4) {
+void C2_HOOK_FASTCALL ARPowerupGot(uintptr_t field_0x0, uintptr_t field_0x4) {
     tPowerup* powerup;
     tCar_spec* car;
 
@@ -1088,7 +1088,7 @@ void C2_HOOK_FASTCALL ARPowerupGot(int field_0x0, int field_0x4) {
 }
 
 // FUNCTION: CARMA2_HW 0x004df210
-void C2_HOOK_FASTCALL ARPowerupLose(int field_0x0, int field_0x4) {
+void C2_HOOK_FASTCALL ARPowerupLose(uintptr_t field_0x0, uintptr_t field_0x4) {
     tPowerup* powerup;
     tCar_spec* car;
 
@@ -1118,7 +1118,7 @@ void C2_HOOK_FASTCALL UndoInitialTail(void) {
 }
 
 // FUNCTION: CARMA2_HW 0x004e07d0
-void C2_HOOK_FASTCALL ARDoPowerupRespawn(int field_0x0, int field_0x4) {
+void C2_HOOK_FASTCALL ARDoPowerupRespawn(uintptr_t field_0x0, uintptr_t field_0x4) {
     ((br_actor*)(uintptr_t)field_0x0)->render_style = BR_RSTYLE_FACES;
 }
 

@@ -370,12 +370,12 @@ typedef struct {
 
 typedef struct {
     undefined4 field_0x0;
-    tPedestrian* ped;
-    br_actor* actor;
+    tU32 ped; /* PipeHandle */
+    tU32 actor; /* PipeHandle */
 } tPipe_ped_incident;
 
 typedef struct {
-    tPedestrian* ped;
+    tU32 ped; /* PipeHandle */
     br_vector3 positions[7];
 } tPipe_burning_ped;
 

@@ -62,7 +62,7 @@ extern void C2_HOOK_FASTCALL PedUndoPedMove(tPedestrian* pPed, int field_0x6, in
 
 extern void C2_HOOK_FASTCALL PedApplyPedFPChange(int field_0x0, tPipe_stack_word field_0x4);
 
-extern void C2_HOOK_FASTCALL PedApplyStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5, tU8 field_0x6, tU8 field_0x7, tU8 field_0x9, tU8 field_0xb, br_vector3* p0xc, br_vector3* p0x18, br_vector3* p0x24);
+extern void C2_HOOK_FASTCALL PedApplyStatus(uintptr_t field_0x0, tU8 field_0x4, tU8 field_0x5, tU8 field_0x6, tU8 field_0x7, tU8 field_0x9, tU8 field_0xb, br_vector3* p0xc, br_vector3* p0x18, br_vector3* p0x24);
 
 extern void C2_HOOK_FASTCALL PedUndoStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5, tU8 field_0x6, tU8 field_0x7, tU8 field_0x8, tU8 field_0xa, br_vector3* p0xc, br_vector3* p0x18, br_vector3* p0x24);
 
@@ -94,13 +94,13 @@ extern void C2_HOOK_FASTCALL ARDoShitMine(int field_0x0, br_vector3* pPos);
 
 extern void C2_HOOK_FASTCALL ARUndoShitMine(int field_0x0, br_vector3* pPos);
 
-extern void C2_HOOK_FASTCALL ARPowerupGot(int field_0x0, int field_0x4);
+extern void C2_HOOK_FASTCALL ARPowerupGot(uintptr_t field_0x0, uintptr_t field_0x4);
 
-extern void C2_HOOK_FASTCALL ARPowerupLose(int field_0x0, int field_0x4);
+extern void C2_HOOK_FASTCALL ARPowerupLose(uintptr_t field_0x0, uintptr_t field_0x4);
 
 extern void C2_HOOK_FASTCALL DoInitialTail(void);
 
-extern void C2_HOOK_FASTCALL ARDoPowerupRespawn(int field_0x0, int field_0x4);
+extern void C2_HOOK_FASTCALL ARDoPowerupRespawn(uintptr_t field_0x0, uintptr_t field_0x4);
 
 extern void C2_HOOK_FASTCALL ARUndoPowerupRespawn(int field_0x0, int field_0x4);
 

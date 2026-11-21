@@ -1174,7 +1174,7 @@ void C2_HOOK_FASTCALL UpdateCollisionObject(tPhysics_object* pCollision_info) {
 // FUNCTION: CARMA2_HW 0x004c8da0
 void C2_HOOK_FASTCALL PipeSinglePowerupGot(tPowerup* pPowerup, tCar_spec* pCar) {
 
-    ARDoSingleVariedSession(0x34, (uintptr_t)pPowerup, 1, 4, 0, (uintptr_t)pCar);
+    ARDoSingleVariedSession(0x34, (uintptr_t)pPowerup, 1, 4, 0, PipeHandle((uintptr_t)pCar));
 }
 
 #ifdef REC2_MATCHING
@@ -1183,7 +1183,7 @@ void C2_HOOK_FASTCALL PipeSinglePowerupGot(tPowerup* pPowerup, tCar_spec* pCar) 
 // FUNCTION: CARMA2_HW 0x004c8dc0
 void C2_HOOK_FASTCALL PipeSinglePowerupLose(tPowerup* pPowerup, tCar_spec* pCar) {
 
-    ARDoSingleVariedSession(0x35, (uintptr_t)pPowerup, 1, 4, 0, (uintptr_t)pCar);
+    ARDoSingleVariedSession(0x35, (uintptr_t)pPowerup, 1, 4, 0, PipeHandle((uintptr_t)pCar));
 }
 
 #ifdef REC2_MATCHING

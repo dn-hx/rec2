@@ -417,6 +417,15 @@ extern void C2_HOOK_FASTCALL EndPipingSession2(int pMunge_reentrancy);
 extern void C2_HOOK_FASTCALL AREndPipingSession(void);
 
 extern void C2_HOOK_FASTCALL ARAddDataToSession(int pType, uintptr_t pOwner, void* pData, int pSize);
+/* Pipe records hold pointers as 32-bit handles. On 64-bit hosts a value >= 2^31 goes into a table and the record
+ * stores a tagged slot; smaller values are stored as they are. On 32-bit the handle is the value itself. */
+#if defined(__LP64__) || defined(_WIN64)
+extern tU32 PipeHandle(uintptr_t pValue);
+extern uintptr_t PipeHandleValue(tU32 pHandle);
+#else
+#define PipeHandle(V) ((tU32)(V))
+#define PipeHandleValue(H) ((uintptr_t)(H))
+#endif
 extern void C2_HOOK_CDECL ARAddVariedDataToSession(int pType, uintptr_t pOwner, int pCount, ...);
 
 extern void C2_HOOK_FASTCALL ARDoSingleSession(int pType, uintptr_t pOwner, void* pData, tU32 pSize);

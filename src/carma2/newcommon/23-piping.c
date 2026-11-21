@@ -437,6 +437,39 @@ void C2_HOOK_FASTCALL ARAddDataToSession(int pType, uintptr_t pOwner, void* pDat
 #pragma auto_inline(on)
 #endif
 // FUNCTION: CARMA2_HW 0x00402930
+#if defined(__LP64__) || defined(_WIN64)
+/* Handle table for pipe pointers. Values below 2^31 are stored unchanged; larger ones (every 64-bit pointer in
+ * practice) are stored in a ring of slots and the record keeps the tagged slot number. Records are applied within
+ * the frame that wrote them, far fewer than PIPE_HANDLE_SLOTS pointers are written per frame. */
+#define PIPE_HANDLE_TAG 0x80000000u
+#define PIPE_HANDLE_SLOTS 16384
+static uintptr_t gPipe_handle_values[PIPE_HANDLE_SLOTS];
+static tU32 gPipe_handle_next;
+
+tU32 PipeHandle(uintptr_t pValue) {
+    tU32 slot;
+
+    if (pValue < PIPE_HANDLE_TAG) {
+        return (tU32)pValue;
+    }
+    slot = gPipe_handle_next % PIPE_HANDLE_SLOTS;
+    gPipe_handle_next += 1;
+    gPipe_handle_values[slot] = pValue;
+    return PIPE_HANDLE_TAG | slot;
+}
+
+uintptr_t PipeHandleValue(tU32 pHandle) {
+    if ((pHandle & PIPE_HANDLE_TAG) != 0) {
+        return gPipe_handle_values[pHandle & ~PIPE_HANDLE_TAG];
+    }
+    return pHandle;
+}
+
+#define PIPE_OWNER_STORE(BUF, OWNER) (*(tU32*)(BUF) = PipeHandle(OWNER))
+#else
+#define PIPE_OWNER_STORE(BUF, OWNER) (*(uintptr_t*)(BUF) = (OWNER))
+#endif
+
 void C2_HOOK_CDECL ARAddVariedDataToSession(int pType, uintptr_t pOwner, int pCount, ...) {
     tU8 buffer[5000];
     va_list args;
@@ -480,7 +513,7 @@ void C2_HOOK_CDECL ARAddVariedDataToSession(int pType, uintptr_t pOwner, int pCo
             }
         }
         va_end(args);
-        *(uintptr_t*)buffer = pOwner;
+        PIPE_OWNER_STORE(buffer, pOwner);
         if (gPipe_callbacks[pType].calc_length != NULL) {
             length = gPipe_callbacks[pType].calc_length((tPipe_chunk*)buffer) + gPipe_callbacks[pType].length + 4;
         } else {
@@ -590,7 +623,7 @@ void C2_HOOK_CDECL ARDoSingleVariedSession(int pType, uintptr_t pOwner, int pCou
             }
         }
         va_end(args);
-        *(uintptr_t*)buffer = pOwner;
+        PIPE_OWNER_STORE(buffer, pOwner);
         if (gPipe_callbacks[pType].calc_length != NULL) {
             length = gPipe_callbacks[pType].calc_length((tPipe_chunk*)buffer) + gPipe_callbacks[pType].length + 4;
         } else {
@@ -2029,7 +2062,7 @@ void C2_HOOK_FASTCALL AddRepulseRayToPipingSession(int pIndex, br_vector3* pOrig
 void C2_HOOK_FASTCALL AddNapalmBoltToPipingSession(int pIndex, tPedestrian* pPed, br_vector3* pPositions) {
 
     ARAddVariedDataToSession(ePipe_chunk_burning_ped, pIndex, 2,
-        SIZE_OFFSET_PIPING(tPipe_burning_ped, ped), pPed,
+        SIZE_OFFSET_PIPING(tPipe_burning_ped, ped), PipeHandle((uintptr_t)pPed),
         SIZE_OFFSET_PIPING(tPipe_burning_ped, positions), pPositions);
 }
 
@@ -2162,8 +2195,8 @@ void C2_HOOK_FASTCALL PipeSinglePedIncident(tPedestrian* pPed, br_actor* pActor)
     gUNK_0069410c = 0;
     ARDoSingleVariedSession(ePipe_chunk_ped_incident, 0, 3,
         4, 0, gUNK_0069410c,
-        4, 4, pPed,
-        4, 8, pActor);
+        4, 4, PipeHandle((uintptr_t)pPed),
+        4, 8, PipeHandle((uintptr_t)pActor));
 }
 
 // PipeSingleWallIncident
@@ -3015,9 +3048,9 @@ void C2_HOOK_FASTCALL ApplySmashModelChange(tPipe_chunk** pChunk) {
 
     chunk = *pChunk;
     if (chunk->data.smash_model_change.new_model != NULL) {
-        ChangeSmashModel((br_actor*)chunk->subject_index, chunk->data.smash_model_change.old_model, chunk->data.smash_model_change.new_model);
+        ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), chunk->data.smash_model_change.old_model, chunk->data.smash_model_change.new_model);
     } else {
-        TurnOffSmashModel((br_actor*)chunk->subject_index);
+        TurnOffSmashModel((br_actor*)PipeHandleValue(chunk->subject_index));
     }
 }
 
@@ -3025,7 +3058,7 @@ void C2_HOOK_FASTCALL ApplySmashModelChange(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplySmashRemoveFaces(tPipe_chunk** pChunk) {
     tPipe_chunk_remove_faces* chunk = (tPipe_chunk_remove_faces*)*pChunk;
 
-    return SmashRemoveSomeFaces((br_model*)(intptr_t)chunk->field_0x0, (int)chunk->count);
+    return SmashRemoveSomeFaces((br_model*)PipeHandleValue(chunk->field_0x0), (int)chunk->count);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9a20
@@ -3045,7 +3078,7 @@ void C2_HOOK_FASTCALL ApplySmashTextureChange(tPipe_chunk** pChunk) {
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_smash_texture_change, texture2, 0xc);
 
     chunk = *pChunk;
-    ChangeSmashTexture((br_material*)chunk->subject_index,
+    ChangeSmashTexture((br_material*)PipeHandleValue(chunk->subject_index),
         chunk->data.smash_texture_change.car_spec,
         chunk->data.smash_texture_change.texture1,
         chunk->data.smash_texture_change.texture2);
@@ -3068,7 +3101,7 @@ void C2_HOOK_FASTCALL ApplyActorTrans(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyPedStatus(tPipe_chunk** pChunk) {
     tPipe_chunk_ped_status* chunk = (tPipe_chunk_ped_status*)*pChunk;
 
-    return PedApplyStatus(chunk->field_0x0, chunk->field_0x4[0], chunk->field_0x4[1], chunk->field_0x4[2], chunk->field_0x4[3], chunk->field_0x4[5], chunk->field_0x4[7], &chunk->field_0xc, &chunk->field_0x18, &chunk->field_0x24);
+    return PedApplyStatus(PipeHandleValue(chunk->field_0x0), chunk->field_0x4[0], chunk->field_0x4[1], chunk->field_0x4[2], chunk->field_0x4[3], chunk->field_0x4[5], chunk->field_0x4[7], &chunk->field_0xc, &chunk->field_0x18, &chunk->field_0x24);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9ad0
@@ -3082,7 +3115,7 @@ void C2_HOOK_FASTCALL ApplyPedDir(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyPedMove(tPipe_chunk** pChunk) {
     tPipe_chunk_ped_move* chunk = (tPipe_chunk_ped_move*)*pChunk;
 
-    return PedApplyPedMove((tPedestrian*)chunk->field_0x0, chunk->field_0x4, chunk->field_0xc, chunk->field_0x8 & 1, chunk->field_0x14, 0, &chunk->field_0x24, chunk->field_0x34, &chunk->field_0x38);
+    return PedApplyPedMove((tPedestrian*)PipeHandleValue(chunk->field_0x0), chunk->field_0x4, chunk->field_0xc, chunk->field_0x8 & 1, chunk->field_0x14, 0, &chunk->field_0x24, chunk->field_0x34, &chunk->field_0x38);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9b10
@@ -3146,23 +3179,23 @@ void C2_HOOK_FASTCALL ApplyGrooveOnOff(tPipe_chunk** pChunk) {
     tPipe_chunk_groove_on_off* chunk = (tPipe_chunk_groove_on_off*)*pChunk;
 
     if (chunk->field_0x4 != 0) {
-        return EnableGroovidelic((br_actor*)(intptr_t)chunk->field_0x0, chunk->field_0x8);
+        return EnableGroovidelic((br_actor*)PipeHandleValue(chunk->field_0x0), chunk->field_0x8);
     }
-    return DisableGroovidelic((br_actor*)(intptr_t)chunk->field_0x0, chunk->field_0x8);
+    return DisableGroovidelic((br_actor*)PipeHandleValue(chunk->field_0x0), chunk->field_0x8);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9c00
 void C2_HOOK_FASTCALL ApplyPowerupGot(tPipe_chunk** pChunk) {
     tPipe_chunk_powerup* chunk = (tPipe_chunk_powerup*)*pChunk;
 
-    return ARPowerupGot(chunk->field_0x0, chunk->field_0x4);
+    return ARPowerupGot(PipeHandleValue(chunk->field_0x0), PipeHandleValue(chunk->field_0x4));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9c10
 void C2_HOOK_FASTCALL ApplyPowerupLose(tPipe_chunk** pChunk) {
     tPipe_chunk_powerup* chunk = (tPipe_chunk_powerup*)*pChunk;
 
-    return ARPowerupLose(chunk->field_0x0, chunk->field_0x4);
+    return ARPowerupLose(PipeHandleValue(chunk->field_0x0), PipeHandleValue(chunk->field_0x4));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9c20
@@ -3232,14 +3265,14 @@ void C2_HOOK_FASTCALL ApplyDroneUnused(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyNapalmBolt(tPipe_chunk** pChunk) {
     tPipe_chunk_napalm_bolt* chunk = (tPipe_chunk_napalm_bolt*)*pChunk;
 
-    return AdjustNapalmBolt(chunk->field_0x0, (tPedestrian*)(intptr_t)chunk->field_0x4, &chunk->field_0x8);
+    return AdjustNapalmBolt(chunk->field_0x0, (tPedestrian*)PipeHandleValue(chunk->field_0x4), &chunk->field_0x8);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9d40
 void C2_HOOK_FASTCALL ApplyPowerupRespawn(tPipe_chunk** pChunk) {
     tPipe_chunk_powerup* chunk = (tPipe_chunk_powerup*)*pChunk;
 
-    return ARDoPowerupRespawn(chunk->field_0x0, chunk->field_0x4);
+    return ARDoPowerupRespawn(PipeHandleValue(chunk->field_0x0), PipeHandleValue(chunk->field_0x4));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9d50
@@ -3467,9 +3500,9 @@ void C2_HOOK_FASTCALL UndoSmashModelChange(tPipe_chunk** pChunk, tPipe_chunk* pP
     (void)pPrev_chunk;
     chunk = *pChunk;
     if (chunk->data.smash_model_change.new_model != NULL) {
-        ChangeSmashModel((br_actor*)chunk->subject_index, chunk->data.smash_model_change.new_model, chunk->data.smash_model_change.old_model);
+        ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), chunk->data.smash_model_change.new_model, chunk->data.smash_model_change.old_model);
     } else {
-        TurnOnSmashModel((br_actor*)chunk->subject_index);
+        TurnOnSmashModel((br_actor*)PipeHandleValue(chunk->subject_index));
     }
 }
 
@@ -3500,7 +3533,7 @@ void C2_HOOK_FASTCALL UndoSmashTextureChange(tPipe_chunk** pChunk, tPipe_chunk* 
 
     (void)pPrev_chunk;
     chunk = *pChunk;
-    ChangeSmashTexture((br_material*)chunk->subject_index,
+    ChangeSmashTexture((br_material*)PipeHandleValue(chunk->subject_index),
         chunk->data.smash_texture_change.car_spec,
         chunk->data.smash_texture_change.texture2,
         chunk->data.smash_texture_change.texture1);
@@ -3525,7 +3558,7 @@ void C2_HOOK_FASTCALL UndoPedMove(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk
     tPipe_chunk_ped_move* chunk = (tPipe_chunk_ped_move*)*pChunk;
 
     if (!chunk->field_0x14) {
-        return PedUndoPedMove((tPedestrian*)chunk->field_0x0, chunk->field_0x6, chunk->field_0x10, 0, 0, chunk->field_0xa, &chunk->field_0x18, chunk->field_0x30, &chunk->field_0x38);
+        return PedUndoPedMove((tPedestrian*)PipeHandleValue(chunk->field_0x0), chunk->field_0x6, chunk->field_0x10, 0, 0, chunk->field_0xa, &chunk->field_0x18, chunk->field_0x30, &chunk->field_0x38);
     }
     return;
 }
@@ -3585,23 +3618,23 @@ void C2_HOOK_FASTCALL UndoGrooveOnOff(tPipe_chunk** pChunk, tPipe_chunk* pPrev_c
     tPipe_chunk_groove_on_off* chunk = (tPipe_chunk_groove_on_off*)*pChunk;
 
     if (chunk->field_0x4 != 0) {
-        return DisableGroovidelic((br_actor*)(intptr_t)chunk->field_0x0, chunk->field_0x8);
+        return DisableGroovidelic((br_actor*)PipeHandleValue(chunk->field_0x0), chunk->field_0x8);
     }
-    return EnableGroovidelic((br_actor*)(intptr_t)chunk->field_0x0, chunk->field_0x8);
+    return EnableGroovidelic((br_actor*)PipeHandleValue(chunk->field_0x0), chunk->field_0x8);
 }
 
 // FUNCTION: CARMA2_HW 0x004ca2f0
 void C2_HOOK_FASTCALL UndoPowerupGot(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
     tPipe_chunk_powerup* chunk = (tPipe_chunk_powerup*)*pChunk;
 
-    return ARPowerupLose(chunk->field_0x0, chunk->field_0x4);
+    return ARPowerupLose(PipeHandleValue(chunk->field_0x0), PipeHandleValue(chunk->field_0x4));
 }
 
 // FUNCTION: CARMA2_HW 0x004ca300
 void C2_HOOK_FASTCALL UndoPowerupLose(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
     tPipe_chunk_powerup* chunk = (tPipe_chunk_powerup*)*pChunk;
 
-    return ARPowerupGot(chunk->field_0x0, chunk->field_0x4);
+    return ARPowerupGot(PipeHandleValue(chunk->field_0x0), PipeHandleValue(chunk->field_0x4));
 }
 
 // FUNCTION: CARMA2_HW 0x004ca310
@@ -3633,7 +3666,7 @@ void C2_HOOK_FASTCALL UndoNapalmBolt(tPipe_chunk** pChunk, tPipe_chunk* pPrev_ch
         tPipe_chunk_napalm_bolt* prev = (tPipe_chunk_napalm_bolt*)pPrev_chunk;
 
         if (prev->field_0x4 == chunk->field_0x4) {
-            return AdjustNapalmBolt(prev->field_0x0, (tPedestrian*)(intptr_t)prev->field_0x4, &prev->field_0x8);
+            return AdjustNapalmBolt(prev->field_0x0, (tPedestrian*)PipeHandleValue(prev->field_0x4), &prev->field_0x8);
         }
     }
 }
