@@ -2,6 +2,8 @@
 
 #include <zlib.h>
 
+#include <brender/brender.h>
+
 #include "c2_string.h"
 #include <stdio.h>
 
@@ -85,7 +87,14 @@ br_size_t C2_HOOK_CDECL ZlibFsGetLine(char* buffer, br_size_t capacity, void* co
 
 // FUNCTION: CARMA2_HW 0x0051dc10
 void* C2_HOOK_CDECL ZlibFsOpenRead(const char* buffer, br_size_t capacity, br_mode_test_cbfn* cbfn, int* type) {
+#ifndef _WIN32
+    /* The game data is written for Windows, where file names ignore case */
+    char resolved[512];
 
+    if (BrResolvePathIgnoringCase(buffer, resolved, sizeof(resolved))) {
+        buffer = resolved;
+    }
+#endif
     return gzopen(buffer, "rb");
 }
 

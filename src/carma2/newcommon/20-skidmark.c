@@ -49,6 +49,9 @@ void C2_HOOK_FASTCALL InitSkids(void) {
     br_model* square;
     br_pixelmap* pm;
     char* str;
+#ifndef REC2_MATCHING
+    char name_buffer[64];
+#endif
 
     for (mat = 0; mat < (int)REC2_ASIZE(gMaterial_names); mat++) {
         if (gProgram_state.sausage_eater_mode) {
@@ -64,6 +67,11 @@ void C2_HOOK_FASTCALL InitSkids(void) {
                 str = gMaterial_names[mat];
             }
 
+#ifndef REC2_MATCHING
+            /* The original edits the string literal in place; literals are read-only here */
+            strcpy(name_buffer, str);
+            str = name_buffer;
+#endif
             str = strtok(str, ".");
             sl = strlen(str);
             strcat(str, ".PIX");

@@ -333,6 +333,34 @@ void C2_HOOK_FASTCALL InitDepthEffects(void) {
     sky_model = BrModelAllocate(NULL, 0x58, 0x7e);
     sky_model->flags |= BR_MODF_KEEP_ORIGINAL;
 
+#if defined(__LP64__) || defined(_WIN64)
+    /* The original writes the faces at 32-bit byte offsets (40 bytes per face); br_face is 48 bytes here. */
+    band = 0;
+    vtxidx = 0;
+    do {
+        u_base = 4 * band;
+        v_base = u_base + 4;
+        stripe = 0;
+        do {
+            br_face* face_a = &sky_model->faces[vtxidx];
+            br_face* face_b = &sky_model->faces[vtxidx + 1];
+
+            face_a->vertices[0] = (tU16)(u_base + stripe);
+            face_a->vertices[1] = (tU16)(u_base + stripe + 1);
+            face_a->vertices[2] = (tU16)(u_base + stripe + 5);
+            face_b->vertices[0] = (tU16)(u_base + stripe);
+            face_b->vertices[1] = (tU16)(u_base + stripe + 1);
+            face_b->vertices[2] = (tU16)(v_base + stripe);
+            face_a->smoothing = 1;
+            face_b->smoothing = 1;
+            face_a->material = NULL;
+            face_b->material = NULL;
+            vtxidx += 2;
+            stripe++;
+        } while (stripe < 3);
+        band++;
+    } while (band < 0x15);
+#else
     band = 0;
     vtxidx = 0;
     do {
@@ -355,6 +383,8 @@ void C2_HOOK_FASTCALL InitDepthEffects(void) {
         } while (stripe < 3);
         band++;
     } while (band < 0x15);
+
+#endif
 
     gForward_sky_model = sky_model;
     BrModelAdd(gForward_sky_model);

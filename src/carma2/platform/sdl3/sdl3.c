@@ -46,6 +46,7 @@ bool gPerformanceCounterInitialized;
 Uint64 g_PerformanceFrequency;
 Uint64 gPerformanceCounterFrequency_ms;
 Uint64 gPerformanceCounterFrequency_us;
+Uint64 gPerformanceCounterStart;
 SDL_Window *g_SDL_Window;
 SDL_Palette *g_SDL_Palette;
 void *gPDActionReplayBuffer;
@@ -377,18 +378,20 @@ void PDInitTimer(void) {
     g_PerformanceFrequency = SDL_GetPerformanceFrequency();
     gPerformanceCounterFrequency_ms = g_PerformanceFrequency / 1000;
     gPerformanceCounterFrequency_us = g_PerformanceFrequency / 1000000;
+    gPerformanceCounterStart = SDL_GetPerformanceCounter();
     gPerformanceCounterInitialized = true;
 }
 
 tU32 PDGetTotalTime(void) {
     if (gPerformanceCounterInitialized) {
-        return (tU32) (SDL_GetPerformanceCounter() / g_PerformanceFrequency);
+        /* milliseconds since the counter was initialised, like the Win32 platform */
+        return (tU32) ((SDL_GetPerformanceCounter() - gPerformanceCounterStart) / gPerformanceCounterFrequency_ms);
     } return 0;
 }
 
 int PDGetMicroseconds(void) {
     if (gPerformanceCounterInitialized) {
-        return (tU32)(SDL_GetPerformanceCounter() / gPerformanceCounterFrequency_us);
+        return (tU32)((SDL_GetPerformanceCounter() - gPerformanceCounterStart) / gPerformanceCounterFrequency_us);
     }
     return 0;
 }
