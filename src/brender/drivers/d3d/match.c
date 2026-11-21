@@ -6,6 +6,7 @@
 #include "prim_t15.h"
 #include "renderfuncs.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 
 
@@ -323,8 +324,10 @@ br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_rangesQueryF(br_primitive_state
         return 0xa001;
     }
     for (i = 0; i < max_comp; i++) {
-        offset[i] = BrFixedToFloat(self->cache.comp_offsets[i]);
-        scale[i] = BrFixedToFloat(self->cache.comp_scales[i]);
+        /* The values are signed 16.16 fixed point (the y scale is negative). Old MSVC converted the unsigned
+         * type with a signed fild; other compilers need the explicit cast. */
+        offset[i] = BrFixedToFloat((br_fixed_ls)self->cache.comp_offsets[i]);
+        scale[i] = BrFixedToFloat((br_fixed_ls)self->cache.comp_scales[i]);
     }
 
     return 0;

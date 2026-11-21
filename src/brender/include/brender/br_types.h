@@ -2398,7 +2398,8 @@ typedef struct br_primitive_state {
 typedef struct brp_block {
     brp_render_fn* render;
     brp_block* chain;
-    undefined field_0x8[0x8];
+    const char* identifier;
+    void* _reserved0;
     br_token type;
     br_uint_32 flags;
     br_uint_32 constant_components;

@@ -143,6 +143,8 @@ GL_FUNCTIONS(X)
 
 /* ---- Renderer state ---- */
 
+static int gFrame_number;
+
 static struct {
     SDL_Window* window;
     SDL_GLContext context;
@@ -984,6 +986,7 @@ static void dump_frame_if_requested(void) {
         dump_frame = (text != NULL) ? atoi(text) : -1;
     }
     frame_counter += 1;
+    gFrame_number = frame_counter;
     if (trace_flips < 0) {
         trace_flips = (getenv("REC2_TRACE_FLIPS") != NULL);
     }
@@ -1431,9 +1434,34 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
 
     if (trace_draws()) {
         static int draw_counter = 0;
+        static int trace_frame = -2;
 
+        if (trace_frame == -2) {
+            const char* text = getenv("REC2_TRACE_FRAME");
+
+            trace_frame = (text != NULL) ? atoi(text) : -1;
+        }
         draw_counter += 1;
-        if (draw_counter > 3000 && draw_counter < 3040) {
+        if (trace_frame >= 0 && gFrame_number + 1 == trace_frame) {
+            float min_x = 1e30f, max_x = -1e30f, min_y = 1e30f, max_y = -1e30f, min_z = 1e30f, max_z = -1e30f;
+
+            for (i = 0; i < index_count; i++) {
+                const D3DTLVERTEX* tv = &v[indices[i]];
+
+                min_x = tv->sx < min_x ? tv->sx : min_x;
+                max_x = tv->sx > max_x ? tv->sx : max_x;
+                min_y = tv->sy < min_y ? tv->sy : min_y;
+                max_y = tv->sy > max_y ? tv->sy : max_y;
+                min_z = tv->sz < min_z ? tv->sz : min_z;
+                max_z = tv->sz > max_z ? tv->sz : max_z;
+            }
+            fprintf(stderr, "F%d draw type=%u n=%u tex=%u flat=%u blend=%u tmb=%u zen=%u zwr=%u x[%.0f..%.0f] y[%.0f..%.0f] z[%.3f..%.3f] first uv=%.2f,%.2f col=%08x\n",
+                trace_frame, (unsigned)type, (unsigned)index_count, (unsigned)G.state[D3DRENDERSTATE_TEXTUREHANDLE],
+                (unsigned)(G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT), (unsigned)G.state[D3DRENDERSTATE_ALPHABLENDENABLE],
+                (unsigned)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND], (unsigned)G.state[D3DRENDERSTATE_ZENABLE], (unsigned)G.state[D3DRENDERSTATE_ZWRITEENABLE],
+                min_x, max_x, min_y, max_y, min_z, max_z, v[indices[0]].tu, v[indices[0]].tv, (unsigned)v[indices[0]].color);
+        }
+        if (draw_counter > 3000000 && draw_counter < 3040) {
             fprintf(stderr, "draw %d: type=%u indices=%u tex=%u flat=%u blend=%u tmb=%u cull=%u z=%u/%u\n", draw_counter, (unsigned)type,
                 (unsigned)index_count, (unsigned)G.state[D3DRENDERSTATE_TEXTUREHANDLE], (unsigned)(G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT),
                 (unsigned)G.state[D3DRENDERSTATE_ALPHABLENDENABLE], (unsigned)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND],
