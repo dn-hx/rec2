@@ -210,7 +210,7 @@ int PDIsWindowInactive(void) {
     return !gWindowShown;
 }
 
-char PDConvertToASCIILessThan128(char pChar) {
+char C2_HOOK_FASTCALL PDConvertToASCIILessThan128(char pChar) {
     if ((unsigned char)pChar > 0x7f) {
         char c = gExtendedAsciiToNormalAscii[(unsigned char)pChar - 128];
         dr_dprintf("PDConvertToASCIILessThan128() Returning %d", c);
@@ -401,11 +401,13 @@ int PDFileUnlock(const char *pThe_path) {
 #endif
 }
 
-void PDEnumPath(const char* path, tEnumPathCallback pCallback, void* data) {
+int C2_HOOK_FASTCALL PDEnumPath(const char* path, tEnumPathCallback pCallback, void* data) {
+    int callback_res;
     int count;
     int i;
     char **files;
 
+    callback_res = 0;
     files = SDL_GlobDirectory(path, "*.*", 0, &count);
     for (i = 0; i < count; i++) {
         tPath_name found_path;
@@ -421,11 +423,13 @@ void PDEnumPath(const char* path, tEnumPathCallback pCallback, void* data) {
         if (info.type != SDL_PATHTYPE_FILE) {
             continue;
         }
-        if (pCallback(found_path, data) != 0) {
+        callback_res = pCallback(found_path, data);
+        if (callback_res != 0) {
             break;
         }
     }
     SDL_free(files);
+    return callback_res;
 }
 
 int PDmkdir(const char *path) {
