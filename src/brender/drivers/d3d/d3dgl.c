@@ -968,6 +968,61 @@ HRESULT d3dgl_surf_AddAttachedSurface(d3dgl_object* surface, LPDIRECTDRAWSURFACE
     return DD_OK;
 }
 
+/* Debugging aid: REC2_DUMP_FRAME=<n> writes the n-th presented frame to REC2_DUMP_PATH (default frame.ppm) */
+static void dump_frame_if_requested(void) {
+    static int frame_counter = 0;
+    static int dump_frame = -2;
+    static int trace_flips = -1;
+    const char* text;
+    const char* path;
+    uint8_t* rgba;
+    FILE* f;
+    int y;
+
+    if (dump_frame == -2) {
+        text = getenv("REC2_DUMP_FRAME");
+        dump_frame = (text != NULL) ? atoi(text) : -1;
+    }
+    frame_counter += 1;
+    if (trace_flips < 0) {
+        trace_flips = (getenv("REC2_TRACE_FLIPS") != NULL);
+    }
+    if (trace_flips) {
+        fprintf(stderr, "d3dgl: flip %d at %llu ms\n", frame_counter, (unsigned long long)SDL_GetTicks());
+    }
+    if (dump_frame < 0 || frame_counter != dump_frame) {
+        return;
+    }
+    path = getenv("REC2_DUMP_PATH");
+    if (path == NULL) {
+        path = "frame.ppm";
+    }
+    rgba = malloc(D3DGL_WIDTH * D3DGL_HEIGHT * 4);
+    f = fopen(path, "wb");
+    if (rgba == NULL || f == NULL) {
+        free(rgba);
+        if (f != NULL) {
+            fclose(f);
+        }
+        return;
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    fprintf(f, "P6\n%d %d\n255\n", D3DGL_WIDTH, D3DGL_HEIGHT);
+    for (y = 0; y < D3DGL_HEIGHT; y++) {
+        int x;
+        const uint8_t* row = rgba + 4 * D3DGL_WIDTH * y; /* framebuffer row 0 is the top of the picture */
+
+        for (x = 0; x < D3DGL_WIDTH; x++) {
+            fwrite(row + 4 * x, 1, 3, f);
+        }
+    }
+    fclose(f);
+    free(rgba);
+    fprintf(stderr, "d3dgl: wrote frame %d to %s\n", frame_counter, path);
+}
+
 HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surface, DWORD flags) {
     int window_width;
     int window_height;
@@ -982,6 +1037,7 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
         return DDERR_GENERIC;
     }
     make_gpu_current();
+    dump_frame_if_requested();
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     SDL_GetWindowSizeInPixels(G.window, &window_width, &window_height);
     p_glDisable(GL_SCISSOR_TEST);
@@ -1287,6 +1343,16 @@ static void put_vertex(tGLVertex* out, const D3DTLVERTEX* in) {
     out->v = in->tv;
 }
 
+/* Debugging aid: REC2_TRACE_DRAWS=1 logs a window of draw calls */
+static int trace_draws(void) {
+    static int enabled = -1;
+
+    if (enabled < 0) {
+        enabled = (getenv("REC2_TRACE_DRAWS") != NULL);
+    }
+    return enabled;
+}
+
 HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
     const D3DTLVERTEX* v = vertices;
     DWORD i;
@@ -1361,6 +1427,24 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
     }
     if (out_count == 0) {
         return D3D_OK;
+    }
+
+    if (trace_draws()) {
+        static int draw_counter = 0;
+
+        draw_counter += 1;
+        if (draw_counter > 3000 && draw_counter < 3040) {
+            fprintf(stderr, "draw %d: type=%u indices=%u tex=%u flat=%u blend=%u tmb=%u cull=%u z=%u/%u\n", draw_counter, (unsigned)type,
+                (unsigned)index_count, (unsigned)G.state[D3DRENDERSTATE_TEXTUREHANDLE], (unsigned)(G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT),
+                (unsigned)G.state[D3DRENDERSTATE_ALPHABLENDENABLE], (unsigned)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND],
+                (unsigned)G.state[D3DRENDERSTATE_CULLMODE], (unsigned)G.state[D3DRENDERSTATE_ZENABLE], (unsigned)G.state[D3DRENDERSTATE_ZFUNC]);
+            for (i = 0; i < index_count && i < 3; i++) {
+                const D3DTLVERTEX* tv = &v[indices[i]];
+
+                fprintf(stderr, "    v%u: sx=%.1f sy=%.1f sz=%.4f rhw=%.5f col=%08x uv=%.3f,%.3f\n", (unsigned)i, tv->sx, tv->sy, tv->sz, tv->rhw,
+                    (unsigned)tv->color, tv->tu, tv->tv);
+            }
+        }
     }
 
     make_gpu_current();

@@ -83,8 +83,8 @@ extern DWORD gDWORD_1001bbb4;
 extern int gNo_2d_during_3d_scene;
 extern int gINT_1001bbf0;
 extern int fINT_1001bbc4;
-extern D3DTLVERTEX gQueued_vertices[100];
-extern WORD gQueued_vertices_indices[100];
+extern D3DTLVERTEX gQueued_vertices[172]; /* the original reserves 0x1580 bytes at 0x1001bcd8; the queue flushes above 100 vertices */
+extern WORD gQueued_vertices_indices[658]; /* 0x524 bytes at 0x1001d258 */
 extern int gCount_queued_vertices;
 extern int gCount_queued_vertices_indices;
 extern D3DPRIMITIVETYPE gPrimitive_type;
@@ -101,6 +101,8 @@ extern int gINT_1001dc54;
 extern int gINT_1001dc30;
 extern br_colour gCOLOUR_100156e8;
 extern int gLock_count;
+extern void* gDevice_pixels;
+extern int gINT_1001bb98;
 extern int gINT_1001bb94;
 
 

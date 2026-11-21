@@ -245,7 +245,7 @@ int gINT_1001bbe4;
 int gINT_1001bbf0;
 
 // GLOBAL: D3D 0x1001d258
-WORD gQueued_vertices_indices[100];
+WORD gQueued_vertices_indices[658]; /* 0x524 bytes at 0x1001d258 */
 
 // GLOBAL: D3D 0x1001d77c
 int gCount_queued_vertices;
@@ -263,7 +263,7 @@ int gINT_1001bbc4;
 int gINT_1001bba4;
 
 // GLOBAL: D3D 0x1001bcd8
-D3DTLVERTEX gQueued_vertices[100];
+D3DTLVERTEX gQueued_vertices[172]; /* the original reserves 0x1580 bytes at 0x1001bcd8; the queue flushes above 100 vertices */
 
 // GLOBAL: D3D 0x1001dc50
 void* gDAT_1001dc50;
@@ -1816,9 +1816,61 @@ void C2_HOOK_CDECL DoD3DOperation(int operation) {
     }
 }
 
-// STUB: D3D 0x10008570
+// FUNCTION: D3D 0x10008570
 void C2_HOOK_CDECL FUN_10008570(void* dst, br_uint_32 dst_width, br_uint_32 dst_height, br_uint_32 dst_stride, void* src, br_uint_32 src_width, br_uint_32 src_height, br_uint_32 src_stride) {
-    NOT_IMPLEMENTED();
+    /* Nearest-neighbour resample of 16-bit pixels with 16.16 fixed-point steps; strides are in bytes */
+    WORD* dst_row;
+    const WORD* src_row;
+    br_uint_32 x_step;
+    br_uint_32 y_step;
+    br_uint_32 dst_pixels_per_row;
+    br_uint_32 src_pixels_per_row;
+    br_uint_32 x;
+    br_uint_32 y;
+
+    x_step = (src_width << 16) / dst_width;
+    y_step = (src_height << 16) / dst_height;
+    dst_pixels_per_row = dst_stride >> 1;
+    src_pixels_per_row = src_stride >> 1;
+    dst_row = dst;
+    src_row = src;
+
+    if (x_step == 0x8000 && y_step == 0x8000) {
+        /* the source is half the size: every source pixel becomes a 2x2 block */
+        for (y = 0; y < dst_height / 2; y++) {
+            WORD* dst_row_0 = dst_row;
+            WORD* dst_row_1 = dst_row + dst_pixels_per_row;
+
+            for (x = 0; x < dst_width / 2; x++) {
+                WORD pixel = src_row[x];
+
+                dst_row_0[2 * x] = pixel;
+                dst_row_0[2 * x + 1] = pixel;
+                dst_row_1[2 * x] = pixel;
+                dst_row_1[2 * x + 1] = pixel;
+            }
+            dst_row += 2 * dst_pixels_per_row;
+            src_row += src_pixels_per_row;
+        }
+    } else {
+        br_uint_32 y_accumulator = 0;
+
+        for (y = 0; y < dst_height; y++) {
+            const WORD* src_pixel = src_row;
+            br_uint_32 x_accumulator = 0;
+
+            for (x = 0; x < dst_width; x++) {
+                dst_row[x] = *src_pixel;
+                x_accumulator += x_step;
+                src_pixel += x_accumulator >> 16;
+                x_accumulator &= 0xffff;
+            }
+            dst_row += dst_pixels_per_row;
+            y_accumulator += y_step;
+            src_row += (y_accumulator >> 16) * src_pixels_per_row;
+            y_accumulator &= 0xffff;
+        }
+    }
 }
 
 // FUNCTION: D3D 0x10002ba0
