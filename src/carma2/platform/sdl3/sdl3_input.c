@@ -642,3 +642,60 @@ void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
         keys[107 + i] = (buttons & ((tU32)1 << i)) != 0;
     }
 }
+
+/* No force feedback backend yet: the DirectInput effect table stays empty. */
+int gForceFeedbackAvailable;
+int gCount_joystick_effects;
+/* Same layout as tJoystickForceEffect in joystick.c (name at 0x68). */
+typedef struct {
+    tDIEFFECT di_effect;
+    tU8 type_specific_params[24];
+    tU8 field_0x4c[20];
+    tS32 field_0x60;
+    tU32 field_0x64;
+    char name[128];
+} tSDL3_joystick_force_effect;
+
+tSDL3_joystick_force_effect gJoystick_effects[30];
+void* gDirectInputEffects[30];
+void* gDirectInputJoystickDevices[16];
+
+void C2_HOOK_FASTCALL StartDinputEffect(int pIndex) {
+    (void) pIndex;
+}
+
+void C2_HOOK_FASTCALL StopDinputEffect(int pIndex) {
+    (void) pIndex;
+}
+
+void C2_HOOK_FASTCALL UnloadDInputFFBEffectAtIndex(int index) {
+    (void) index;
+}
+
+int C2_HOOK_FASTCALL SetJoystickFFBCollisionForce(int pMagnitude, int pDirection) {
+    (void) pMagnitude;
+    (void) pDirection;
+    return 0;
+}
+
+int C2_HOOK_FASTCALL PDFindJoystickEffect(const char* effectName) {
+    int i;
+
+    for (i = 0; i < gCount_joystick_effects; i++) {
+        if (strcmp(gJoystick_effects[i].name, effectName) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int* C2_HOOK_FASTCALL GetJoystickEffect(int index) {
+
+    if (index < 0 || index > gCount_joystick_effects) {
+        return NULL;
+    }
+    return (int*)&gJoystick_effects[index];
+}
+
+void C2_HOOK_FASTCALL FUN_00459a70(void) {
+}
