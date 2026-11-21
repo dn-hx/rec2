@@ -729,6 +729,7 @@ tDirectInputJoystickInfo* C2_HOOK_FASTCALL JoystickDInputGetInfo(int pJoystickIn
     return info;
 }
 
+// PARTIAL 95.71%: GetDirectInputJoy1X 0x00459050 - MSVC merges the two "couldn't reacquire" print+return tails into a shared jmp; original keeps them separate
 // FUNCTION: CARMA2_HW 0x00459050
 int C2_HOOK_FASTCALL GetDirectInputJoy1X(void) {
     HRESULT res;
@@ -749,10 +750,11 @@ int C2_HOOK_FASTCALL GetDirectInputJoy1X(void) {
     if (res != DI_OK) {
         if (res == DIERR_INPUTLOST) {
             acquired = AcquireDInputJoystickDevice(gJoystick_index);
-            if (acquired == 0) {
-                dr_dprintf("couldn't reacquire joystick %d\n", gJoystick_index);
+            if (acquired != 0) {
                 return -1;
             }
+            dr_dprintf("couldn't reacquire joystick %d\n", gJoystick_index);
+            return -1;
         } else if (res == DIERR_NOTACQUIRED) {
             acquired = AcquireDInputJoystickDevice(gJoystick_index);
             if (acquired == 0) {
@@ -931,40 +933,37 @@ void C2_HOOK_FASTCALL FUN_00459a70(void) {
     }
 }
 
+// PARTIAL unmeasured (prior kept best 21.97%): Win32DInputJoystickEnum 0x00459c70 - body rewritten from asm order, not yet scored (VM blocked by 49-physics.c)
 // FUNCTION: CARMA2_HW 0x00459c70
 BOOL CALLBACK Win32DInputJoystickEnum(const DIDEVICEINSTANCEA* pDeviceInstance, void *pContext) {
     HRESULT hResult;
     IDirectInputDeviceA *device;
     IDirectInputDevice2A *device2;
-    int nb;
-    IDirectInputA* pDirectInput = pContext;
     DIPROPRANGE diphRange;
-    DIPROPDWORD zoneProp;
 
     C2_HOOK_ASSERT(sizeof(tJoystickInputState) == 0x50);
 
-    nb = gCountEnumeratedJoystickDinputDevices;
 #ifdef __GNUC__
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
 #endif
-    strncpy(gDirectInputJoystickInfos[nb].productName, pDeviceInstance->tszProductName, sizeof(gDirectInputJoystickInfos[nb].productName));
+    strncpy(gDirectInputJoystickInfos[gCountEnumeratedJoystickDinputDevices].productName, pDeviceInstance->tszProductName, sizeof(gDirectInputJoystickInfos[gCountEnumeratedJoystickDinputDevices].productName));
 #ifdef __GNUC__
 #pragma GCC diagnostic pop
 #endif
-    gDirectInputJoystickInfos[nb].productName[sizeof(gDirectInputJoystickInfos[nb].productName) - 1] = '\0';
-    switch (pDeviceInstance->dwDevType) {
-    case DIDEVTYPEJOYSTICK_GAMEPAD:
-        gDirectInputJoystickInfos[nb].count_buttons = 4;
+    gDirectInputJoystickInfos[gCountEnumeratedJoystickDinputDevices].productName[sizeof(gDirectInputJoystickInfos[gCountEnumeratedJoystickDinputDevices].productName) - 1] = '\0';
+    switch ((pDeviceInstance->dwDevType >> 8) & 0xff) {
+    case 4:
+        gDirectInputJoystickInfos[gCountEnumeratedJoystickDinputDevices].count_buttons = 4;
         break;
-    case DIDEVTYPEJOYSTICK_WHEEL:
-        gDirectInputJoystickInfos[nb].count_buttons = 2;
+    case 6:
+        gDirectInputJoystickInfos[gCountEnumeratedJoystickDinputDevices].count_buttons = 2;
         break;
     default:
-        gDirectInputJoystickInfos[nb].count_buttons = 1;
+        gDirectInputJoystickInfos[gCountEnumeratedJoystickDinputDevices].count_buttons = 1;
         break;
     }
-    hResult = IDirectInput_CreateDevice(pDirectInput, &pDeviceInstance->guidInstance, &device, NULL);
+    hResult = IDirectInput_CreateDevice((IDirectInputA*)pContext, &pDeviceInstance->guidInstance, &device, NULL);
     if (hResult != DI_OK) {
         dr_dprintf("Could not create dinput object\n");
         return DIENUM_CONTINUE;
@@ -976,45 +975,47 @@ BOOL CALLBACK Win32DInputJoystickEnum(const DIDEVICEINSTANCEA* pDeviceInstance, 
         return DIENUM_CONTINUE;
     }
     hResult = IDirectInputDevice_QueryInterface(device, &IID_IDirectInputDevice2A,
-                                                (void **)&gDirectInputJoystickDevices[nb]);
-    IDirectInputDevice2_Release(device);
+                                                (void **)&gDirectInputJoystickDevices[gCountEnumeratedJoystickDinputDevices]);
     if (hResult != DI_OK) {
         dr_dprintf("QueryInterface did not return DI_OK\n");
+        IDirectInputDevice2_Release(device);
         return DIENUM_CONTINUE;
     }
-    device2 = gDirectInputJoystickDevices[nb];
-    if (device2 == NULL) {
-        dr_dprintf("Could not set dinput coop level\n");
-        return DIENUM_STOP;
-    }
-    hResult = IDirectInputDevice2_SetCooperativeLevel(device2, gHWnd, DISCL_BACKGROUND | DISCL_EXCLUSIVE);
-    if (hResult != DI_OK) {
+    device2 = gDirectInputJoystickDevices[gCountEnumeratedJoystickDinputDevices];
+    if (device2 == NULL || IDirectInputDevice2_SetCooperativeLevel(device2, gHWnd, DISCL_BACKGROUND | DISCL_EXCLUSIVE) != DI_OK) {
         dr_dprintf("Could not set dinput coop level\n");
         return DIENUM_STOP;
     }
     diphRange.diph.dwSize = sizeof(diphRange);
     diphRange.diph.dwHeaderSize = sizeof(diphRange.diph);
-    diphRange.diph.dwObj = offsetof(tJoystickInputState, xaxis);
     diphRange.diph.dwHow = DIPH_BYOFFSET;
     diphRange.lMin = 0;
     diphRange.lMax = 0xffff;
-    hResult = IDirectInputDevice2_SetProperty(device2, DIPROP_RANGE, (DIPROPHEADER*)&diphRange);
+    diphRange.diph.dwObj = offsetof(tJoystickInputState, xaxis);
+    hResult = IDirectInputDevice_SetProperty(device, DIPROP_RANGE, &diphRange.diph);
+    if (hResult == DI_OK) {
+        diphRange.diph.dwObj = offsetof(tJoystickInputState, yaxis);
+        hResult = IDirectInputDevice_SetProperty(device, DIPROP_RANGE, &diphRange.diph);
+    }
     if (hResult != DI_OK) {
         dr_dprintf("IDirectInputDevice::SetProperty(DIPH_RANGE)  FAILED\n");
-        IDirectInputDevice2_Release(device2);
-        return DIENUM_CONTINUE;
+        IDirectInputDevice2_Release(device);
     }
-    zoneProp.diph.dwSize = sizeof(zoneProp);
-    zoneProp.diph.dwHeaderSize = sizeof(zoneProp.diph);
+    diphRange.diph.dwSize = sizeof(DIPROPDWORD);
+    diphRange.diph.dwHeaderSize = sizeof(diphRange.diph);
+    diphRange.diph.dwHow = DIPH_BYOFFSET;
+    diphRange.lMin = 1000;
     diphRange.diph.dwObj = offsetof(tJoystickInputState, xaxis);
-    zoneProp.diph.dwHow = DIPH_BYOFFSET;
-    zoneProp.dwData = 1000;
-    hResult = IDirectInputDevice2_SetProperty(device2, DIPROP_DEADZONE, (DIPROPHEADER*)&diphRange);
+    hResult = IDirectInputDevice_SetProperty(device, DIPROP_DEADZONE, &diphRange.diph);
+    if (hResult == DI_OK) {
+        diphRange.diph.dwObj = offsetof(tJoystickInputState, yaxis);
+        hResult = IDirectInputDevice_SetProperty(device, DIPROP_DEADZONE, &diphRange.diph);
+    }
     if (hResult != DI_OK) {
         dr_dprintf("IDirectInputDevice:: SetProperty(DIPH_DEADZONE) FAILED\n");
-        IDirectInputDevice2_Release(device2);
-        return DIENUM_CONTINUE;
+        IDirectInputDevice2_Release(device);
     }
+    IDirectInputDevice2_Release(device);
     gCountEnumeratedJoystickDinputDevices++;
     return DIENUM_CONTINUE;
 }
@@ -1483,35 +1484,126 @@ void C2_HOOK_FASTCALL KeyBegin(void) {
     gScan_code[118] = DIK_SPACE;
 }
 
+// GLOBAL: CARMA2_HW 0x0058b488
+// GUID_SysKeyboard
+
+// GLOBAL: CARMA2_HW 0x0054e330
+// c_dfDIKeyboard
+
 // FUNCTION: CARMA2_HW 0x0051cbf0
 // FUNCTION: CARMA2_SW 0x00518200
-void C2_HOOK_FASTCALL Win32InitInputDevice(void) {
+int C2_HOOK_CDECL Win32InitInputDevice(void) {
+    GUID guid_sysKeyboard = GUID_SysKeyboard;
+    const char *str1;
+    const char *str2;
     HRESULT hRes;
-    GUID guid_sysKeyboard;
 
-    hRes = DirectInputCreateA(gHInstance, DIRECTINPUT_VERSION, &gDirectInput, NULL);
-    if (hRes != S_OK) {
-        PDFatalError("Unable to create DirectInput object - please check that DirectX is installed");
+    hRes = DirectInputCreateA(gHInstance, 0x500, &gDirectInput, NULL);
+    if (hRes != 0) {
+        dr_dprintf("FATAL ERROR: %s", "Unable to create DirectInput object - please check that DirectX is installed");
+        str2 = "";
+        str1 = "Unable to create DirectInput object - please check that DirectX is installed";
+        if (str1 == NULL) {
+            str1 = "NULL str1";
+        }
+        if (str2 == NULL) {
+            str2 = "NULL str2";
+        }
+        gIsFatalError = 1;
+        sprintf(gFatalErrorMessage, "%s\n%s", str1, str2);
+        gExit_code = 700;
+        if (gBack_screen != NULL) {
+            if (gBack_screen->pixels != NULL) {
+                PossibleUnlock(1);
+            }
+        }
+        if (gBr_initialized) {
+            DRBrEnd();
+        }
+        PDShutDownSystem();
+        return 0;
     }
 
-    guid_sysKeyboard = GUID_SysKeyboard;
     hRes = IDirectInput_CreateDevice(gDirectInput, &guid_sysKeyboard, &gDirectInputDevice, NULL);
-    if (hRes != S_OK) {
-        PDFatalError("Direct Input: Can't create device");
+    if (hRes != 0) {
+        dr_dprintf("FATAL ERROR: %s", "Direct Input: Can't create device");
+        str2 = "";
+        str1 = "Direct Input: Can't create device";
+        if (str1 == NULL) {
+            str1 = "NULL str1";
+        }
+        if (str2 == NULL) {
+            str2 = "NULL str2";
+        }
+        gIsFatalError = 1;
+        sprintf(gFatalErrorMessage, "%s\n%s", str1, str2);
+        gExit_code = 700;
+        if (gBack_screen != NULL) {
+            if (gBack_screen->pixels != NULL) {
+                PossibleUnlock(1);
+            }
+        }
+        if (gBr_initialized) {
+            DRBrEnd();
+        }
+        PDShutDownSystem();
+        return 0;
     }
 
     hRes = IDirectInputDevice_SetDataFormat(gDirectInputDevice, &c_dfDIKeyboard);
-    if (hRes != S_OK) {
-        PDFatalError("Direct Input: Can't create device");
+    if (hRes != 0) {
+        dr_dprintf("FATAL ERROR: %s", "Direct Input: Can't set data format");
+        str2 = "";
+        str1 = "Direct Input: Can't set data format";
+        if (str1 == NULL) {
+            str1 = "NULL str1";
+        }
+        if (str2 == NULL) {
+            str2 = "NULL str2";
+        }
+        gIsFatalError = 1;
+        sprintf(gFatalErrorMessage, "%s\n%s", str1, str2);
+        gExit_code = 700;
+        if (gBack_screen != NULL) {
+            if (gBack_screen->pixels != NULL) {
+                PossibleUnlock(1);
+            }
+        }
+        if (gBr_initialized) {
+            DRBrEnd();
+        }
+        PDShutDownSystem();
+        return 0;
     }
 
     hRes = IDirectInputDevice_SetCooperativeLevel(gDirectInputDevice, gHWnd, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
-    if (hRes != S_OK) {
-        PDFatalError("Direct Input: Can't set keyboard cooperative level");
+    if (hRes != 0) {
+        dr_dprintf("FATAL ERROR: %s", "Direct Input: Can't set keyboard cooperative level");
+        str2 = "";
+        str1 = "Direct Input: Can't set keyboard cooperative level";
+        if (str1 == NULL) {
+            str1 = "NULL str1";
+        }
+        if (str2 == NULL) {
+            str2 = "NULL str2";
+        }
+        gIsFatalError = 1;
+        sprintf(gFatalErrorMessage, "%s\n%s", str1, str2);
+        gExit_code = 700;
+        if (gBack_screen != NULL) {
+            if (gBack_screen->pixels != NULL) {
+                PossibleUnlock(1);
+            }
+        }
+        if (gBr_initialized) {
+            DRBrEnd();
+        }
+        PDShutDownSystem();
+        return 0;
     }
 
     hRes = IDirectInputDevice_Acquire(gDirectInputDevice);
-    if (!SUCCEEDED(hRes)) {
+    if (FAILED(hRes)) {
         dr_dprintf("ERROR: Can't aquire keyboard; HRESULT %x", hRes);
     }
     if (JoystickDInputBegin()) {
@@ -1519,6 +1611,7 @@ void C2_HOOK_FASTCALL Win32InitInputDevice(void) {
         LoadJoystickPreferences();
     }
     gJoystick_deadzone = 8000;
+    return 1;
 }
 
 #if defined(REC2_MATCHING) && defined(_MSC_VER)

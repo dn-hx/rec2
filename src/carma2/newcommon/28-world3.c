@@ -178,7 +178,7 @@ void C2_HOOK_FASTCALL OrthogonalVector(br_vector3* pDest, const br_vector3* pA, 
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004047b0
-static tPed_move* C2_HOOK_FASTCALL FindOrOpenMove(const char* pName, tPed_form* pForm, const char* pLooping_reset_flags, const br_vector3* pMovement_direction, tU32 pFlags) {
+tPed_move* C2_HOOK_FASTCALL FindOrOpenMove(const char* pName, tPed_form* pForm, const char* pLooping_reset_flags, const br_vector3* pMovement_direction, tU32 pFlags) {
     int i;
 
     for (i = 0; i < 250; i++) {
@@ -373,10 +373,15 @@ static tPed_move* C2_HOOK_FASTCALL ReadMove(const char* pName, tPed_form* pForm,
 
 
 
+/* forward declarations for the inlined copies defined after SetUpCharacterForm */
+static __inline void Flip3DStoBRaxesInline(br_matrix34* pMat);
+static tPed_move* C2_HOOK_FASTCALL ReadMoveInline(const char* pName, tPed_form* pForm, const char* pLooping_reset_flags, const br_vector3* pMovement_direction, tU32 pFlags);
+static tPed_move* C2_HOOK_FASTCALL FindOrOpenMoveInline(const char* pName, tPed_form* pForm, const char* pLooping_reset_flags, const br_vector3* pMovement_direction, tU32 pFlags);
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
 /* control flow follows the original */
+// PARTIAL 79.41%: SetUpCharacterForm 0x00404f60 - stack slots shifted by 4-0x30 (total_mass 0x38 vs 0x3c), x87 mass!=0 store order, joint count reg role; see state/findings/SetUpCharacterForm.md
 // FUNCTION: CARMA2_HW 0x00404f60
 tPed_form* C2_HOOK_FASTCALL SetUpCharacterForm(const char* pName) {
     FILE* f;
@@ -596,7 +601,7 @@ tPed_form* C2_HOOK_FASTCALL SetUpCharacterForm(const char* pName) {
     form->moves = BrMemAllocate(form->count_moves * sizeof(tPed_form_move), kBoner_mem_type_moves);
     for (i = 0; i < form->count_moves; i++) {
         form->moves[i].id = form_moves[i].id;
-        form->moves[i].move = FindOrOpenMove(form_moves[i].biped_export_filename, form, form_moves[i].looping_reset_flags, &form_moves[i].movement_direction, form_moves[i].flags);
+        form->moves[i].move = FindOrOpenMoveInline(form_moves[i].biped_export_filename, form, form_moves[i].looping_reset_flags, &form_moves[i].movement_direction, form_moves[i].flags);
         form->moves[i].move->frametime = form_moves[i].frametime;
     }
     form->stored_dismembered_characters = BrMemAllocate(form->max_stored_dismembered_characters * sizeof(tPed_form_dismembered_character*), kBoner_mem_type_stored_ptrs);
@@ -612,6 +617,171 @@ tPed_form* C2_HOOK_FASTCALL SetUpCharacterForm(const char* pName) {
     }
     FatalError(kFatalError_BonerError_TooManyFormsLoaded, 0);
 }
+
+/* inlined in the original: copies of ReadMove/FindOrOpenMove used by SetUpCharacterForm (0x404f60 has no call to 0x404840/0x4047b0) */
+#ifdef REC2_MATCHING
+#pragma auto_inline(on)
+#endif
+/* inlined in the original (static __inline so VC5 expands it inside the inlined ReadMove) */
+static __inline void Flip3DStoBRaxesInline(br_matrix34* pMat) {
+    br_vector3 tv;
+    float f;
+
+    BrVector3Copy(&tv, (br_vector3*)pMat->m[1]);
+    BrVector3Copy((br_vector3*)pMat->m[1], (br_vector3*)pMat->m[2]);
+    BrVector3Negate((br_vector3*)pMat->m[2], &tv);
+
+    f = pMat->m[0][1];
+    pMat->m[0][1] = pMat->m[0][2];
+    pMat->m[0][2] = f * -1.f;
+
+    f = pMat->m[1][1];
+    pMat->m[1][1] = pMat->m[1][2];
+    pMat->m[1][2] = f * -1.f;
+
+    f = pMat->m[2][1];
+    pMat->m[2][1] = pMat->m[2][2];
+    pMat->m[2][2] = f * -1.f;
+
+    f = pMat->m[3][1];
+    pMat->m[3][1] = pMat->m[3][2];
+    pMat->m[3][2] = f * -1.f;
+}
+
+static tPed_move* C2_HOOK_FASTCALL ReadMoveInline(const char* pName, tPed_form* pForm, const char* pLooping_reset_flags, const br_vector3* pMovement_direction, tU32 pFlags) {
+    FILE* f;
+    tPed_move* move;
+    int i;
+    int j;
+    int k;
+    int l;
+    char bone_names[50][36];
+    tS32 count_bones_in_anim_file;
+    br_vector3 rot_pos;
+    br_vector3 move_pos;
+    br_matrix34 mat;
+    br_matrix34 mat_lp;
+    br_euler e;
+    tPed_move_frame* frame;
+
+    f = BonerOpenMoves(pName);
+    if (f == NULL) {
+        FatalError(kFatalError_BonerError_UnableToOpenFile_S, pName);
+    }
+    move = BrMemAllocate(sizeof(tPed_move), kBoner_mem_type_sequence);
+    if (move == NULL) {
+        FatalError(kFatalError_BonerError_UnableToAllocateMemory, 0);
+    }
+    count_bones_in_anim_file = ReadS32(f);
+    move->count_frames = (tS16)ReadS32(f);
+    for (i = 0; i < count_bones_in_anim_file; i++) {
+        PFfread(bone_names[i], 1, 33, f);
+        PFfseek(f, sizeof(tU32) * ReadS32(f), SEEK_CUR);
+    }
+    BrVector3Set(&move_pos, 0.f, 0.f, 0.f);
+    move->frames = BrMemAllocate(move->count_frames * sizeof(tPed_move_frame), kMem_boner_type_frames);
+    frame = move->frames;
+    for (i = 0; i < move->count_frames; i++, frame++) {
+        frame->axis = BrMemAllocate(pForm->count_bones * sizeof(tPed_move_frame_axis), kBoner_mem_type_frame_2);
+        for (j = 0; j < count_bones_in_anim_file; j++) {
+            for (k = 0; k < 4; k++) {
+                for (l = 0; l < 3; l++) {
+                    mat.m[k][l] = ReadF32(f);
+                }
+            }
+            for (k = 0; k < pForm->count_bones; k++) {
+                if (strcmp(bone_names[j], pForm->bones[k].name) == 0) {
+                    Flip3DStoBRaxesInline(&mat);
+                    BrMatrix34LPNormalise(&mat_lp, &mat);
+                    if (pForm->bones[k].indices[0] == -1) {
+                        memcpy(&frame->mat, &mat_lp, 9 * sizeof(float));
+                        if (i != 0) {
+                            BrVector3Sub((br_vector3*)frame->mat.m[3], (br_vector3*)mat_lp.m[3], &rot_pos);
+                            BrVector3Accumulate(&move_pos, (br_vector3*)frame->mat.m[3]);
+                        }
+                        rot_pos = *(br_vector3*)mat_lp.m[3];
+                    }
+                    e.order = 0;
+                    BrMatrix34ToEuler(&e, &mat_lp);
+                    frame->axis[k].euler1 = e.a / 256;
+                    frame->axis[k].euler2 = e.b / 256;
+                    frame->axis[k].euler3 = e.c / 256;
+                    break;
+                }
+            }
+        }
+    }
+    if (strchr(pLooping_reset_flags, 'X') != NULL) {
+        move->frames[0].mat.m[3][0] = -move_pos.v[0];
+        move_pos.v[0] = 0.f;
+        move->looping_reset_flags |= 0x1;
+    } else if (move->count_frames > 1) {
+        move->frames[0].mat.m[3][0] = move->frames[1].mat.m[3][0];
+        move_pos.v[0] += move->frames[0].mat.m[3][0];
+    } else {
+        move->frames[0].mat.m[3][0] = 0.f;
+    }
+    if (strchr(pLooping_reset_flags, 'Y') != NULL) {
+        move->frames[0].mat.m[3][1] = -move_pos.v[1];
+        move_pos.v[1] = 0.f;
+        move->looping_reset_flags |= 0x2;
+    } else if (move->count_frames > 1) {
+        move->frames[0].mat.m[3][1] = move->frames[1].mat.m[3][1];
+        move_pos.v[1] += move->frames[0].mat.m[3][1];
+    } else {
+        move->frames[0].mat.m[3][1] = 0.f;
+    }
+    if (strchr(pLooping_reset_flags, 'Z') != NULL) {
+        move->frames[0].mat.m[3][2] = -move_pos.v[2];
+        move_pos.v[2] = 0.f;
+        move->looping_reset_flags |= 0x4;
+    } else if (move->count_frames > 1) {
+        move->frames[0].mat.m[3][2] = move->frames[1].mat.m[3][2];
+        move_pos.v[2] += move->frames[0].mat.m[3][2];
+    } else {
+        move->frames[0].mat.m[3][2] = 0.f;
+    }
+
+    if (BrVector3LengthSquared(&move_pos) != 0.f && !(move->looping_reset_flags & 0x1)) {
+        BrVector3Normalise(&move->field_0x34, &move_pos);
+        move->field_0x2a = 0;
+        if (BrVector3LengthSquared(pMovement_direction) == 0.f) {
+            move->field_0x40 = move->field_0x34;
+        } else {
+            BrVector3Copy(&move->field_0x40, pMovement_direction);
+        }
+    } else {
+        move->field_0x2a = 1;
+        if (BrVector3LengthSquared(pMovement_direction) == 0.f) {
+            BrVector3Set(&move->field_0x40, 0.f, 0.f, 1.f);
+        } else {
+            BrVector3Copy(&move->field_0x40, pMovement_direction);
+        }
+        BrVector3Set(&move->field_0x34, 0.f, 0.f, 0.f);
+    }
+    move->move_flags = pFlags;
+    PFfclose(f);
+    strcpy(move->name, pName);
+    for (i = 0; i < 250; i++) {
+        if (gPed_moves[i] == NULL) {
+            gPed_moves[i] = move;
+            return move;
+        }
+    }
+    FatalError(kFatalError_BonerError_TooManyMovesLoaded, 0);
+}
+
+static tPed_move* C2_HOOK_FASTCALL FindOrOpenMoveInline(const char* pName, tPed_form* pForm, const char* pLooping_reset_flags, const br_vector3* pMovement_direction, tU32 pFlags) {
+    int i;
+
+    for (i = 0; i < 250; i++) {
+        if (gPed_moves[i] != NULL && strcmp(pName, gPed_moves[i]->name) == 0) {
+            return gPed_moves[i];
+        }
+    }
+    return ReadMoveInline(pName, pForm, pLooping_reset_flags, pMovement_direction, pFlags);
+}
+
 
 extern br_material* gPedestrian_character_cloned_materials[50];
 extern int gCount_pedestrian_personality_cloned_materials;
@@ -656,10 +826,17 @@ static void RemapVector(br_vector3* pV, const tPed_remap_bone* pRemap) {
 /* inlined in the original */
 static void RemapModelAxis(br_model* pModel, const tPed_remap_bone* pRemap) {
     int i;
+    br_vertex* v;
 
     if (pRemap != NULL) {
-        for (i = 0; i < pModel->nvertices; i++) {
-            RemapVector(&pModel->vertices[i].p, pRemap);
+        if (pModel->nvertices != 0) {
+            i = 0;
+            v = pModel->vertices;
+            do {
+                RemapVector(&v->p, pRemap);
+                v++;
+                i++;
+            } while (i < pModel->nvertices);
         }
     }
     BrModelUpdate(pModel, BR_MODU_ALL);
@@ -673,6 +850,7 @@ static br_model* BonerCloneModel(br_model* pModel, int pIndex, int pUpdateable) 
     br_material* original_material;
     br_material* cloned_material;
     br_material* material;
+    br_face* face;
     int i;
 
     strcpy(identifier, pModel->identifier);
@@ -693,13 +871,15 @@ static br_model* BonerCloneModel(br_model* pModel, int pIndex, int pUpdateable) 
         gPedestrian_character_cloned_materials[gCount_pedestrian_personality_cloned_materials] = cloned_material;
         gCount_pedestrian_personality_cloned_materials++;
     }
+    face = clone->faces;
     for (i = 0; i < clone->nfaces; i++) {
         material = pModel->faces[i].material;
         if (material == original_material) {
-            clone->faces[i].material = cloned_material;
+            face->material = cloned_material;
         } else {
-            clone->faces[i].material = material;
+            face->material = material;
         }
+        face++;
     }
     if (pUpdateable) {
         clone->flags |= BR_MODF_UPDATEABLE;
@@ -748,6 +928,7 @@ static float CalcBoundsRadius(const br_bounds3* pBounds) {
 #pragma auto_inline(off)
 #endif
 /* control flow follows the original */
+// PARTIAL 88.15%: ReadPersonality 0x00406ab0 - stack slot layout of scalars (f, bone_index, i) and face-loop byte-offset cursor differ (regalloc)
 // FUNCTION: CARMA2_HW 0x00406ab0
 tPed_personality* C2_HOOK_FASTCALL ReadPersonality(const char* pName) {
     FILE* f;
@@ -1254,6 +1435,7 @@ void C2_HOOK_FASTCALL MungeFaces(br_actor* pActor, br_model* pModel) {
 }
 
 /* (ReadNonCarMechanicsData) */
+// PARTIAL 59.71%: ReadNonCarMechanicsData 0x00487ec0 [structure] - frame 0x274 vs 0x264; cmpos/attached temps written direct (orig copies via stack temps); tumble-threshold scale and sprintf fatal fixed; command-loop joint/hinge x87 order open (state/findings/ReadNonCarMechanicsData.md)
 // FUNCTION: CARMA2_HW 0x00487ec0
 void C2_HOOK_FASTCALL ReadNonCarMechanicsData(FILE* pF, tNon_car_spec* pNon_car_spec) {
     int index_version;
@@ -1263,6 +1445,8 @@ void C2_HOOK_FASTCALL ReadNonCarMechanicsData(FILE* pF, tNon_car_spec* pNon_car_
     br_scalar snap_angle;
     br_scalar ts;
     br_vector3 attached_cmpos;
+    char shrapnel_s[256];
+    char command_s[256];
 
     pNon_car_spec->driver = eDriver_non_car_unused_slot;
 
@@ -1295,7 +1479,8 @@ void C2_HOOK_FASTCALL ReadNonCarMechanicsData(FILE* pF, tNon_car_spec* pNon_car_
         /* number of extra points */
         extra_point_num = GetAnInt(pF);
         if (extra_point_num > 6) {
-            FatalError(kFatalError_TooManyExtraPointsForCarIndex_S, index_version);
+            sprintf(shrapnel_s, "%d", index_version);
+            FatalError(kFatalError_TooManyExtraPointsForCarIndex_S, shrapnel_s);
         }
         for (i = 0; i < extra_point_num; i++) {
             br_vector3 tmp;
@@ -1390,27 +1575,23 @@ void C2_HOOK_FASTCALL ReadNonCarMechanicsData(FILE* pF, tNon_car_spec* pNon_car_
         pNon_car_spec->count_shrapnel_materials = GetAnInt(pF);
 
         for (i = 0; i < pNon_car_spec->count_shrapnel_materials; i++) {
-            char s[256];
-
-            GetALineAndDontArgue(pF, s);
-            pNon_car_spec->shrapnel_materials[i] = GetSimpleMaterial(s, (pNon_car_spec != NULL && pNon_car_spec->driver >= 6) ? kRendererShadingType_Specular : kRendererShadingType_Diffuse1);
+            GetALineAndDontArgue(pF, shrapnel_s);
+            pNon_car_spec->shrapnel_materials[i] = GetSimpleMaterial(shrapnel_s, (pNon_car_spec != NULL && pNon_car_spec->driver >= 6) ? kRendererShadingType_Specular : kRendererShadingType_Diffuse1);
         }
         pNon_car_spec->collision_info->object_friction = 0.4f;
         if (index_version > 100) {
             for (;;) {
-                char s[256];
-
-                GetAString(pF, s);
-                if (DRStricmp(s, "END") == 0) {
+                GetAString(pF, command_s);
+                if (DRStricmp(command_s, "END") == 0) {
                     break;
-                } else if (DRStricmp(s, "WORLD_FRICTION") == 0) {
+                } else if (DRStricmp(command_s, "WORLD_FRICTION") == 0) {
                     pNon_car_spec->collision_info->world_friction = GetAScalar(pF) - 1.f;
-                } else if (DRStricmp(s, "OBJECT_FRICTION") == 0) {
+                } else if (DRStricmp(command_s, "OBJECT_FRICTION") == 0) {
                     pNon_car_spec->collision_info->object_friction = GetAScalar(pF) - 1.f;
-                } else if (DRStricmp(s, "TUMBLE") == 0) {
+                } else if (DRStricmp(command_s, "TUMBLE") == 0) {
                     pNon_car_spec->tumble_factor = GetAScalar(pF);
-                    pNon_car_spec->tumble_threshold = GetAScalar(pF);
-                } else if (DRStricmp(s, "WORLD_BALL_JOINT") == 0) {
+                    pNon_car_spec->tumble_threshold = GetAScalar(pF) * 0.14492753f;
+                } else if (DRStricmp(command_s, "WORLD_BALL_JOINT") == 0) {
                     br_vector3 tv;
                     br_scalar friction;
                     int count_limits;
@@ -1427,7 +1608,7 @@ void C2_HOOK_FASTCALL ReadNonCarMechanicsData(FILE* pF, tNon_car_spec* pNon_car_
                     pNon_car_spec->field_0xf0->friction = friction;
                     BrVector3Copy(&pNon_car_spec->field_0xf0->field_0x08, &tv);
                     pNon_car_spec->field_0xf0->type = eJoint_ball_n_socket;
-                } else if (DRStricmp(s, "WORLD_HINGE_JOINT") == 0) {
+                } else if (DRStricmp(command_s, "WORLD_HINGE_JOINT") == 0) {
                     br_vector3 tv1;
                     br_vector3 tv2;
                     br_scalar friction;
@@ -1446,7 +1627,7 @@ void C2_HOOK_FASTCALL ReadNonCarMechanicsData(FILE* pF, tNon_car_spec* pNon_car_
                     pNon_car_spec->field_0xf0->friction = friction;
                     BrVector3Copy(&pNon_car_spec->field_0xf0->field_0x08, &tv1);
                     pNon_car_spec->field_0xf0->type = eJoint_ball_n_socket;
-                } else if (DRStricmp(s, "WORLD_TRANSLATION_JOINT") == 0) {
+                } else if (DRStricmp(command_s, "WORLD_TRANSLATION_JOINT") == 0) {
                     br_vector3 pos;
                     br_vector3 dir;
                     br_scalar limit;
@@ -1498,21 +1679,21 @@ void C2_HOOK_FASTCALL ReadNonCarMechanicsData(FILE* pF, tNon_car_spec* pNon_car_
 
                     pNon_car_spec->translation_parameters->forward_resistance = (float)exp(0.43 * (double)pNon_car_spec->translation_parameters->forward_resistance);
                     pNon_car_spec->translation_parameters->reverse_resistance = (float)exp(0.43 * (double)pNon_car_spec->translation_parameters->reverse_resistance);
-                } else if (DRStricmp(s, "RISE_WHEN_HIT") == 0) {
+                } else if (DRStricmp(command_s, "RISE_WHEN_HIT") == 0) {
                     pNon_car_spec->flags |= 0x20000;
-                } else if (DRStricmp(s, "RISE_WHEN_DRIVEN_ON") == 0) {
+                } else if (DRStricmp(command_s, "RISE_WHEN_DRIVEN_ON") == 0) {
                     pNon_car_spec->flags |= 0x40000;
-                } else if (DRStricmp(s, "NUMBER_OF_PUSHES") == 0) {
+                } else if (DRStricmp(command_s, "NUMBER_OF_PUSHES") == 0) {
                     pNon_car_spec->number_of_pushes = GetAnInt(pF);
-                } else if (DRStricmp(s, "DRIVABLE_ON") == 0) {
+                } else if (DRStricmp(command_s, "DRIVABLE_ON") == 0) {
                     pNon_car_spec->collision_info->drivable_on = 1;
-                } else if (DRStricmp(s, "INFINITE_I") == 0) {
+                } else if (DRStricmp(command_s, "INFINITE_I") == 0) {
                     pNon_car_spec->collision_info->flags |= 0x800;
-                } else if (DRStricmp(s, "IGNORE_WORLD_COLLISIONS") == 0) {
+                } else if (DRStricmp(command_s, "IGNORE_WORLD_COLLISIONS") == 0) {
                     pNon_car_spec->collision_info->flags |= 0x80;
-                } else if (DRStricmp(s, "BLOCK_CAMERA") == 0) {
+                } else if (DRStricmp(command_s, "BLOCK_CAMERA") == 0) {
                     pNon_car_spec->flags |= 0x80000;
-                } else if (DRStricmp(s, "SPARKY") == 0) {
+                } else if (DRStricmp(command_s, "SPARKY") == 0) {
                     pNon_car_spec->flags |= 0x200000;
                 } else {
                     FatalError(kFatalError_UnknownNonCarCommand);
@@ -2310,10 +2491,7 @@ void C2_HOOK_FASTCALL GetGlassFragmentCounts(int* pVisible_count, int* pActive_c
     }
 }
 
-// PARTIAL 100% effective (not exact, 2026-11-08): only residual is a 3-instruction register-role swap in the model
-// comparison - original loads spec->trigger_object.model into ecx and pActor->model into eax (the running base dies
-// there); MSVC 11 reuses eax as the load destination and puts pActor->model in ecx. Operand order (each way), nested
-// ifs and the short-circuit form all compile identically. 94.05 -> effective came from the guard + do/while loop shape.
+// PARTIAL 99.99%: SetSmashableModel 0x004f5cb0 [rec2-worker] - 3-instruction register-role swap in model comparison (original: spec->trigger_object.model in ecx, pActor->model in eax; ours: swapped)
 // FUNCTION: CARMA2_HW 0x004f5cb0
 void C2_HOOK_FASTCALL SetSmashableModel(br_actor* pActor) {
     extern int gCount_track_smashable_environment_specs;
@@ -3207,6 +3385,7 @@ void C2_HOOK_FASTCALL AnimateSky(void) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
+// PARTIAL 97.22%: FastFloatCos 0x00511440 - cross-TU gFloat_sine_table reference prevents absolute offset folding for angle>90 case
 // FUNCTION: CARMA2_HW 0x00511440
 float C2_HOOK_FASTCALL FastFloatCos(int pAngle_in_degrees) {
 

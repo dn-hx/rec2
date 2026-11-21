@@ -9,32 +9,39 @@
 #define M_DIAG(x) (((br_scalar*)mat->m)[4*(x)])
 #define Q_EL(e) (((br_scalar*)&(q->x))[(e)])
 
+// PARTIAL 24.24%: BrQuatMul 0x005355e0 [x87 schedule + register role] - temps qx/qy/qz/x1-x3 match the original spill order; orig keeps l in eax (ours edx), first loads differ; see state/findings/BrQuatMul.md
 // FUNCTION: CARMA2_HW 0x005355e0
 br_quat* C2_HOOK_CDECL BrQuatMul(br_quat* q, const br_quat* l, const br_quat* r) {
+    br_scalar qx;
+    br_scalar qy;
+    br_scalar qz;
     br_scalar x1;
     br_scalar x2;
     br_scalar x3;
-    br_scalar x4;
     br_scalar s;
+    br_scalar x4;
 
-    x1 = (l->x + l->z) * (r->y + r->x);
-    x2 = (l->w + l->y) * (r->w - r->z);
+    qx = (l->w + l->x) * (r->w + r->x);
+    qy = (l->w - l->x) * (r->z + r->y);
+    qz = (r->w - r->x) * (l->y + l->z);
+    x1 = (r->y + r->x) * (l->z + l->x);
+    x2 = (l->y + l->w) * (r->w - r->z);
     x3 = (l->w - l->y) * (r->w + r->z);
-    s = x1 + x2 + x3;
-    x4 = ((l->z - l->x) * (r->x - r->y) + s) * 0.5f;
-    q->x = x4 + (l->w + l->x) * (r->w + r->x) - s;
-    q->y = x4 + (l->w - l->x) * (r->z + r->y) - x3;
-    q->z = x4 + (l->y + l->z) * (r->w - r->x) - x2;
-    q->w = x4 + (l->z - l->y) * (r->y - r->z) - x1;
+    s = (x3 + x2) + x1;
+    x4 = ((r->x - r->y) * (l->z - l->x) + s) * 0.5f;
+    q->x = (x4 + qx) - s;
+    q->w = ((l->z - l->y) * (r->y - r->z) + x4) - x1;
+    q->y = (x4 + qy) - x3;
+    q->z = (x4 + qz) - x2;
     return q;
 }
 
-// PARTIAL 39.08%: x87 schedule - sum order and temp spill differ (original loads y,z,w first, reloads x)
+// PARTIAL 54.76%: x87 schedule - sum order fixed to ((y*y+z*z)+w*w)+x*x; open: head int-reg spills (orig fld y,z,w) and tail extra s copies; see state/findings/BrQuatNormalise.md
 // FUNCTION: CARMA2_HW 0x00535710
 br_quat* C2_HOOK_CDECL BrQuatNormalise(br_quat* q, const br_quat* qq) {
     br_scalar s;
 
-    s = 1.0f / (float)sqrt(qq->x * qq->x + qq->y * qq->y + qq->z * qq->z + qq->w * qq->w);
+    s = 1.0f / (float)sqrt(((qq->y * qq->y + qq->z * qq->z) + qq->w * qq->w) + qq->x * qq->x);
     q->x = qq->x * s;
     q->y = qq->y * s;
     q->z = qq->z * s;
@@ -97,6 +104,7 @@ br_quat* C2_HOOK_CDECL BrQuatSlerp(br_quat* q, const br_quat* l, const br_quat* 
     return q;
 }
 
+// PARTIAL 24.21%: BrQuatToMatrix34 0x005359a0 [x87 schedule + frame/regalloc] - store order matches; ours frame 0x18 vs orig 0x1c, q in ecx not eax, x87 interleave differs; see state/findings/BrQuatToMatrix34.md
 // FUNCTION: CARMA2_HW 0x005359a0
 br_matrix34* C2_HOOK_CDECL BrQuatToMatrix34(br_matrix34* mat, const br_quat* q) {
     br_scalar xs;
@@ -141,34 +149,45 @@ br_matrix34* C2_HOOK_CDECL BrQuatToMatrix34(br_matrix34* mat, const br_quat* q) 
     return mat;
 }
 
+// GLOBAL: CARMA2_HW 0x0066cc20
+int gBr_quat_axis_next[3] = {1, 2, 0};
+
+// PARTIAL 40.95%: BrMatrix34ToQuat 0x00535ae0 [x87 temp + regalloc/frame] - structure and table walk match asm; orig keeps sqrt temp in memory (fstp/fdiv mem) and frame 0x14 spills, ours keeps them in regs (frame 4); see state/findings/BrMatrix34ToQuat.md
 // FUNCTION: CARMA2_HW 0x00535ae0
 br_quat* C2_HOOK_CDECL BrMatrix34ToQuat(br_quat* q, const br_matrix34* mat) {
     br_scalar tr;
     br_scalar s;
-    int i;
-    int j;
-    int k;
+    br_scalar t;
+    int u;
+    int ia;
+    int ib;
+    int lc;
 
-    tr = M(0, 0) + M(1, 1) + M(2, 2);
+    tr = M(0, 0) + M(2, 2);
+    tr = tr + M(1, 1);
     if (tr >= 0.f) {
-        tr = (br_scalar)sqrt(tr + 1.0f);
-        s = 0.5f / tr;
-        q->w = tr * 0.5f;
+        t = (br_scalar)sqrt(tr - -1.0f);
+        s = 0.5f / t;
+        q->w = t * 0.5f;
         q->x = (M(1, 2) - M(2, 1)) * s;
         q->y = (M(2, 0) - M(0, 2)) * s;
         q->z = (M(0, 1) - M(1, 0)) * s;
         return q;
     }
-    i = M_DIAG(1) >= M_DIAG(0) ? 1 : 0;
-    i = M_DIAG(2) >= M_DIAG(i) ? 2 : i;
-    j = (i + 1) % 3;
-    k = (j + 1) % 3;
-    tr = (br_scalar)sqrt(M_DIAG(i) - (M_DIAG(j) + M_DIAG(k)) + 1.f);
-    s = 0.5f / tr;
-    Q_EL(i) = 0.5f * tr;
-    Q_EL(j) = (M(i, j) + M(j, i)) * s;
-    Q_EL(k) = (M(i, k) + M(k, i)) * s;
-    q->w = (M(k, j) - M(j, k)) * s;
+    lc = M_DIAG(0) < M_DIAG(1) ? 1 : 0;
+    u = lc;
+    if (M_DIAG(u) < M_DIAG(2)) {
+        u = 2;
+        lc = 2;
+    }
+    ia = gBr_quat_axis_next[u];
+    ib = gBr_quat_axis_next[ia];
+    t = (br_scalar)sqrt(M_DIAG(u) - (M_DIAG(ib) + M_DIAG(ia)) - -1.0f);
+    s = 0.5f / t;
+    Q_EL(u) = t * 0.5f;
+    q->w = (M(ia, ib) - M(ib, ia)) * s;
+    Q_EL(ia) = (M(lc, ia) + M(ia, lc)) * s;
+    Q_EL(ib) = (M(lc, ib) + M(ib, lc)) * s;
     return q;
 }
 

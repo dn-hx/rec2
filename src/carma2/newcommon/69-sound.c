@@ -482,6 +482,7 @@ void C2_HOOK_FASTCALL SoundService(void) {
     gServicing_sound = 0;
 }
 
+// PARTIAL 90.78%: InitSoundSources 0x455bb0 - branch layout: ternary load order differs (true-case loaded before je vs after), second loop end compare uses wrong global (gPed_sound_path vs gEffects_outlet), outer loop extra mov/test at dec/jns; see state/findings/InitSoundSources.md
 // FUNCTION: CARMA2_HW 0x00455bb0
 void C2_HOOK_FASTCALL InitSoundSources(void) {
     int toggle = 0;
@@ -1150,24 +1151,29 @@ void C2_HOOK_FASTCALL MungeSoundGenerators(void) {
 // DoEnvSound
 
 
-// PARTIAL 17.65%: semantics match the disassembly, but MSVC assigns the registers differently (pActor in ebp instead of ebx, src in ebx instead of eax; one extra callee-saved register). The allocation was identical for three different source forms, so it is not driven by the body; in the original TU MungeSoundGenerators (0x00456ea0, ends at 0x00457250) is compiled immediately before this function, while here FoundSoundSource is compiled first.
+// PARTIAL 71.43%: FoundSoundSource 0x00457260 - open: count register (eax vs ecx, pActor copy placed after the count load), index calc order, store/esi load order; see state/findings/FoundSoundSource.md
 // FUNCTION: CARMA2_HW 0x00457260
 intptr_t C2_HOOK_FASTCALL FoundSoundSource(br_actor* pActor, void* pContext) {
     tEnvironment_sound_generator_vector* found_sources;
     tEnvironment_sound_generator_info* src;
     tTrackSoundGenerator* generator;
+    tSpecial_volume_soundfx_data* soundfx;
+    int count;
 
     found_sources = pContext;
-    if (found_sources->count < 20) {
-        src = &found_sources->sources[found_sources->count++];
+    count = found_sources->count;
+    if (count < 20) {
+        found_sources->count = count + 1;
+        src = &found_sources->sources[count];
         src->actor = pActor;
         generator = &gProgram_state.track_sound_generators[(pActor->model->identifier[1] - '0') * 10 + (pActor->model->identifier[2] - '0')];
         src->generator = generator;
         if (generator->type == kSoundGeneratorType_noncar && pActor->identifier[3] == '!') {
-            src->soundfx = generator->fx2_noncar;
+            soundfx = &generator->fx2_noncar;
         } else {
-            src->soundfx = generator->fx;
+            soundfx = &generator->fx;
         }
+        src->soundfx = *soundfx;
         src->pos = pActor->t.t.translate.t;
     }
     return 0;
@@ -1194,6 +1200,7 @@ void C2_HOOK_FASTCALL BuggerModelName(tTrack_spec* pTrack_spec, const char* pNam
 // passes pName), which now matches. The only residual is the point case: the original copies x,y,z with the three loads
 // first and the three stores after, our BrVector3Set macro interleaves load/store pairs. Every 12-byte aggregate form
 // (struct assignment, cast block copy) hoists generator+4 into ebp and re-rolls the whole function's registers.
+// PARTIAL 99.99%: ReadSoundGenerators 0x004572f0 - point case stores x,y,z interleaved with loads; original loads all three then stores
 // FUNCTION: CARMA2_HW 0x004572f0
 void C2_HOOK_FASTCALL ReadSoundGenerators(tTrack_spec* pTrack_spec, FILE* pF) {
     float x;

@@ -70,7 +70,7 @@ tPedForms_vtable gPed_forms_vtable = {
     (void (C2_HOOK_FASTCALL *)(undefined4*))CBDisposePersonality,
 };
 
-// UNCERTAIN: unreferenced gap
+// GLOBAL: CARMA2_HW 0x0065d7a0
 int gUNK_0065d7a0[2] = { 0 };
 
 // GLOBAL: CARMA2_HW 0x0065d7a8
@@ -1169,6 +1169,7 @@ void C2_HOOK_FASTCALL SetBoner(tPed_character_instance* pPed, br_matrix34* pMat,
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
+// PARTIAL 24.24%: MakeRotationMatrix 0x004080d0 - x87 schedule and load order (x read first, sin/cos y late); frame 0x18 matches; see state/findings/MakeRotationMatrix.md
 // FUNCTION: CARMA2_HW 0x004080d0
 void C2_HOOK_FASTCALL MakeRotationMatrix(br_matrix34* pMat, tU8 pAngle_x, tU32 pAngle_y, tU32 pAngle_z) {
     float fVar1;
@@ -1177,6 +1178,8 @@ void C2_HOOK_FASTCALL MakeRotationMatrix(br_matrix34* pMat, tU8 pAngle_x, tU32 p
     float fVar4;
     float fVar5;
     float fVar6;
+    float fSxCz;
+    float fCzCx;
     tU32 local_4;
 
     local_4 = (tU32)pAngle_x;
@@ -1184,18 +1187,20 @@ void C2_HOOK_FASTCALL MakeRotationMatrix(br_matrix34* pMat, tU8 pAngle_x, tU32 p
     fVar5 = gPed_sin_table[pAngle_z & 0xff];
     fVar6 = gPed_sin_table[local_4];
     fVar1 = gPed_cos_table[local_4];
+    fCzCx = fVar4 * fVar1;
+    fSxCz = fVar6 * fVar4;
     fVar2 = gPed_sin_table[pAngle_y & 0xff];
     fVar3 = gPed_cos_table[pAngle_y & 0xff];
 
     pMat->m[0][0] = fVar4 * fVar3;
     pMat->m[3][2] = 0.0f;
     pMat->m[3][1] = 0.0f;
-    pMat->m[1][0] = fVar6 * fVar4 * fVar2 - fVar5 * fVar1;
+    pMat->m[1][0] = fSxCz * fVar2 - fVar5 * fVar1;
     pMat->m[3][0] = 0.0f;
-    pMat->m[2][0] = fVar4 * fVar1 * fVar2 + fVar5 * fVar6;
+    pMat->m[2][0] = fCzCx * fVar2 + fVar5 * fVar6;
     pMat->m[0][1] = fVar5 * fVar3;
-    pMat->m[1][1] = fVar5 * fVar6 * fVar2 + fVar4 * fVar1;
-    pMat->m[2][1] = fVar5 * fVar1 * fVar2 - fVar6 * fVar4;
+    pMat->m[1][1] = fVar5 * fVar6 * fVar2 + fCzCx;
+    pMat->m[2][1] = fVar5 * fVar1 * fVar2 - fSxCz;
     pMat->m[0][2] = -fVar2;
     pMat->m[1][2] = fVar6 * fVar3;
     pMat->m[2][2] = fVar3 * fVar1;
@@ -2824,17 +2829,14 @@ void C2_HOOK_FASTCALL SetCharacterDirection(tPed_character_instance* pPed, const
     }
 }
 
+// PARTIAL 48.60%: DRMatrix34RotateCos 0x0040aed0 - x87 schedule and sinA spill differ (diff from 0x40af2d), frame 0x10 matches; see state/findings/DRMatrix34RotateCos.md
 // FUNCTION: CARMA2_HW 0x0040aed0
 void C2_HOOK_FASTCALL DRMatrix34RotateCos(br_matrix34* pDest, const br_vector3* pAxis, float pCosA) {
     float sinA;
-    float mc;
     float mcx;
     float mcxz;
-    float mcxy;
-    float sz;
-    float sy;
-    float sx;
     float mcyz;
+    float sy;
 
     if (pCosA < -1.f) {
         pCosA = -1.f;
@@ -2842,23 +2844,19 @@ void C2_HOOK_FASTCALL DRMatrix34RotateCos(br_matrix34* pDest, const br_vector3* 
         pCosA = 1.f;
     }
     sinA = (float)sqrt(1.f - pCosA * pCosA);
-    mc = 1.f - pCosA;
-    mcx = pAxis->v[0] * mc;
-    mcxy = pAxis->v[1] * mcx;
-    mcxz = pAxis->v[2] * mcx;
-    mcyz = pAxis->v[2] * pAxis->v[1] * mc;
-    sx = pAxis->v[0] * sinA;
-    sy = pAxis->v[1] * sinA;
-    sz = pAxis->v[2] * sinA;
-    pDest->m[0][0] = pAxis->v[0] * pAxis->v[0] * mc + pCosA;
-    pDest->m[0][1] = sz + mcxy;
+    mcx = (pAxis->v[0] * (1.f - pCosA));
+    mcxz = (pAxis->v[2] * mcx);
+    mcyz = (pAxis->v[2] * pAxis->v[1] * (1.f - pCosA));
+    sy = (pAxis->v[1] * sinA);
+    pDest->m[0][0] = pAxis->v[0] * pAxis->v[0] * (1.f - pCosA) + pCosA;
+    pDest->m[0][1] = (pAxis->v[2] * sinA) + (pAxis->v[1] * mcx);
     pDest->m[0][2] = mcxz - sy;
-    pDest->m[1][0] = mcxy - sz;
-    pDest->m[1][1] = pAxis->v[1] * pAxis->v[1] * mc + pCosA;
-    pDest->m[1][2] = sx + mcyz;
+    pDest->m[1][0] = (pAxis->v[1] * mcx) - (pAxis->v[2] * sinA);
+    pDest->m[1][1] = pAxis->v[1] * pAxis->v[1] * (1.f - pCosA) + pCosA;
+    pDest->m[1][2] = (pAxis->v[0] * sinA) + mcyz;
     pDest->m[2][0] = sy + mcxz;
-    pDest->m[2][1] = mcyz - sx;
-    pDest->m[2][2] = pAxis->v[2] * pAxis->v[2] * mc + pCosA;
+    pDest->m[2][1] = mcyz - (pAxis->v[0] * sinA);
+    pDest->m[2][2] = pAxis->v[2] * pAxis->v[2] * (1.f - pCosA) + pCosA;
     pDest->m[3][0] = 0.f;
     pDest->m[3][1] = 0.f;
     pDest->m[3][2] = 0.f;
@@ -5150,6 +5148,7 @@ int C2_HOOK_FASTCALL DoToPeds(tCar_spec* pCar_spec, int pOnly_alive, float pMax_
 
 extern tS3_outlet* gCar_outlet;
 
+// PARTIAL 93.20%: DoPedestrianRepulsifictor 0x004ce280 [x87-schedule] - same logic and literals; store/push order of data.f2/data.f3 and pF3 register choice differ
 // FUNCTION: CARMA2_HW 0x004ce280
 int C2_HOOK_FASTCALL DoPedestrianRepulsifictor(tCar_spec* pCar, float pF0, float pF1, float pF2, float pF3) {
     struct {
@@ -5743,25 +5742,35 @@ typedef struct {
 // GLOBAL: CARMA2_HW 0x0069bd08
 tPed_prox_flag_cell gPed_prox_flag_cells[16];
 
+/* Bit masks the proximity half-space tests read (values 1..0x8000, read at 0x0065e5d8). */
+// GLOBAL: CARMA2_HW 0x0065e5d8
+tU16 gPow2_word_array[16] = {
+    0x0001, 0x0002, 0x0004, 0x0008, 0x0010, 0x0020, 0x0040, 0x0080,
+    0x0100, 0x0200, 0x0400, 0x0800, 0x1000, 0x2000, 0x4000, 0x8000
+};
+
 /* One triangle-vertex side test with the original's memoisation (it is inlined there): a cached
    entry returns the stored result, a miss evaluates and caches test/result bits. */
 static int C2_HOOK_FASTCALL PedProxSideTest(tPed_prox_flag_cell* pCell, int pIndex, br_vector3* pPoint, br_vector3* pNormal, br_scalar pD, tU16 pTest_flag, tU16 pResult_flag) {
     int side;
+    int cache_ok;
 
-    if (pCell != NULL && pIndex < 0x200) {
-        if ((pCell->flags[pIndex] & pTest_flag) != 0) {
-            return pCell->flags[pIndex] & pResult_flag;
-        }
+    cache_ok = pCell != NULL && pIndex < 0x200;
+    if (cache_ok && (pCell->flags[pIndex] & pTest_flag) != 0) {
+        side = pCell->flags[pIndex] & pResult_flag;
+    } else {
         side = NormalSideOfPlane(pPoint, pNormal, pD);
-        pCell->flags[pIndex] |= pTest_flag;
-        if (side != 0) {
-            pCell->flags[pIndex] |= pResult_flag;
+        if (cache_ok) {
+            pCell->flags[pIndex] |= pTest_flag;
+            if (side != 0) {
+                pCell->flags[pIndex] |= pResult_flag;
+            }
         }
-        return side;
     }
-    return NormalSideOfPlane(pPoint, pNormal, pD);
+    return side;
 }
 
+// PARTIAL 24.07%: RescanPedProximity 0x004cfab0 - open: prologue/frame (orig 0xd8 + `and esp,-8` double local, ours 0xdc), stack slots, idx registers, x87 order in S02/S11, S11 tail
 // FUNCTION: CARMA2_HW 0x004cfab0
 float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) {
     tPed_cache_006944c0* cache;
@@ -5778,8 +5787,8 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
     tPed_prox_vertex* v2;
     tPed_prox_flag_cell* cell;
     tRace_ped_exclusion_spec* spec;
+    tPed_character_instance* character;
     br_vector3* pPos;
-    br_vector3* pSrc;
     br_vector3 dir;
     br_vector3 n;
     br_vector3 neg;
@@ -5788,9 +5797,10 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
     br_vector3 w;
     tU16* rec;
     br_scalar best;
-    br_scalar result = 0.f;
+    br_scalar result;
     br_scalar len;
     br_scalar scale;
+    br_scalar a0;
     br_scalar nx;
     br_scalar nz;
     br_scalar dot1;
@@ -5835,41 +5845,61 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
     if (face == NULL) {
         return 10000.f;
     }
-    cache->field_0x00 = face->normal;
+    cache->field_0x00.v[0] = face->normal.v[0];
+    cache->field_0x00.v[1] = face->normal.v[1];
+    cache->field_0x00.v[2] = face->normal.v[2];
 
-    pSrc = pArg2 != NULL ? pArg2 : &pPed->character->field_0xc0;
-    len = (br_scalar)sqrt(pSrc->v[0] * pSrc->v[0] + pSrc->v[1] * pSrc->v[1] + pSrc->v[2] * pSrc->v[2]);
-    if (len > 2.3841858e-7f) {
-        scale = (br_scalar)(1.0 / len);
-        dir.v[0] = pSrc->v[0] * scale;
-        dir.v[1] = pSrc->v[1] * scale;
-        dir.v[2] = pSrc->v[2] * scale;
+    if (pArg2 == NULL) {
+        character = pPed->character;
+        len = (br_scalar)sqrt(character->field_0xc0.v[2] * character->field_0xc0.v[2]
+                + character->field_0xc0.v[1] * character->field_0xc0.v[1]
+                + character->field_0xc0.v[0] * character->field_0xc0.v[0]);
+        if (2.3841858e-7f < len) {
+            scale = (br_scalar)(1.0 / len);
+            dir.v[0] = character->field_0xc0.v[0] * scale;
+            dir.v[1] = character->field_0xc0.v[1] * scale;
+            dir.v[2] = character->field_0xc0.v[2] * scale;
+            goto ped_prox_direction;
+        }
     } else {
-        dir.v[0] = 1.f;
-        dir.v[1] = 0.f;
-        dir.v[2] = 0.f;
+        a0 = pArg2->v[2];
+        len = (br_scalar)sqrt(pArg2->v[0] * pArg2->v[0] + a0 * a0 + pArg2->v[1] * pArg2->v[1]);
+        if (2.3841858e-7f < len) {
+            scale = (br_scalar)(1.0 / len);
+            dir.v[0] = pArg2->v[0] * scale;
+            dir.v[1] = pArg2->v[1] * scale;
+            dir.v[2] = pArg2->v[2] * scale;
+            goto ped_prox_direction;
+        }
     }
-    cache->field_0x0c = dir;
-
+    dir.v[0] = 1.f;
+    dir.v[1] = 0.f;
+    dir.v[2] = 0.f;
+ped_prox_direction:
     best = 10000.f;
-    cache->field_0x18 &= 0xf4;
+    cache->field_0x0c.v[0] = dir.v[0];
+    cache->field_0x0c.v[1] = dir.v[1];
+    cell_count = 0;
+    done = 0;
+    cache->field_0x0c.v[2] = dir.v[2];
 
-    len = (br_scalar)sqrt(dir.v[0] * dir.v[0] + dir.v[2] * dir.v[2]);
+    len = (br_scalar)sqrt(dir.v[2] * dir.v[2] + dir.v[0] * dir.v[0]);
     nx = dir.v[0] / len;
     nz = dir.v[2] / len;
 
     is_running = pPed->action == ePed_action_running;
+    cache->field_0x18 &= 0xf4;
+
     pPos = (br_vector3*)GetCharacterMatrixPtr(pPed->character)->m[3];
 
     entry = (tPed_prox_entry*)head->field_0x0;
     entry_count = ((tU8*)head)[0x4];
+    i = 0;
     if (entry_count == 0) {
         return best;
     }
 
-    done = 0;
-    cell_count = 0;
-    for (i = 0; i < entry_count; i++, entry++) {
+    for (; i < entry_count; i++, entry++) {
         matched = 0;
         if (entry->plane.v[1] > gPed_cos_max_slope) {
             if (gPeds_suicidal) {
@@ -6000,19 +6030,19 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
 
         /* The three movement half-spaces: along the direction, then the two extra planes of the
            pedestrian's breadth; the side test uses the three triangle-face normals. */
-        if (!PedProxSideTest(cell, idx0, &entry->normal1, &dir, d0, 0x8, 0x800)
-                && !PedProxSideTest(cell, idx1, &entry->normal2, &dir, d0, 0x8, 0x800)
-                && !PedProxSideTest(cell, idx2, &entry->normal3, &dir, d0, 0x8, 0x800)) {
+        if (!PedProxSideTest(cell, idx0, &entry->normal1, &dir, d0, gPow2_word_array[3], gPow2_word_array[11])
+                && !PedProxSideTest(cell, idx1, &entry->normal2, &dir, d0, gPow2_word_array[3], gPow2_word_array[11])
+                && !PedProxSideTest(cell, idx2, &entry->normal3, &dir, d0, gPow2_word_array[3], gPow2_word_array[11])) {
             continue;
         }
-        if (!PedProxSideTest(cell, idx0, &entry->normal1, &n, dot1, 0x2, 0x200)
-                && !PedProxSideTest(cell, idx1, &entry->normal2, &n, dot1, 0x2, 0x200)
-                && !PedProxSideTest(cell, idx2, &entry->normal3, &n, dot1, 0x2, 0x200)) {
+        if (!PedProxSideTest(cell, idx0, &entry->normal1, &n, dot1, gPow2_word_array[1], gPow2_word_array[9])
+                && !PedProxSideTest(cell, idx1, &entry->normal2, &n, dot1, gPow2_word_array[1], gPow2_word_array[9])
+                && !PedProxSideTest(cell, idx2, &entry->normal3, &n, dot1, gPow2_word_array[1], gPow2_word_array[9])) {
             continue;
         }
-        if (!PedProxSideTest(cell, idx0, &entry->normal1, &neg, dot2, 0x4, 0x400)
-                && !PedProxSideTest(cell, idx1, &entry->normal2, &neg, dot2, 0x4, 0x400)
-                && !PedProxSideTest(cell, idx2, &entry->normal3, &neg, dot2, 0x4, 0x400)) {
+        if (!PedProxSideTest(cell, idx0, &entry->normal1, &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])
+                && !PedProxSideTest(cell, idx1, &entry->normal2, &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])
+                && !PedProxSideTest(cell, idx2, &entry->normal3, &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])) {
             continue;
         }
 
@@ -6117,17 +6147,17 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 entry->plane.v[2] = -entry->plane.v[2];
                 entry->d = -entry->d;
             } else {
-                if (PedProxSideTest(cell, idx0, &entry->normal1, &neg_normal, d1, 0x10, 0x1000)
-                        || PedProxSideTest(cell, idx1, &entry->normal2, &neg_normal, d1, 0x10, 0x1000)
-                        || PedProxSideTest(cell, idx2, &entry->normal3, &neg_normal, d1, 0x10, 0x1000)) {
+                if (PedProxSideTest(cell, idx0, &entry->normal1, &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])
+                        || PedProxSideTest(cell, idx1, &entry->normal2, &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])
+                        || PedProxSideTest(cell, idx2, &entry->normal3, &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])) {
                     cache->field_0x18 |= 0x1;
                 }
                 goto ped_prox_final;
             }
         }
-        if (PedProxSideTest(cell, idx0, &entry->normal1, &face->normal, face->d, 0x1, 0x100)
-                || PedProxSideTest(cell, idx1, &entry->normal2, &face->normal, face->d, 0x1, 0x100)
-                || PedProxSideTest(cell, idx2, &entry->normal3, &face->normal, face->d, 0x1, 0x100)) {
+        if (PedProxSideTest(cell, idx0, &entry->normal1, &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])
+                || PedProxSideTest(cell, idx1, &entry->normal2, &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])
+                || PedProxSideTest(cell, idx2, &entry->normal3, &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])) {
             cache->field_0x18 |= 0x2;
         }
     ped_prox_final:
@@ -6873,6 +6903,7 @@ tU32 gPed_last_score_time;
 // GLOBAL: CARMA2_HW 0x00694120
 tPedestrian* gPed_recent_ped;
 
+// PARTIAL 32.82%: MungePedestrians 0x004d3740 - frame size 0x208 vs 0x3b8; first loop inlined FPU math; missing large local arrays usage; register allocation mismatch
 // FUNCTION: CARMA2_HW 0x004d3740
 void C2_HOOK_FASTCALL MungePedestrians(void) {
     tU32 the_time;
@@ -6880,6 +6911,23 @@ void C2_HOOK_FASTCALL MungePedestrians(void) {
     tPedestrian* scared_pedestrians[10];
     int scare_now;
     int i;
+    int local_364;
+    undefined4 local_260[75];
+    undefined4 local_134[76];
+    br_matrix34 local_2d0;
+    br_matrix34 local_2b8;
+    int local_2e8[4];
+    float local_2e4;
+    int local_288[10];
+
+    (void)local_260;
+    (void)local_134;
+    (void)local_2d0;
+    (void)local_2b8;
+    (void)local_2e8;
+    (void)local_2e4;
+    (void)local_288;
+    (void)local_364;
 
     the_time = GetTotalTime();
 
@@ -6901,25 +6949,42 @@ void C2_HOOK_FASTCALL MungePedestrians(void) {
         scare_now = 0;
     }
     if (!gAction_replay_mode) {
+        local_364 = 0;
         for (i = 0; i < gPed_count; i++) {
             tPedestrian* ped;
-            br_vector3 ped_distance;
+            float dx, dy, dz;
+            float abs_dx, abs_dy, abs_dz;
+            int flags;
+            int process_far;
 
             ped = &gPedestrian_array[i];
-            BrVector3Sub(&ped_distance, (br_vector3*)gCamera_to_world.m[3], &ped->pos);
-            if ((((ped->flags & 0x80)
-                        || fabs(ped_distance.v[0]) >= gPed_process_distance
-                        || fabs(ped_distance.v[1]) >= gPed_process_distance_inner
-                        || fabs(ped_distance.v[2]) >= gPed_process_distance) && (ped->field_0x0c == NULL || ped->field_0x0c->field_0x8c == 0 || the_time - ped->field_0x0c->field_0x8c >= 7500))
-                    || (!(ped->flags & 0x1)
-                        && !gPed_nearness
-                        && fabs(ped_distance.v[0]) <= gPed_popup_distance
-                        && fabs(ped_distance.v[1]) <= gPed_popup_distance_inner
-                        && fabs(ped_distance.v[2]) <= gPed_popup_distance)) {
+            dx = gCamera_to_world.m[3][0] - ped->pos.v[0];
+            dy = gCamera_to_world.m[3][1] - ped->pos.v[1];
+            dz = gCamera_to_world.m[3][2] - ped->pos.v[2];
+            abs_dx = dx >= 0 ? dx : -dx;
+            abs_dy = dy >= 0 ? dy : -dy;
+            abs_dz = dz >= 0 ? dz : -dz;
+            flags = ped->flags;
+            process_far = 0;
+            if (flags & 0x80) {
+                process_far = 1;
+            } else if (abs_dx >= gPed_process_distance) {
+                process_far = 1;
+            } else if (abs_dy >= gPed_process_distance_inner) {
+                process_far = 1;
+            } else if (abs_dz >= gPed_process_distance) {
+                process_far = 1;
+            }
+            if (process_far) {
+                if (ped->field_0x0c != NULL && ped->field_0x0c->field_0x8c != 0 && the_time - ped->field_0x0c->field_0x8c < 7500) {
+                    process_far = 0;
+                }
+            }
+            if (process_far || (!(flags & 0x1) && !gPed_nearness && abs_dx <= gPed_popup_distance && abs_dy <= gPed_popup_distance_inner && abs_dz <= gPed_popup_distance)) {
                 ped->flags &= ~0x1;
             } else {
                 ped->flags |= 0x1;
-                if (scare_now && ped->action == ePed_action_walking && count_scared_pedestrians < REC2_ASIZE(scared_pedestrians)) {
+                if (scare_now && ped->action == ePed_action_walking && count_scared_pedestrians < 10) {
                     scared_pedestrians[count_scared_pedestrians] = ped;
                     count_scared_pedestrians += 1;
                 }
@@ -7607,11 +7672,13 @@ void C2_HOOK_FASTCALL ShowActivePedCount(void) {
     NewTextHeadupSlot2(4, 0, 1000, -4, text, 0);
 }
 
-// PARTIAL 99.99% (reccmp: "100% effective match"): the FP instruction stream is identical; the only
-// residual is that the original places the fastcall argument setup (`lea edx,[esp+0xc]` / `mov ecx,esi`)
-// between `fxch st(2)` and the final `faddp st(2)`, while MSVC 11 schedules it two slots later (after
-// `fxch st(1)`, before `fsqrt`). Pure x87 scheduler tie-break; not reachable from source (the cast on the
-// v[2] line IS load-bearing: removing it or widening it drops the match to 85.31% / 86.26%).
+// PARTIAL 99.99%: PedPreCollisionStuff 0x004d6880 - list-scheduler tie with no data dependency: the
+// original places the fastcall argument setup (`lea edx,[esp+0xc]` / `mov ecx,esi`) between `fxch st(2)`
+// and the final `faddp st(2)`; the matching compiler always emits it after `fxch st(1)`, just before
+// `fsqrt`. The x87 instruction stream is otherwise identical. Verified with the MSVC 5 single-TU oracle:
+// 12 source forms (out-param pointer local, that pointer assigned before/after the stores, br_scalar[3],
+// const cast, comma-merged call, pad local, float temp) all compile to the same schedule. The cast on the
+// v[2] line IS load-bearing: removing or widening it drops the match to 85.31% / 86.26%.
 // FUNCTION: CARMA2_HW 0x004d6880
 void C2_HOOK_FASTCALL PedPreCollisionStuff(void) {
     tPhysics_object* pObject;

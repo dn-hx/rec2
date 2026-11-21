@@ -16,7 +16,7 @@
 
 
 static float MapSawToTriangle(float pNumber);
-static br_scalar NormaliseDegreeAngle(br_scalar pAngle);
+static __inline double NormaliseDegreeAngle(double pAngle);
 
 // GLOBAL: CARMA2_HW 0x0068b840
 br_scalar gSight_distance_squared;
@@ -195,6 +195,7 @@ void C2_HOOK_FASTCALL DisposeFunkotronics(int pOwner) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
+// PARTIAL 49.86%: AddFunkotronics 0x00474ac0 [stack-slot] - frame 0x244 vs 0x270; per-site float slots and dispatch order open, see state/findings/AddFunkotronics.md
 // FUNCTION: CARMA2_HW 0x00474ac0
 void C2_HOOK_FASTCALL AddFunkotronics(FILE* pF, int pOwner, int pRef_offset, tCar_crush_buffer* pCar_crush_datas) {
     int first_time;
@@ -810,25 +811,37 @@ br_uint_32 C2_HOOK_FASTCALL CalcProximities(br_actor* pActor, br_material* pMat,
 }
 
 /* ; called through DRActorEnumRecurseWithMat */
+// PARTIAL 91.33%: AddProximities 0x00476230 - x87 normalise store order (fld st(0)/fmul mem vs fld mem/fmul st(1)) and ret tail; see state/findings/AddProximities.md
 // FUNCTION: CARMA2_HW 0x00476230
 br_uint_32 C2_HOOK_FASTCALL AddProximities(br_actor* pActor, br_material* pMat, void* pData) {
     tFunkotronic_spec* the_funk;
     br_face* the_face;
     int i;
     int j;
+    br_scalar scale;
 
     (void)pMat;
     the_funk = pData;
 
     if (pActor->model != NULL) {
-        for (i = 0; i < pActor->model->nfaces; i++) {
-            the_face = &pActor->model->faces[i];
+        the_face = pActor->model->faces;
+        for (i = 0; i < pActor->model->nfaces; i++, the_face++) {
             if (the_face->material == the_funk->material) {
                 for (j = 0; j < 3; j++) {
-                    BrVector3Copy(&the_funk->proximity_array[the_funk->proximity_count].v[j], &pActor->model->vertices[the_face->vertices[j]].p);
+                    the_funk->proximity_array[the_funk->proximity_count].v[j] = pActor->model->vertices[the_face->vertices[j]].p;
                     gFunk_temp_vertices[the_funk->proximity_count].vertices[j] = &pActor->model->vertices[the_face->vertices[j]];
                 }
-                BrVector3Normalise(&the_funk->proximity_array[the_funk->proximity_count].n, &the_face->n);
+                scale = BR_LENGTH3(the_face->n.v[0], the_face->n.v[1], the_face->n.v[2]);
+                if (scale > 2.384185791015625e-07f) {
+                    scale = (br_scalar)(1.0 / scale);
+                    the_funk->proximity_array[the_funk->proximity_count].n.v[0] = the_face->n.v[0] * scale;
+                    the_funk->proximity_array[the_funk->proximity_count].n.v[1] = the_face->n.v[1] * scale;
+                    the_funk->proximity_array[the_funk->proximity_count].n.v[2] = the_face->n.v[2] * scale;
+                } else {
+                    the_funk->proximity_array[the_funk->proximity_count].n.v[0] = 1.0f;
+                    the_funk->proximity_array[the_funk->proximity_count].n.v[1] = 0.0f;
+                    the_funk->proximity_array[the_funk->proximity_count].n.v[2] = 0.0f;
+                }
                 the_funk->proximity_array[the_funk->proximity_count].d = -the_face->d;
                 the_funk->proximity_count += 1;
             }
@@ -836,8 +849,6 @@ br_uint_32 C2_HOOK_FASTCALL AddProximities(br_actor* pActor, br_material* pMat, 
     }
     return 0;
 }
-
-// AddProximities
 
 // TryThisFunkLink
 
@@ -1337,6 +1348,54 @@ void C2_HOOK_FASTCALL KillFunkotronic(int pOwner) {
         }                                                                                       \
     } while (0)
 
+#define FUNK_SAW(T, PERIOD) (fmod((double)(T), (PERIOD)) / (PERIOD))
+
+static __inline double MapSawToTriangleF(double pNumber, br_scalar pAmplitude) {
+
+    if (pNumber < 0.5) {
+        return (pNumber * 4.0f - 1.0f) * pAmplitude;
+    } else {
+        return (3.0f - pNumber * 4.0f) * pAmplitude;
+    }
+}
+
+static __inline int GetFunkTexturebitsValue(tFunk_texturebits* pBits) {
+    int sum_flags;
+    int ii;
+
+    sum_flags = 0;
+    for (ii = 0; ii < pBits->count; ii++) {
+        if (pBits->car->field_0x18cc & (1 << pBits->bits[ii])) {
+            sum_flags |= 1 << ii;
+        }
+    }
+    return sum_flags;
+}
+
+#define FUNK_PARAMETER(MODE, PERIOD, TEXTUREBITS, AMPLITUDE, FLASH_VALUE)                     \
+    ((MODE) == eMove_continuous                                                                     \
+            ? ((PERIOD) == 0.f ? 0. : (AMPLITUDE) * FUNK_SAW(f_the_time, (PERIOD)))                       \
+            : (MODE) == eMove_controlled                                                            \
+                    ? (double)(PERIOD) * (AMPLITUDE)                                                 \
+                    : (MODE) == eMove_absolute                                                       \
+                            ? (double)(PERIOD)                                                       \
+                            : (MODE) == eMove_linear                                                 \
+                                    ? ((PERIOD) == 0.f                                               \
+                                            ? 0.                                                     \
+                                            : MapSawToTriangleF(FUNK_SAW(f_the_time, (PERIOD)), (AMPLITUDE))) \
+                                    : (MODE) == eMove_flash                                          \
+                                            ? (2 * fmod((double)f_the_time, (PERIOD)) > (PERIOD)      \
+                                                    ? (FLASH_VALUE)                                   \
+                                                    : -(FLASH_VALUE))                                 \
+                                            : (MODE) == eMove_texturebits                             \
+                                                    ? (double)GetFunkTexturebitsValue(TEXTUREBITS)    \
+                                                    : ((PERIOD) == 0.f                               \
+                                                            ? 0.                                      \
+                                                            : (AMPLITUDE) * BR_SIN(BrDegreeToAngle(FUNK_SAW(f_the_time, (PERIOD)) * 360.))))
+
+// PARTIAL 60.61%: FunkThoseTronics 0x00477230 - frame 0x48 vs 0x50 (8B), x87 schedule in the
+// proximity/closest-actor scans and the flic loop, regalloc (the_funk walk esi ok, actor in mem
+// not ecx), tail region 0x4788ce-0x478b9c section-alignment skew; see state/findings/FunkThoseTronics.md
 // (reference)
 // FUNCTION: CARMA2_HW 0x00477230
 void C2_HOOK_FASTCALL FunkThoseTronics(void) {
@@ -1346,13 +1405,12 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
     int finished;
     tFunkotronic_spec* the_funk;
     br_vector3* the_proximity;
-    tS32 the_time;
+    tU32 the_time;
     br_matrix23* mat_matrix;
     br_material* the_material;
     float f_the_time;
-    float rot_amount;
     float f_time_diff;
-    br_vector2 tmp_v2;
+    double d_value;
 
     if (gFunkotronics_array == NULL) {
         return;
@@ -1360,8 +1418,8 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
     DontLetFlicFuckWithPalettes();
     the_time = GetTotalTime();
     f_the_time = (float)the_time;
-    for (i = 0; i < gFunkotronics_array_size; i++) {
-        the_funk = &gFunkotronics_array[i];
+    the_funk = gFunkotronics_array;
+    for (i = 0; i < gFunkotronics_array_size; i++, the_funk++) {
         if (the_funk->owner == -999) {
             continue;
         }
@@ -1403,32 +1461,36 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
             switch (the_funk->matrix_mod_type) {
             case eMatrix_mod_spin:
                 BrMatrix23Identity(mat_matrix);
-                the_material->map_transform.m[2][0] -= .5f;
-                the_material->map_transform.m[2][1] -= .5f;
+                the_material->map_transform.m[2][0] -= 0.5f;
+                the_material->map_transform.m[2][1] -= 0.5f;
                 if (the_funk->matrix_mod_data.spin_info.period > 0.f) {
-                    f_time_diff = 1.f - fmodf(the_funk->matrix_mod_data.spin_info.period, 1.f);
+                    f_time_diff = 1.0 - fmod((double)the_funk->matrix_mod_data.spin_info.period, 1.0);
                 } else {
-                    f_time_diff = fmodf(-the_funk->matrix_mod_data.spin_info.period, 1.f);
+                    f_time_diff = fmod((double)-the_funk->matrix_mod_data.spin_info.period, 1.0);
                 }
 
-                MOVE_FUNK_PARAMETER(rot_amount, the_funk->matrix_mode, f_time_diff, the_funk->matrix_mod_data.texture_info.data, 65536.f, -65536.f);
-                DRMatrix23PostRotate(mat_matrix, (br_angle)rot_amount);
+                DRMatrix23PostRotate(mat_matrix, (br_angle)FUNK_PARAMETER(
+                        the_funk->matrix_mode,
+                        f_time_diff,
+                        the_funk->matrix_mod_data.texture_info.data,
+                        65536.,
+                        -65536.));
 
-                the_material->map_transform.m[2][0] += .5f;
-                the_material->map_transform.m[2][1] += .5f;
+                the_material->map_transform.m[2][0] -= -0.5f;
+                the_material->map_transform.m[2][1] -= -0.5f;
                 break;
             case eMatrix_mod_rock:
                 BrMatrix23Identity(mat_matrix);
                 the_material->map_transform.m[2][0] -= the_funk->matrix_mod_data.rock_info.x_centre;
                 the_material->map_transform.m[2][1] -= the_funk->matrix_mod_data.rock_info.y_centre;
 
-                MOVE_FUNK_PARAMETER(rot_amount,
-                    the_funk->matrix_mode,
-                    the_funk->matrix_mod_data.rock_info.period,
-                    the_funk->matrix_mod_data.texture_info.data,
-                    the_funk->matrix_mod_data.rock_info.rock_angle,
-                    the_funk->matrix_mod_data.rock_info.rock_angle);
-                DRMatrix23PostRotate(mat_matrix, BrDegreeToAngle(NormaliseDegreeAngle(rot_amount)));
+                d_value = FUNK_PARAMETER(
+                        the_funk->matrix_mode,
+                        the_funk->matrix_mod_data.rock_info.period,
+                        the_funk->matrix_mod_data.texture_info.data,
+                        the_funk->matrix_mod_data.rock_info.rock_angle,
+                        -the_funk->matrix_mod_data.rock_info.rock_angle);
+                DRMatrix23PostRotate(mat_matrix, BrDegreeToAngle(NormaliseDegreeAngle(d_value)));
 
                 the_material->map_transform.m[2][0] += the_funk->matrix_mod_data.rock_info.x_centre;
                 the_material->map_transform.m[2][1] += the_funk->matrix_mod_data.rock_info.y_centre;
@@ -1438,52 +1500,51 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
                 the_material->map_transform.m[2][0] -= the_funk->matrix_mod_data.throb_info.x_centre;
                 the_material->map_transform.m[2][1] -= the_funk->matrix_mod_data.throb_info.y_centre;
 
-                MOVE_FUNK_PARAMETER(tmp_v2.v[1],
-                    the_funk->matrix_mode,
-                    the_funk->matrix_mod_data.throb_info.y_period,
-                    the_funk->matrix_mod_data.texture_info.data,
-                    the_funk->matrix_mod_data.throb_info.y_magnitude,
-                    the_funk->matrix_mod_data.throb_info.y_magnitude);
-                MOVE_FUNK_PARAMETER(tmp_v2.v[0],
-                    the_funk->matrix_mode,
-                    the_funk->matrix_mod_data.throb_info.x_period,
-                    the_funk->matrix_mod_data.texture_info.data,
-                    the_funk->matrix_mod_data.throb_info.x_magnitude,
-                    the_funk->matrix_mod_data.throb_info.x_magnitude);
-                BrMatrix23PostScale(mat_matrix, tmp_v2.v[0] + 1.f, tmp_v2.v[1] + 1.f);
+                d_value = FUNK_PARAMETER(
+                        the_funk->matrix_mode,
+                        the_funk->matrix_mod_data.throb_info.y_period,
+                        the_funk->matrix_mod_data.texture_info.data,
+                        the_funk->matrix_mod_data.throb_info.y_magnitude,
+                        -the_funk->matrix_mod_data.throb_info.y_magnitude);
+                BrMatrix23PostScale(mat_matrix,
+                        (br_scalar)(FUNK_PARAMETER(
+                                the_funk->matrix_mode,
+                                the_funk->matrix_mod_data.throb_info.x_period,
+                                the_funk->matrix_mod_data.texture_info.data,
+                                the_funk->matrix_mod_data.throb_info.x_magnitude,
+                                -the_funk->matrix_mod_data.throb_info.x_magnitude) - -1.0),
+                        (br_scalar)(d_value - -1.0));
 
                 the_material->map_transform.m[2][0] += the_funk->matrix_mod_data.throb_info.x_centre;
                 the_material->map_transform.m[2][1] += the_funk->matrix_mod_data.throb_info.y_centre;
                 break;
             case eMatrix_mod_slither:
-                MOVE_FUNK_PARAMETER(tmp_v2.v[0],
-                    the_funk->matrix_mode,
-                    the_funk->matrix_mod_data.slither_info.x_period,
-                    the_funk->matrix_mod_data.texture_info.data,
-                    the_funk->matrix_mod_data.slither_info.x_magnitude,
-                    the_funk->matrix_mod_data.slither_info.x_magnitude);
-                the_material->map_transform.m[2][0] = tmp_v2.v[0];
-                MOVE_FUNK_PARAMETER(tmp_v2.v[1],
-                    the_funk->matrix_mode,
-                    the_funk->matrix_mod_data.slither_info.y_period,
-                    the_funk->matrix_mod_data.texture_info.data,
-                    the_funk->matrix_mod_data.slither_info.y_magnitude,
-                    the_funk->matrix_mod_data.slither_info.y_magnitude);
-                the_material->map_transform.m[2][1] = tmp_v2.v[1];
+                the_material->map_transform.m[2][0] = (br_scalar)FUNK_PARAMETER(
+                        the_funk->matrix_mode,
+                        the_funk->matrix_mod_data.slither_info.x_period,
+                        the_funk->matrix_mod_data.texture_info.data,
+                        the_funk->matrix_mod_data.slither_info.x_magnitude,
+                        -the_funk->matrix_mod_data.slither_info.x_magnitude);
+                the_material->map_transform.m[2][1] = (br_scalar)FUNK_PARAMETER(
+                        the_funk->matrix_mode,
+                        the_funk->matrix_mod_data.slither_info.y_period,
+                        the_funk->matrix_mod_data.texture_info.data,
+                        the_funk->matrix_mod_data.slither_info.y_magnitude,
+                        -the_funk->matrix_mod_data.slither_info.y_magnitude);
                 break;
             case eMatrix_mod_roll:
-                MOVE_FUNK_PARAMETER(tmp_v2.v[0], the_funk->matrix_mode,
-                    the_funk->matrix_mod_data.roll_info.x_period,
-                    the_funk->matrix_mod_data.texture_info.data,
-                    1.f,
-                    -1.f);
-                the_material->map_transform.m[2][0] = tmp_v2.v[0];
-                MOVE_FUNK_PARAMETER(tmp_v2.v[1], the_funk->matrix_mode,
-                    the_funk->matrix_mod_data.roll_info.y_period,
-                    the_funk->matrix_mod_data.texture_info.data,
-                    1.f,
-                    -1.f);
-                the_material->map_transform.m[2][1] = tmp_v2.v[1];
+                the_material->map_transform.m[2][0] = (br_scalar)FUNK_PARAMETER(
+                        the_funk->matrix_mode,
+                        the_funk->matrix_mod_data.roll_info.x_period,
+                        the_funk->matrix_mod_data.texture_info.data,
+                        1.f,
+                        -1.f);
+                the_material->map_transform.m[2][1] = (br_scalar)FUNK_PARAMETER(
+                        the_funk->matrix_mode,
+                        the_funk->matrix_mod_data.roll_info.y_period,
+                        the_funk->matrix_mod_data.texture_info.data,
+                        1.f,
+                        -1.f);
                 break;
             case eMatrix_mod_none:
                 break;
@@ -1493,25 +1554,26 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
             }
         }
         if (the_funk->lighting_animation_type != eMove_none) {
-            MOVE_FUNK_PARAMETER(the_material->ka, the_funk->lighting_animation_type,
-                the_funk->lighting_animation_data.controlled.period,
-                the_funk->lighting_animation_data.texture_info.data,
-                the_funk->ambient_delta, -the_funk->ambient_delta);
-            the_material->ka += the_funk->ambient_base;
+            the_material->ka = the_funk->ambient_base + (br_scalar)FUNK_PARAMETER(
+                    the_funk->lighting_animation_type,
+                    the_funk->lighting_animation_data.controlled.period,
+                    the_funk->lighting_animation_data.texture_info.data,
+                    the_funk->ambient_delta,
+                    -the_funk->ambient_delta);
 
-            MOVE_FUNK_PARAMETER(the_material->kd, the_funk->lighting_animation_type,
-                the_funk->lighting_animation_data.controlled.period,
-                the_funk->lighting_animation_data.texture_info.data,
-                the_funk->direct_delta,
-                -the_funk->direct_delta);
-            the_material->kd += the_funk->direct_base;
+            the_material->kd = the_funk->direct_base + (br_scalar)FUNK_PARAMETER(
+                    the_funk->lighting_animation_type,
+                    the_funk->lighting_animation_data.controlled.period,
+                    the_funk->lighting_animation_data.texture_info.data,
+                    the_funk->direct_delta,
+                    -the_funk->direct_delta);
 
-            MOVE_FUNK_PARAMETER(the_material->ks, the_funk->lighting_animation_type,
-                the_funk->lighting_animation_data.controlled.period,
-                the_funk->lighting_animation_data.texture_info.data,
-                the_funk->specular_delta,
-                -the_funk->specular_delta);
-            the_material->ks += the_funk->specular_base;
+            the_material->ks = the_funk->specular_base + (br_scalar)FUNK_PARAMETER(
+                    the_funk->lighting_animation_type,
+                    the_funk->lighting_animation_data.controlled.period,
+                    the_funk->lighting_animation_data.texture_info.data,
+                    the_funk->specular_delta,
+                    -the_funk->specular_delta);
         }
         switch (the_funk->texture_animation_type) {
         case eTexture_animation_none:
@@ -1523,12 +1585,12 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
                 br_pixelmap* new_colour_map;
 
                 if (the_funk->time_mode == eTime_mode_accurate) {
-                    MOVE_FUNK_PARAMETER(rot_amount, the_funk->texture_animation_data.frames_info.mode,
-                        the_funk->texture_animation_data.frames_info.controlled.period,
-                        the_funk->texture_animation_data.frames_info.texture_info.data,
-                        (br_scalar)the_funk->texture_animation_data.frames_info.texture_count,
-                        (br_scalar)-the_funk->texture_animation_data.frames_info.texture_count);
-                    the_funk->texture_animation_data.frames_info.current_frame = (int) rot_amount;
+                    the_funk->texture_animation_data.frames_info.current_frame = (int)FUNK_PARAMETER(
+                            the_funk->texture_animation_data.frames_info.mode,
+                            the_funk->texture_animation_data.frames_info.controlled.period,
+                            the_funk->texture_animation_data.frames_info.texture_info.data,
+                            the_funk->texture_animation_data.frames_info.texture_count,
+                            -the_funk->texture_animation_data.frames_info.texture_count);
                 } else if (f_the_time - the_funk->last_frame >= the_funk->texture_animation_data.frames_info.controlled.period) {
                     the_funk->last_frame = f_the_time;
                     the_funk->texture_animation_data.frames_info.current_frame += 1;
@@ -1542,11 +1604,7 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
                 if (the_material->colour_map != new_colour_map) {
                     the_material->colour_map = new_colour_map;
                     the_material->user = new_colour_map;
-                    update_flags |= BR_MATU_COLOURMAP;
-                }
-                the_material->colour_map = the_funk->texture_animation_data.frames_info.textures[the_funk->texture_animation_data.frames_info.current_frame];
-                if (the_material->colour_map != new_colour_map) {
-                    BrMaterialUpdate(the_funk->material, BR_MATU_COLOURMAP);
+                    update_flags = BR_MATU_COLOURMAP;
                 }
                 if (the_funk->texture_animation_data.frames_info.has_matrix) {
                     br_matrix23 *frame_mat = &the_funk->texture_animation_data.frames_info.mat[the_funk->texture_animation_data.frames_info.current_frame];
@@ -1568,20 +1626,20 @@ void C2_HOOK_FASTCALL FunkThoseTronics(void) {
             if (!gAction_replay_mode || !ARReplayIsReallyPaused()) {
                 tS32 i_last_frame = (tS32)the_funk->last_frame;
                 tS32 i_time_diff;
-                if (the_time < i_last_frame) {
+                if (the_time < (tU32)i_last_frame) {
                     i_time_diff = 2 * i_last_frame - the_time;
                 } else {
                     i_time_diff = the_time;
                 }
                 if (the_funk->time_mode == eTime_mode_accurate) {
-                    if (the_funk->last_frame) {
+                    if (i_last_frame) {
                         iteration_count = (i_time_diff - i_last_frame) /
                                           the_funk->texture_animation_data.flic_info.flic_descriptor.frame_period;
                     } else {
                         iteration_count = 1;
                     }
                 } else {
-                    if ((br_scalar)(i_time_diff - the_funk->last_frame) >= the_funk->texture_animation_data.flic_info.flic_descriptor.frame_period) {
+                    if ((double)i_time_diff - the_funk->last_frame > (double)(tU32)the_funk->texture_animation_data.flic_info.flic_descriptor.frame_period) {
                         iteration_count = 1;
                     } else {
                         iteration_count = 0;
@@ -1902,38 +1960,88 @@ void C2_HOOK_FASTCALL PathGrooveBastard(tGroovidelic_spec* pGroove, tU32 pTime, 
     }
 }
 
+#define OBJECT_GROOVE_SAW(T, PERIOD) (fmod((double)(T), (PERIOD)) / (PERIOD))
+
+static __inline float MapSawToTriangle_ogb(float pNumber) {
+    if (pNumber < 0.5) {
+        return pNumber * 4.0f - 1.0f;
+    } else {
+        return 3.0f - pNumber * 4.0f;
+    }
+}
+
+#define MOVE_OBJECT_FUNK_PARAMETER(DEST, MODE, PERIOD, TEXTUREBITS, AMPLITUDE, FLASH_VALUE)             \
+    do {                                                                                                \
+        if ((MODE) == eMove_continuous) {                                                               \
+            if ((PERIOD) != 0.f) {                                                                      \
+                DEST = (AMPLITUDE)*OBJECT_GROOVE_SAW(pTime, (PERIOD));                                  \
+            } else {                                                                                    \
+                DEST = 0.;                                                                              \
+            }                                                                                           \
+        } else if ((MODE) == eMove_controlled) {                                                        \
+            DEST = (PERIOD) * (AMPLITUDE);                                                              \
+        } else if ((MODE) == eMove_absolute) {                                                          \
+            DEST = (PERIOD);                                                                            \
+        } else if ((MODE) == eMove_linear) {                                                            \
+            if ((PERIOD) != 0.f) {                                                                      \
+                DEST = (AMPLITUDE)*MapSawToTriangle_ogb((float)OBJECT_GROOVE_SAW(pTime, (PERIOD)));     \
+            } else {                                                                                    \
+                DEST = 0.f;                                                                             \
+            }                                                                                           \
+        } else if ((MODE) == eMove_flash) {                                                             \
+            if (2 * fmod((double)pTime, (PERIOD)) > (PERIOD)) {                                         \
+                DEST = (FLASH_VALUE);                                                                   \
+            } else {                                                                                    \
+                DEST = -(FLASH_VALUE);                                                                  \
+            }                                                                                           \
+        } else if ((MODE) == eMove_texturebits) {                                                       \
+            {                                                                                           \
+                int sum_flags = 0;                                                                      \
+                int ii;                                                                                 \
+                for (ii = 0; ii < (TEXTUREBITS)->count; ii++) {                                         \
+                    if ((TEXTUREBITS)->car->field_0x18cc & (1 << (TEXTUREBITS)->bits[ii])) {            \
+                        sum_flags += 1 << ii;                                                           \
+                    }                                                                                   \
+                }                                                                                       \
+                DEST = (double)sum_flags;                                                               \
+            }                                                                                           \
+        } else {                                                                                        \
+            if ((PERIOD) != 0.f) {                                                                      \
+                DEST = (AMPLITUDE)*BR_SIN(BrDegreeToAngle(OBJECT_GROOVE_SAW(pTime, (PERIOD)) * 360.f)); \
+            } else {                                                                                    \
+                DEST = 0.f;                                                                             \
+            }                                                                                           \
+        }                                                                                               \
+    } while (0)
+
+// PARTIAL 61.53%: ObjectGrooveBastard 0x00479890 - x87 schedule (fmod arg order -> fxch x44, fsin->fst rounding) +
+// regalloc (zero reg ebp vs edi, rock_it ecx vs edi) + texturebits loop strength-reduced to a pointer walk;
+// see state/findings/ObjectGrooveBastard.md
 // FUNCTION: CARMA2_HW 0x00479890
 void C2_HOOK_FASTCALL ObjectGrooveBastard(tGroovidelic_spec* pGroove, tU32 pTime, br_matrix34* pMat, int pInterrupt_it) {
-    int rock_it;
-    br_scalar x_size;
-    br_scalar y_size;
-    br_scalar z_size;
-    br_scalar pos;
+    double pos;
     br_bounds* bounds;
-    br_scalar x_extent;
-    br_scalar y_extent;
-    br_scalar z_extent;
-    tU32 f_the_time = pTime;
+    int rock_it;
 
     switch (pGroove->object_type) {
     case eGroove_object_spin:
         switch (pGroove->object_data.spin_info.axis) {
-        case eAxis_x:
-            MOVE_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.spin_info.period.value, pGroove->object_data.spin_info.texture_info.data, 360.f, -360.f);
-            DRMatrix34PostRotateX(pMat, BrDegreeToAngle(pos));
+        case eAxis_z:
+            MOVE_OBJECT_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.spin_info.period.value, pGroove->object_data.spin_info.texture_info.data, 360., -360.);
+            DRMatrix34PostRotateZ(pMat, BrDegreeToAngle(pos));
             break;
         case eAxis_y:
-            MOVE_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.spin_info.period.value, pGroove->object_data.spin_info.texture_info.data, 360.f, -360.f);
+            MOVE_OBJECT_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.spin_info.period.value, pGroove->object_data.spin_info.texture_info.data, 360., -360.);
             DRMatrix34PostRotateY(pMat, BrDegreeToAngle(pos));
             break;
-        case eAxis_z:
-            MOVE_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.spin_info.period.value, pGroove->object_data.spin_info.texture_info.data, 360.f, -360.f);
-            DRMatrix34PostRotateZ(pMat, BrDegreeToAngle(pos));
+        case eAxis_x:
+            MOVE_OBJECT_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.spin_info.period.value, pGroove->object_data.spin_info.texture_info.data, 360., -360.);
+            DRMatrix34PostRotateX(pMat, BrDegreeToAngle(pos));
             break;
         }
         break;
     case eGroove_object_rock:
-        MOVE_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.rock_info.period.value, pGroove->object_data.rock_info.texture_info.data, pGroove->object_data.rock_info.max_angle, pGroove->object_data.rock_info.max_angle);
+        MOVE_OBJECT_FUNK_PARAMETER(pos, pGroove->object_mode, pGroove->object_data.rock_info.period.value, pGroove->object_data.rock_info.texture_info.data, pGroove->object_data.rock_info.max_angle, -pGroove->object_data.rock_info.max_angle);
         rock_it = 1;
         if (pInterrupt_it) {
             pGroove->object_resumption_value = pos;
@@ -1962,41 +2070,57 @@ void C2_HOOK_FASTCALL ObjectGrooveBastard(tGroovidelic_spec* pGroove, tU32 pTime
         }
 
         switch (pGroove->object_data.rock_info.axis) {
-        case eAxis_x:
-            DRMatrix34PostRotateX(pMat, BrDegreeToAngle(pGroove->object_data.rock_info.current_angle));
+        case eAxis_z:
+            DRMatrix34PostRotateZ(pMat, BrDegreeToAngle(pGroove->object_data.rock_info.current_angle));
             break;
         case eAxis_y:
             DRMatrix34PostRotateY(pMat, BrDegreeToAngle(pGroove->object_data.rock_info.current_angle));
             break;
-        case eAxis_z:
-            DRMatrix34PostRotateZ(pMat, BrDegreeToAngle(pGroove->object_data.rock_info.current_angle));
+        case eAxis_x:
+            DRMatrix34PostRotateX(pMat, BrDegreeToAngle(pGroove->object_data.rock_info.current_angle));
             break;
         }
         break;
     case eGroove_object_throb:
-        MOVE_FUNK_PARAMETER(z_size, pGroove->object_mode, pGroove->object_data.throb_info.z_period.value, pGroove->object_data.throb_info.z_texture_info.data, pGroove->object_data.throb_info.z_magnitude, -pGroove->object_data.throb_info.z_magnitude);
-        MOVE_FUNK_PARAMETER(y_size, pGroove->object_mode, pGroove->object_data.throb_info.y_period.value, pGroove->object_data.throb_info.y_texture_info.data, pGroove->object_data.throb_info.y_magnitude, -pGroove->object_data.throb_info.y_magnitude);
-        MOVE_FUNK_PARAMETER(x_size, pGroove->object_mode, pGroove->object_data.throb_info.x_period.value, pGroove->object_data.throb_info.x_texture_info.data, pGroove->object_data.throb_info.x_magnitude, -pGroove->object_data.throb_info.x_magnitude);
+        {
+        double x_size;
+        double y_size;
+        double z_size;
+        MOVE_OBJECT_FUNK_PARAMETER(z_size, pGroove->object_mode, pGroove->object_data.throb_info.z_period.value, pGroove->object_data.throb_info.z_texture_info.data, pGroove->object_data.throb_info.z_magnitude, -pGroove->object_data.throb_info.z_magnitude);
+        MOVE_OBJECT_FUNK_PARAMETER(y_size, pGroove->object_mode, pGroove->object_data.throb_info.y_period.value, pGroove->object_data.throb_info.y_texture_info.data, pGroove->object_data.throb_info.y_magnitude, -pGroove->object_data.throb_info.y_magnitude);
+        MOVE_OBJECT_FUNK_PARAMETER(x_size, pGroove->object_mode, pGroove->object_data.throb_info.x_period.value, pGroove->object_data.throb_info.x_texture_info.data, pGroove->object_data.throb_info.x_magnitude, -pGroove->object_data.throb_info.x_magnitude);
 
-        BrMatrix34PostScale(pMat, x_size + 1.f, y_size + 1.f, z_size + 1.f);
+        BrMatrix34PostScale(pMat, (br_scalar)(x_size - -1.0), (br_scalar)(y_size - -1.0), (br_scalar)(z_size - -1.0));
+        }
         /* FALLTHROUGH */
     case eGroove_object_shear:
+        {
+        br_scalar x_extent;
+        br_scalar y_extent;
+        br_scalar z_extent;
         bounds = &pGroove->actor->model->bounds;
         x_extent = bounds->max.v[0] - bounds->min.v[0];
         y_extent = bounds->max.v[1] - bounds->min.v[1];
         z_extent = bounds->max.v[2] - bounds->min.v[2];
-        if (!(pGroove->object_data.shear_info.x_magnitude < 0.0f || pGroove->object_data.shear_info.x_magnitude > 0.0f)) {
-            MOVE_FUNK_PARAMETER(z_size, pGroove->object_mode, pGroove->object_data.shear_info.z_period.value, pGroove->object_data.shear_info.z_texture_info.data, pGroove->object_data.shear_info.z_magnitude, -pGroove->object_data.shear_info.z_magnitude);
-            MOVE_FUNK_PARAMETER(y_size, pGroove->object_mode, pGroove->object_data.shear_info.y_period.value, pGroove->object_data.shear_info.y_texture_info.data, pGroove->object_data.shear_info.y_magnitude, -pGroove->object_data.shear_info.y_magnitude);
-            BrMatrix34PostShearX(pMat, y_size / y_extent, z_size / z_extent);
-        } else if (!(pGroove->object_data.shear_info.y_magnitude < 0.0f || pGroove->object_data.shear_info.y_magnitude > 0.0f)) {
-            MOVE_FUNK_PARAMETER(z_size, pGroove->object_mode, pGroove->object_data.shear_info.z_period.value, pGroove->object_data.shear_info.z_texture_info.data, pGroove->object_data.shear_info.z_magnitude, -pGroove->object_data.shear_info.z_magnitude);
-            MOVE_FUNK_PARAMETER(x_size, pGroove->object_mode, pGroove->object_data.shear_info.x_period.value, pGroove->object_data.shear_info.x_texture_info.data, pGroove->object_data.shear_info.x_magnitude, -pGroove->object_data.shear_info.x_magnitude);
-            BrMatrix34PostShearY(pMat, x_size / x_extent, z_size / z_extent);
+        if (pGroove->object_data.shear_info.x_magnitude == 0.f) {
+            double z_size;
+            double y_size;
+            MOVE_OBJECT_FUNK_PARAMETER(z_size, pGroove->object_mode, pGroove->object_data.shear_info.z_period.value, pGroove->object_data.shear_info.z_texture_info.data, pGroove->object_data.shear_info.z_magnitude, -pGroove->object_data.shear_info.z_magnitude);
+            MOVE_OBJECT_FUNK_PARAMETER(y_size, pGroove->object_mode, pGroove->object_data.shear_info.y_period.value, pGroove->object_data.shear_info.y_texture_info.data, pGroove->object_data.shear_info.y_magnitude, -pGroove->object_data.shear_info.y_magnitude);
+            BrMatrix34PostShearX(pMat, (br_scalar)(y_size / y_extent), (br_scalar)(z_size / z_extent));
+        } else if (pGroove->object_data.shear_info.y_magnitude == 0.f) {
+            double z_size;
+            double x_size;
+            MOVE_OBJECT_FUNK_PARAMETER(z_size, pGroove->object_mode, pGroove->object_data.shear_info.z_period.value, pGroove->object_data.shear_info.z_texture_info.data, pGroove->object_data.shear_info.z_magnitude, -pGroove->object_data.shear_info.z_magnitude);
+            MOVE_OBJECT_FUNK_PARAMETER(x_size, pGroove->object_mode, pGroove->object_data.shear_info.x_period.value, pGroove->object_data.shear_info.x_texture_info.data, pGroove->object_data.shear_info.x_magnitude, -pGroove->object_data.shear_info.x_magnitude);
+            BrMatrix34PostShearY(pMat, (br_scalar)(x_size / x_extent), (br_scalar)(z_size / z_extent));
         } else {
-            MOVE_FUNK_PARAMETER(y_size, pGroove->object_mode, pGroove->object_data.shear_info.y_period.value, pGroove->object_data.shear_info.y_texture_info.data, pGroove->object_data.shear_info.y_magnitude, -pGroove->object_data.shear_info.y_magnitude);
-            MOVE_FUNK_PARAMETER(x_size, pGroove->object_mode, pGroove->object_data.shear_info.x_period.value, pGroove->object_data.shear_info.x_texture_info.data, pGroove->object_data.shear_info.x_magnitude, -pGroove->object_data.shear_info.x_magnitude);
-            BrMatrix34PostShearZ(pMat, x_size / x_extent, y_size / y_extent);
+            double y_size;
+            double x_size;
+            MOVE_OBJECT_FUNK_PARAMETER(y_size, pGroove->object_mode, pGroove->object_data.shear_info.y_period.value, pGroove->object_data.shear_info.y_texture_info.data, pGroove->object_data.shear_info.y_magnitude, -pGroove->object_data.shear_info.y_magnitude);
+            MOVE_OBJECT_FUNK_PARAMETER(x_size, pGroove->object_mode, pGroove->object_data.shear_info.x_period.value, pGroove->object_data.shear_info.x_texture_info.data, pGroove->object_data.shear_info.x_magnitude, -pGroove->object_data.shear_info.x_magnitude);
+            BrMatrix34PostShearZ(pMat, (br_scalar)(x_size / x_extent), (br_scalar)(y_size / y_extent));
+        }
         }
         break;
     default:
@@ -2221,6 +2345,9 @@ void C2_HOOK_FASTCALL LollipopizeActor(br_actor* pSubject_actor, br_matrix34* re
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
+#ifdef REC2_MATCHING
+#pragma auto_inline(on)
+#endif
 static float MapSawToTriangle(float pNumber) {
 
     if (pNumber >= 0.5) {
@@ -2230,10 +2357,10 @@ static float MapSawToTriangle(float pNumber) {
     }
 }
 
-static br_scalar NormaliseDegreeAngle(br_scalar pAngle) {
+static __inline double NormaliseDegreeAngle(double pAngle) {
 
     while (pAngle < .0f) {
-        pAngle += 360.f;
+        pAngle -= -360.f;
     }
     return pAngle;
 }

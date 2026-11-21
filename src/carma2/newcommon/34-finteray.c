@@ -474,124 +474,122 @@ void C2_HOOK_FASTCALL StationarySphereSphereCollide(br_vector3* pPoint, br_vecto
 }
 
 
+// PARTIAL 41.79%: SphereEdgeCollide 0x0045d920 - x87 schedule (fxch placement) and one merged SpherePolyFaceCollide call site; frame 0x4c and every stack slot match the original. The vec[6] array + macros pin the six br_vector3 locals to the original's frame layout (0x14,0x20,0x2c,0x38,0x44,0x50); MSVC ignores the declaration order for separate br_vector3 locals.
 // FUNCTION: CARMA2_HW 0x0045d920
 void C2_HOOK_FASTCALL SphereEdgeCollide(br_vector3* pEdge_start, br_vector3* pEdge_end, br_vector3* pStart, br_vector3* pEnd, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT, tU32 pFlags_a, tU8 pFlags_b) {
-    br_scalar fVar5;
-    br_scalar fVar4;
-    br_scalar fVar3;
-    br_scalar fVar2;
-    br_scalar fVar1;
-    br_scalar local_4;
-    br_scalar local_8;
-    br_scalar local_c;
-    br_scalar local_10;
-    br_scalar local_14;
-    br_scalar local_18;
-    br_scalar local_1c;
-    br_scalar local_20;
-    br_scalar local_24;
-    br_scalar local_28;
-    br_scalar local_2c;
-    br_scalar local_30;
-    br_scalar local_34;
-    br_scalar local_38;
-    br_scalar local_3c;
-    br_scalar local_40;
-    br_scalar local_44;
-    br_scalar local_48;
+    br_scalar perpendicular_squared;
+    br_vector3 vec[6];
+#define edge vec[0]
+#define perpendicular vec[1]
+#define shifted vec[2]
+#define offset vec[3]
+#define sphere_direction vec[4]
+#define along vec[5]
+    br_scalar edge_squared;
+    br_scalar projection;
+    br_scalar time;
+    br_scalar distance;
+    br_scalar point_z;
+    br_scalar edge_parameter;
+    br_scalar length;
+    br_scalar dx;
+    br_scalar dy;
+    br_scalar dz;
+    double perpendicular_length;
+    double scale;
 
     *pT = 100.0f;
-    local_48 = pEdge_end->v[0] - pEdge_start->v[0];
-    local_44 = pEdge_end->v[1] - pEdge_start->v[1];
-    local_18 = pEnd->v[0] - pStart->v[0];
-    local_14 = pEnd->v[1] - pStart->v[1];
-    local_40 = pEdge_end->v[2] - pEdge_start->v[2];
-    local_10 = pEnd->v[2] - pStart->v[2];
-    fVar2 = local_40 * local_40 + local_44 * local_44 + local_48 * local_48;
-    local_4 = (local_10 * local_40 + local_14 * local_44 + local_18 * local_48) / fVar2;
-    local_c = local_48 * local_4;
-    local_3c = local_18 - local_c;
-    local_8 = local_44 * local_4;
-    local_38 = local_14 - local_8;
-    local_4 = local_40 * local_4;
-    local_24 = pEdge_start->v[0] - pStart->v[0];
-    local_34 = local_10 - local_4;
-    local_20 = pEdge_start->v[1] - pStart->v[1];
-    local_1c = pEdge_start->v[2] - pStart->v[2];
-    fVar3 = local_34 * local_34 + local_38 * local_38 + local_3c * local_3c;
-    fVar1 = -((local_1c * local_40 + local_20 * local_44 + local_24 * local_48) / fVar2);
-    local_30 = local_48 * fVar1 + local_24;
-    local_2c = local_44 * fVar1 + local_20;
-    local_28 = local_40 * fVar1 + local_1c;
-    if (fVar3 < 1e-06) {
-        StationarySphereEdgeCollide(pEdge_start, pEdge_end, (br_vector3*)&local_48, *(br_scalar*)&pT, pEnd, pSphere, pPoint, pNormal, pT);
+    edge.v[0] = pEdge_end->v[0] - pEdge_start->v[0];
+    edge.v[1] = pEdge_end->v[1] - pEdge_start->v[1];
+    sphere_direction.v[0] = pEnd->v[0] - pStart->v[0];
+    sphere_direction.v[1] = pEnd->v[1] - pStart->v[1];
+    edge.v[2] = pEdge_end->v[2] - pEdge_start->v[2];
+    sphere_direction.v[2] = pEnd->v[2] - pStart->v[2];
+    projection = (sphere_direction.v[0] * edge.v[0] + sphere_direction.v[1] * edge.v[1] + sphere_direction.v[2] * edge.v[2]) / (edge.v[0] * edge.v[0] + edge.v[1] * edge.v[1] + edge.v[2] * edge.v[2]);
+    along.v[0] = edge.v[0] * projection;
+    along.v[1] = edge.v[1] * projection;
+    along.v[2] = edge.v[2] * projection;
+    perpendicular.v[0] = sphere_direction.v[0] - along.v[0];
+    perpendicular.v[1] = sphere_direction.v[1] - along.v[1];
+    perpendicular.v[2] = sphere_direction.v[2] - along.v[2];
+    offset.v[0] = pEdge_start->v[0] - pStart->v[0];
+    offset.v[1] = pEdge_start->v[1] - pStart->v[1];
+    offset.v[2] = pEdge_start->v[2] - pStart->v[2];
+    edge_squared = edge.v[0] * edge.v[0] + edge.v[1] * edge.v[1] + edge.v[2] * edge.v[2];
+    projection = -((offset.v[0] * edge.v[0] + offset.v[1] * edge.v[1] + offset.v[2] * edge.v[2]) / edge_squared);
+    shifted.v[0] = edge.v[0] * projection + offset.v[0];
+    shifted.v[1] = edge.v[1] * projection + offset.v[1];
+    shifted.v[2] = edge.v[2] * projection + offset.v[2];
+    perpendicular_length = perpendicular.v[0] * perpendicular.v[0] + perpendicular.v[1] * perpendicular.v[1] + perpendicular.v[2] * perpendicular.v[2];
+    perpendicular_squared = perpendicular_length;
+    if (perpendicular_length < 1e-06) {
+        StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pEnd, pSphere, pPoint, pNormal, pT);
         return;
     }
-    fVar1 = (local_28 * local_34 + local_2c * local_38 + local_30 * local_3c) / fVar3;
-    local_3c = local_3c * fVar1;
-    local_38 = local_38 * fVar1;
-    fVar4 = (local_28 * local_28 + local_2c * local_2c + local_30 * local_30) -
-            (local_34 * fVar1 * local_34 * fVar1 + local_38 * local_38 + local_3c * local_3c);
-    if (pSphere->radius_squared - pSphere->radius * 0.002 * -2.0 < fVar4) {
+    time = (shifted.v[0] * perpendicular.v[0] + shifted.v[1] * perpendicular.v[1] + shifted.v[2] * perpendicular.v[2]) / perpendicular_squared;
+    perpendicular.v[0] = perpendicular.v[0] * time;
+    perpendicular.v[1] = perpendicular.v[1] * time;
+    perpendicular.v[2] = perpendicular.v[2] * time;
+    distance = (shifted.v[0] * shifted.v[0] + shifted.v[1] * shifted.v[1] + shifted.v[2] * shifted.v[2]) - (perpendicular.v[0] * perpendicular.v[0] + perpendicular.v[1] * perpendicular.v[1] + perpendicular.v[2] * perpendicular.v[2]);
+    if (distance > pSphere->radius_squared - pSphere->radius * 0.002f * -2.0f) {
         return;
     }
-    if (pSphere->radius_squared < fVar4) {
-        goto LAB_0045de75;
+    if (distance > pSphere->radius_squared) {
+        goto do_stationary;
     }
-    fVar1 = fVar1 - sqrt((pSphere->radius_squared - fVar4) / fVar3);
-    local_c = (local_c * fVar1 + local_30) - local_24;
-    local_8 = (local_8 * fVar1 + local_2c) - local_20;
-    local_4 = (local_4 * fVar1 + local_28) - local_1c;
-    fVar3 = (local_4 * local_40 + local_8 * local_44 + local_c * local_48) / fVar2;
-    if (0.0 <= fVar3) {
-        if (fVar3 <= 1.0) {
-            if ((0.0 <= fVar1) && (fVar1 <= 1.0)) {
-                pPoint->v[0] = pEdge_start->v[0] + local_c;
-                pPoint->v[1] = local_8 + pEdge_start->v[1];
-                fVar2 = pEdge_start->v[2];
-                pPoint->v[2] = local_4 + fVar2;
-                fVar4 = pPoint->v[0] - (pStart->v[0] + (pEnd->v[0] - pStart->v[0]) * fVar1);
-                fVar3 = pPoint->v[1] - ((pEnd->v[1] - pStart->v[1]) * fVar1 + pStart->v[1]);
-                fVar5 = (local_4 + fVar2) - ((pEnd->v[2] - pStart->v[2]) * fVar1 + pStart->v[2]);
-                fVar2 = sqrt(fVar5 * fVar5 + fVar3 * fVar3 + fVar4 * fVar4);
-                if (fVar2 <= 2.3841858e-07) {
-                    pNormal->v[0] = 1.0f;
-                    pNormal->v[1] = 0.0f;
-                    pNormal->v[2] = 0.0f;
-                    *pT = fVar1;
-                    return;
-                }
-                fVar2 = 1.0 / fVar2;
-                pNormal->v[0] = fVar2 * fVar4;
-                pNormal->v[1] = fVar2 * fVar3;
-                pNormal->v[2] = fVar2 * fVar5;
-                *pT = fVar1;
-                return;
-            }
-            goto LAB_0045de75;
+    time = time - sqrt((pSphere->radius_squared - distance) / perpendicular_squared);
+    along.v[0] = along.v[0] * time + shifted.v[0] - offset.v[0];
+    along.v[1] = along.v[1] * time + shifted.v[1] - offset.v[1];
+    along.v[2] = along.v[2] * time + shifted.v[2] - offset.v[2];
+    edge_parameter = (along.v[0] * edge.v[0] + along.v[1] * edge.v[1] + along.v[2] * edge.v[2]) / edge_squared;
+    if (edge_parameter < 0.0f) {
+        if ((pFlags_a & 0x80) == 0) {
+            SpherePolyFaceCollide(pEdge_start, pStart, (int)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
         }
+    } else if (edge_parameter > 1.0f) {
         if ((pFlags_b & 0x80) == 0) {
-            SpherePolyFaceCollide(pEnd, pStart, 0, (br_vector3*)&local_18, pSphere, pPoint, pNormal, pT);
+            SpherePolyFaceCollide(pEdge_end, pStart, (int)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
         }
-LAB_0045dd10:
-        fVar1 = *pT;
     } else {
-        if ((pFlags_a & 0x80) != 0) {
-            goto LAB_0045dd10;
+        if (time >= 0.0f && time <= 1.0f) {
+            pPoint->v[0] = pEdge_start->v[0] + along.v[0];
+            pPoint->v[1] = along.v[1] + pEdge_start->v[1];
+            point_z = along.v[2] + pEdge_start->v[2];
+            pPoint->v[2] = point_z;
+            dx = (pEnd->v[0] - pStart->v[0]) * time;
+            dy = (pEnd->v[1] - pStart->v[1]) * time;
+            dz = (pEnd->v[2] - pStart->v[2]) * time;
+            dx = pPoint->v[0] - (pStart->v[0] + dx);
+            dy = pPoint->v[1] - (dy + pStart->v[1]);
+            dz = point_z - (pStart->v[2] + dz);
+            length = sqrt(dx * dx + dy * dy + dz * dz);
+            if (length > 2.3841858e-07f) {
+                scale = 1.0 / length;
+                pNormal->v[0] = scale * dx;
+                pNormal->v[1] = scale * dy;
+                pNormal->v[2] = scale * dz;
+            } else {
+                pNormal->v[0] = 1.0f;
+                pNormal->v[1] = 0.0f;
+                pNormal->v[2] = 0.0f;
+            }
+            *pT = time;
+            return;
         }
-        SpherePolyFaceCollide(pEnd, pStart, 0, (br_vector3*)&local_18, pSphere, pPoint, pNormal, pT);
-        fVar1 = *pT;
+        goto do_stationary;
     }
-    if (fVar1 < 2.0) {
+    if (*pT < 2.0f) {
         return;
     }
-LAB_0045de75:
-    StationarySphereEdgeCollide(pEdge_start, pEdge_end, (br_vector3*)&local_48, *(br_scalar*)&pT, pEnd, pSphere, pPoint, pNormal, pT);
+do_stationary:
+    StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pEnd, pSphere, pPoint, pNormal, pT);
 }
-
-// StationarySphereSphereCollide
-
-// SphereSphereCollide
+#undef edge
+#undef perpendicular
+#undef shifted
+#undef offset
+#undef sphere_direction
+#undef along
 
 // FUNCTION: CARMA2_HW 0x0045dea0
 void C2_HOOK_FASTCALL StationarySphereEdgeCollide(br_vector3* pEdge_start, br_vector3* pEdge_end, br_vector3* pEdge_direction, br_scalar pEdge_length_squared, br_vector3* pSphere_end, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
@@ -678,6 +676,7 @@ void C2_HOOK_FASTCALL SpherePolyFaceCollide(br_vector3* pEnd, br_vector3* pStart
 
 #define ABS(a) (((a) < 0) ? -(a) : (a))
 
+// PARTIAL 60.80%: SphereFaceCollide 0x0045e850 - frame 0x34 now matches (volatile store-only temp fSlot=px, void-read at end); residual x87 order in first dot, interp and barycentric blocks, see state/findings/SphereFaceCollide.md
 // FUNCTION: CARMA2_HW 0x0045e850
 void C2_HOOK_FASTCALL SphereFaceCollide(tFace_ref* pFace, br_vector3* pStart, br_vector3* pEnd, br_scalar pRadius, void* pUnused_point, br_vector3* pNormal, br_scalar* pT) {
     br_scalar fVar1;
@@ -694,22 +693,18 @@ void C2_HOOK_FASTCALL SphereFaceCollide(tFace_ref* pFace, br_vector3* pStart, br
     int iAxis_b;
     int iAxis_a;
     br_scalar local_18[6];
+    volatile br_scalar fSlot;
+    br_scalar px;
+    br_scalar py;
+    br_scalar pz;
 
     *pT = 100.0f;
     pMat = pFace->material;
     if ((pMat == 0) || (pMat->identifier == 0) ||
         ((cVar3 = *pMat->identifier, cVar3 != '!') && (cVar3 != '>') && (cVar3 != '?'))) {
-        fVar9 = (pStart->v[2] * pFace->normal.v[2] + pStart->v[1] * pFace->normal.v[1] + pFace->normal.v[0] * pStart->v[0]) - pFace->d;
-        if (0.0 <= fVar9) {
-            if (fVar9 < pRadius) {
-                return;
-            }
-            local_18[2] = pFace->normal.v[2];
-            local_18[1] = pFace->normal.v[1];
-            local_18[0] = pFace->normal.v[0];
-            fVar11 = ((pFace->normal.v[0] * pEnd->v[0] + pEnd->v[1] * pFace->normal.v[1]) + pEnd->v[2] * local_18[2]) - pFace->d;
-        } else {
-            if (-pRadius < fVar9) {
+        fVar9 = (pFace->normal.v[0] * pStart->v[0] + pFace->normal.v[1] * pStart->v[1] + pFace->normal.v[2] * pStart->v[2]) - pFace->d;
+        if (fVar9 < 0.0f) {
+            if (fVar9 > -pRadius) {
                 return;
             }
             if (pMat == 0) {
@@ -722,35 +717,51 @@ void C2_HOOK_FASTCALL SphereFaceCollide(tFace_ref* pFace, br_vector3* pStart, br
             local_18[1] = -pFace->normal.v[1];
             local_18[0] = -pFace->normal.v[0];
             fVar11 = -pFace->normal.v[0] * pEnd->v[0] + pEnd->v[1] * -pFace->normal.v[1] + pEnd->v[2] * local_18[2] + pFace->d;
+        } else {
+            if (fVar9 < pRadius) {
+                return;
+            }
+            local_18[2] = pFace->normal.v[2];
+            local_18[1] = pFace->normal.v[1];
+            local_18[0] = pFace->normal.v[0];
+            fVar11 = ((pFace->normal.v[0] * pEnd->v[0] + pEnd->v[1] * pFace->normal.v[1]) + pEnd->v[2] * local_18[2]) - pFace->d;
         }
         if (fVar11 <= pRadius - -0.002) {
             pRadius = (pRadius - fVar9) / (fVar11 - fVar9);
-            if (1.0 < pRadius) {
-                pRadius = 1.0;
+            if (pRadius > 1.0f) {
+                pRadius = 1.0f;
             }
-            if (pRadius < 0.0) {
-                pRadius = 0.0;
+            if (pRadius < 0.0f) {
+                pRadius = 0.0f;
             }
-            fVar11 = (pEnd->v[0] - pStart->v[0]) * pRadius + pStart->v[0];
-            fVar9 = (pEnd->v[1] - pStart->v[1]) * pRadius + pStart->v[1];
-            fVar1 = (pEnd->v[2] - pStart->v[2]) * pRadius + pStart->v[2];
-            fVar2 = (pFace->v[0].v[2] - fVar1) * local_18[2] + (pFace->v[0].v[1] - fVar9) * local_18[1] + (pFace->v[0].v[0] - fVar11) * local_18[0];
-            local_18[3] = local_18[0] * fVar2 + fVar11;
-            local_18[4] = local_18[1] * fVar2 + fVar9;
-            local_18[5] = local_18[2] * fVar2 + fVar1;
-            uVar10 = (int)(ABS(local_18[0]) < ABS(local_18[1]));
-            if (ABS(local_18[uVar10]) < ABS(local_18[2])) {
+            px = (pEnd->v[0] - pStart->v[0]) * pRadius + pStart->v[0];
+            fSlot = px;
+            py = (pEnd->v[1] - pStart->v[1]) * pRadius + pStart->v[1];
+            pz = (pEnd->v[2] - pStart->v[2]) * pRadius + pStart->v[2];
+            fVar2 = (pFace->v[0].v[0] - px) * local_18[0] + (pFace->v[0].v[1] - py) * local_18[1] + (pFace->v[0].v[2] - pz) * local_18[2];
+            local_18[3] = local_18[0] * fVar2 + px;
+            local_18[4] = local_18[1] * fVar2 + py;
+            local_18[5] = local_18[2] * fVar2 + pz;
+            uVar10 = 0;
+            if (fabs(local_18[0]) < fabs(local_18[1])) {
+                uVar10 = 1;
+            }
+            if (fabs(local_18[uVar10]) < fabs(local_18[2])) {
                 uVar10 = 2;
             }
-            if (uVar10 == 0) {
+            switch (uVar10) {
+            case 0:
                 iAxis_b = 1;
                 iAxis_a = 2;
-            } else if (uVar10 == 1) {
+                break;
+            case 1:
                 iAxis_b = 0;
                 iAxis_a = 2;
-            } else {
+                break;
+            case 2:
                 iAxis_b = 0;
                 iAxis_a = 1;
+                break;
             }
             fVar1 = pFace->v[0].v[iAxis_a];
             fVar2 = pFace->v[0].v[iAxis_b];
@@ -758,20 +769,32 @@ void C2_HOOK_FASTCALL SphereFaceCollide(tFace_ref* pFace, br_vector3* pStart, br
             fVar8 = (pFace->v[1].v[iAxis_a] - fVar1) * (pFace->v[2].v[iAxis_b] - fVar2);
             fVar6 = fVar5 - fVar8;
             fVar7 = (local_18[iAxis_a + 3] - fVar1) * (pFace->v[1].v[iAxis_b] - fVar2) - (pFace->v[1].v[iAxis_a] - fVar1) * (local_18[iAxis_b + 3] - fVar2);
-            if (((ABS(fVar7) <= ABS(fVar6) * 1.001) && (fVar6 != 0.0)) && (fVar7 = fVar7 / fVar6, -0.0001 <= fVar7)) {
-                fVar8 = fVar8 - fVar5;
-                fVar9 = (local_18[iAxis_a + 3] - fVar1) * (pFace->v[2].v[iAxis_b] - fVar2) - (pFace->v[2].v[iAxis_a] - fVar1) * (local_18[iAxis_b + 3] - fVar2);
-                if (((ABS(fVar9) <= ABS(fVar8) * 1.001) && (fVar8 != 0.0)) &&
-                    ((fVar9 = fVar9 / fVar8, -0.0001 <= fVar9) && (fVar7 + fVar9 <= 1.0001))) {
-                    *pT = pRadius;
-                    pNormal->v[1] = local_18[1];
-                    pNormal->v[0] = local_18[0];
-                    pNormal->v[2] = local_18[2];
-                    return;
+            if (fabs(fVar7) <= fabs(fVar6) * 1.001) {
+                if (fVar6 != 0.0f) {
+                    fVar7 = fVar7 / fVar6;
+                    if (fVar7 >= -0.0001) {
+                        fVar8 = fVar8 - fVar5;
+                        fVar9 = (local_18[iAxis_a + 3] - fVar1) * (pFace->v[2].v[iAxis_b] - fVar2) - (pFace->v[2].v[iAxis_a] - fVar1) * (local_18[iAxis_b + 3] - fVar2);
+                        if (fabs(fVar9) <= fabs(fVar8) * 1.001) {
+                            if (fVar8 != 0.0f) {
+                                fVar9 = fVar9 / fVar8;
+                                if (fVar9 >= -0.0001) {
+                                    if (fVar7 + fVar9 <= 1.0001) {
+                                        *pT = pRadius;
+                                        pNormal->v[0] = local_18[0];
+                                        pNormal->v[1] = local_18[1];
+                                        pNormal->v[2] = local_18[2];
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+    (void)fSlot;
     return;
 }
 
@@ -1267,16 +1290,16 @@ static __inline int C2_HOOK_FASTCALL ModelPickBox_Clip(br_vector3* polygon, int 
     return result;
 }
 
-// PARTIAL 58.18%: ModelPickBox 0x0045ff90 - frame 0x230 vs 0x22c (one scalar slot extra), pushes not shrink-wrapped after the max_face test, x87 schedule of the distance test
+// PARTIAL 62.01%: ModelPickBox 0x0045ff90 - frame now 0x22c = original (polygon 0x7c, clipped 0x10c/0x19c, normal 0x70). A source `i2` local on top of `limit` needed 32 scalar slots, so the slab tests read face->vertices[2] directly (same 31-slot frame as the binary, ~18 extra instructions). Residual: prologue load order, x87 load/schedule of the |eqn.(v-box_centre)| test, group/face loop tails, clip inlined as index arithmetic not the original's pointer walk.
 // FUNCTION: CARMA2_HW 0x0045ff90
 int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* model, br_material* model_material, tFace_ref* face_list, int max_face, br_matrix34* pMat) {
-    v11model* prepared = ((volatile br_model*)model)->prepared;
+    v11model* prepared = model->prepared;
     v11group* prepared_group;
     v11face* face;
     br_vector3 polygon[12];
     br_vector3 normal;
     int group, f, axis, count;
-    int i0, i1, i2;
+    int i0, i1;
     br_scalar limit;
     br_uint_16 original_face;
 
@@ -1294,29 +1317,28 @@ int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* mode
                 continue;
             }
             i1 = face->vertices[1];
-            i2 = face->vertices[2];
             limit = bnds->real_bounds.min.v[0];
-            if (prepared_group->vertices[i0].p.v[0] < limit && prepared_group->vertices[i1].p.v[0] < limit && prepared_group->vertices[i2].p.v[0] < limit) {
+            if (prepared_group->vertices[i0].p.v[0] < limit && prepared_group->vertices[i1].p.v[0] < limit && prepared_group->vertices[face->vertices[2]].p.v[0] < limit) {
                 continue;
             }
             limit = bnds->real_bounds.max.v[0];
-            if (prepared_group->vertices[i0].p.v[0] > limit && prepared_group->vertices[i1].p.v[0] > limit && prepared_group->vertices[i2].p.v[0] > limit) {
+            if (prepared_group->vertices[i0].p.v[0] > limit && prepared_group->vertices[i1].p.v[0] > limit && prepared_group->vertices[face->vertices[2]].p.v[0] > limit) {
                 continue;
             }
             limit = bnds->real_bounds.min.v[1];
-            if (prepared_group->vertices[i0].p.v[1] < limit && prepared_group->vertices[i1].p.v[1] < limit && prepared_group->vertices[i2].p.v[1] < limit) {
+            if (prepared_group->vertices[i0].p.v[1] < limit && prepared_group->vertices[i1].p.v[1] < limit && prepared_group->vertices[face->vertices[2]].p.v[1] < limit) {
                 continue;
             }
             limit = bnds->real_bounds.max.v[1];
-            if (prepared_group->vertices[i0].p.v[1] > limit && prepared_group->vertices[i1].p.v[1] > limit && prepared_group->vertices[i2].p.v[1] > limit) {
+            if (prepared_group->vertices[i0].p.v[1] > limit && prepared_group->vertices[i1].p.v[1] > limit && prepared_group->vertices[face->vertices[2]].p.v[1] > limit) {
                 continue;
             }
             limit = bnds->real_bounds.min.v[2];
-            if (prepared_group->vertices[i0].p.v[2] < limit && prepared_group->vertices[i1].p.v[2] < limit && prepared_group->vertices[i2].p.v[2] < limit) {
+            if (prepared_group->vertices[i0].p.v[2] < limit && prepared_group->vertices[i1].p.v[2] < limit && prepared_group->vertices[face->vertices[2]].p.v[2] < limit) {
                 continue;
             }
             limit = bnds->real_bounds.max.v[2];
-            if (prepared_group->vertices[i0].p.v[2] > limit && prepared_group->vertices[i1].p.v[2] > limit && prepared_group->vertices[i2].p.v[2] > limit) {
+            if (prepared_group->vertices[i0].p.v[2] > limit && prepared_group->vertices[i1].p.v[2] > limit && prepared_group->vertices[face->vertices[2]].p.v[2] > limit) {
                 continue;
             }
             polygon[1].v[0] = prepared_group->vertices[i0].p.v[0] - bnds->mat->m[3][0];
@@ -1325,9 +1347,9 @@ int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* mode
             polygon[2].v[0] = model->prepared->groups[group].vertices[i1].p.v[0] - bnds->mat->m[3][0];
             polygon[2].v[1] = model->prepared->groups[group].vertices[i1].p.v[1] - bnds->mat->m[3][1];
             polygon[2].v[2] = model->prepared->groups[group].vertices[i1].p.v[2] - bnds->mat->m[3][2];
-            polygon[3].v[0] = model->prepared->groups[group].vertices[i2].p.v[0] - bnds->mat->m[3][0];
-            polygon[3].v[1] = model->prepared->groups[group].vertices[i2].p.v[1] - bnds->mat->m[3][1];
-            polygon[3].v[2] = model->prepared->groups[group].vertices[i2].p.v[2] - bnds->mat->m[3][2];
+            polygon[3].v[0] = model->prepared->groups[group].vertices[face->vertices[2]].p.v[0] - bnds->mat->m[3][0];
+            polygon[3].v[1] = model->prepared->groups[group].vertices[face->vertices[2]].p.v[1] - bnds->mat->m[3][1];
+            polygon[3].v[2] = model->prepared->groups[group].vertices[face->vertices[2]].p.v[2] - bnds->mat->m[3][2];
             BrMatrix34TApplyV(&polygon[0], &polygon[1], bnds->mat);
             BrMatrix34TApplyV(&polygon[1], &polygon[2], bnds->mat);
             BrMatrix34TApplyV(&polygon[2], &polygon[3], bnds->mat);
@@ -1348,7 +1370,7 @@ int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* mode
             if (pMat != NULL) {
                 BrMatrix34ApplyP(&face_list->v[0], &model->prepared->groups[group].vertices[i0].p, pMat);
                 BrMatrix34ApplyP(&face_list->v[1], &model->prepared->groups[group].vertices[i1].p, pMat);
-                BrMatrix34ApplyP(&face_list->v[2], &model->prepared->groups[group].vertices[i2].p, pMat);
+                BrMatrix34ApplyP(&face_list->v[2], &model->prepared->groups[group].vertices[face->vertices[2]].p, pMat);
                 normal.v[0] = face->eqn.v[0];
                 normal.v[1] = face->eqn.v[1];
                 normal.v[2] = face->eqn.v[2];
@@ -1360,9 +1382,9 @@ int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* mode
                 face_list->v[1].v[0] = model->prepared->groups[group].vertices[i1].p.v[0];
                 face_list->v[1].v[1] = model->prepared->groups[group].vertices[i1].p.v[1];
                 face_list->v[1].v[2] = model->prepared->groups[group].vertices[i1].p.v[2];
-                face_list->v[2].v[0] = model->prepared->groups[group].vertices[i2].p.v[0];
-                face_list->v[2].v[1] = model->prepared->groups[group].vertices[i2].p.v[1];
-                face_list->v[2].v[2] = model->prepared->groups[group].vertices[i2].p.v[2];
+                face_list->v[2].v[0] = model->prepared->groups[group].vertices[face->vertices[2]].p.v[0];
+                face_list->v[2].v[1] = model->prepared->groups[group].vertices[face->vertices[2]].p.v[1];
+                face_list->v[2].v[2] = model->prepared->groups[group].vertices[face->vertices[2]].p.v[2];
                 face_list->normal.v[0] = face->eqn.v[0];
                 face_list->normal.v[1] = face->eqn.v[1];
                 face_list->normal.v[2] = face->eqn.v[2];
@@ -1400,7 +1422,7 @@ int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* mode
                 }
                 face_list->map[0] = &model->prepared->groups[group].vertices[i0].map;
                 face_list->map[1] = &model->prepared->groups[group].vertices[i1].map;
-                face_list->map[2] = &model->prepared->groups[group].vertices[i2].map;
+                face_list->map[2] = &model->prepared->groups[group].vertices[face->vertices[2]].map;
             }
             if (face_list->material != NULL && face_list->material->identifier != NULL && face_list->material->identifier[0] == '!') {
                 gPling_face = face_list;

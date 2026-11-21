@@ -3060,6 +3060,7 @@ static int SmashFindTriangleApex(const br_uint_16* pVertices, int pIndex0, int p
     return -1;
 }
 
+// PARTIAL 24.28%: ProcessTexture 0x004f18d0 [structure] - g<0 face-search branch uses SmashFindTriangleApex/SmashOrderTriangleByLongestEdge where the original walks an inline adjacency table; S02/S03/S04/S09/S20/S21 missing code; see state/findings/ProcessTexture.md
 // FUNCTION: CARMA2_HW 0x004f18d0
 float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMaterial, br_actor* pActor, tSmashable_item_spec* pSpec, tSmashable_item_spec* pSpec2, tFace_ref* pFace, float pMagnitude, br_vector3* pPosition, br_vector3* pNormal, br_vector3* pForce, int pArg11, int pArg12, int* pFlag, int pNetwork) {
     int tri_verts[8] = { 0, 0, 1, 2, 2, 1, 3, 3 };
@@ -3673,6 +3674,10 @@ br_actor* C2_HOOK_FASTCALL AddDecal(tFace_ref* pFace, br_vertex* pQuad, br_mater
     br_uint_32 temp;
     br_scalar dot;
     br_scalar ny;
+    br_scalar n0;
+    br_scalar n2;
+    br_scalar q0;
+    br_scalar q2;
     int i;
     int swapped;
 
@@ -3704,9 +3709,17 @@ br_actor* C2_HOOK_FASTCALL AddDecal(tFace_ref* pFace, br_vertex* pQuad, br_mater
     for (i = 0; i < 2; i++) {
         br_face* face = &model->faces[i];
 
+        /* The six scalar temps reproduce the original's x87 load order (face
+           normal .y first, then the face normal .y/.x/.z): with the products
+           written straight into the comparison the compiler fuses n0*q0 into
+           the load and schedules the dot product differently. */
         dot = pFace->normal.v[1];
         ny = face->n.v[1];
-        if (dot * ny + face->n.v[0] * pFace->normal.v[0] + face->n.v[2] * pFace->normal.v[2] <= gFloat_0058aec0) {
+        n0 = face->n.v[0];
+        n2 = face->n.v[2];
+        q0 = pFace->normal.v[0];
+        q2 = pFace->normal.v[2];
+        if (dot * ny + n0 * q0 + n2 * q2 <= gFloat_0058aec0) {
             temp = model->faces[i].vertices[0];
             model->faces[i].vertices[0] = model->faces[i].vertices[1];
             model->faces[i].vertices[1] = temp;
@@ -4108,6 +4121,7 @@ float gFloat_0058afb0 = 0.25f;
 // Walks the triangles/polygons attached to a face and finds the one that
 // contains pPoint; the matching triangle's material is written to pOut.
 // pFlag != 0 allows re-selecting the current edge, otherwise it is skipped.
+// PARTIAL 99.99%: FindFaceWithPoint 0x004f4c70 - else-branch register allocation (zNode/iVar3/wNode in eax/ecx swapped vs original esi/eax/ecx)
 // FUNCTION: CARMA2_HW 0x004f4c70
 int C2_HOOK_FASTCALL FindFaceWithPoint(tFace_ref* pFace, br_vector3* pPoint, tFace_ref* pOut, int pFlag) {
     tU8* p1;
@@ -4707,7 +4721,7 @@ void C2_HOOK_FASTCALL ReceivedSmashEnvironment(tQueued_net_smash* pSmash) {
 
 extern tWorld_callbacks gWorld_callbacks;
 
-// PARTIAL 36.36%: DoNetSmash 0x004f6130 [regalloc/structure] - pCollision kept in a register (original spills it to [esp+0x10]), frame 0x6b8 vs 0x6c0, gNet_mode branch order and join differ
+// PARTIAL 51.69%: DoNetSmash 0x004f6130 [structure] - open: bounds.mat store order before BrMatrix34Identity (S02), SmashEnvironment tail S05 (-4 ins), frame 0x6b8 vs 0x6c0; see state/findings/DoNetSmash.md
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -4723,23 +4737,28 @@ void C2_HOOK_FASTCALL DoNetSmash(tQueued_net_smash* pSmash) {
     int count;
     int i;
 
-    pCollision = NULL;
     car_id = pSmash->field_0x8[0];
     if (car_id != -1) {
-        if (gNet_mode == eNet_mode_none) {
+        if (gNet_mode != eNet_mode_none) {
+            if (car_id < gNumber_of_net_players) {
+                car = gNet_players[car_id].car;
+            } else {
+                car = NULL;
+            }
+        } else {
             if ((car_id & 0xffffff00) == 0) {
                 car = &gProgram_state.current_car;
             } else {
                 car = GetCarSpec(car_id >> 8, car_id & 0xff);
             }
-        } else if (car_id < gNumber_of_net_players) {
-            car = gNet_players[car_id].car;
-        } else {
-            car = NULL;
         }
         if (car != NULL) {
             pCollision = car->collision_info;
+        } else {
+            pCollision = NULL;
         }
+    } else {
+        pCollision = NULL;
     }
     if (pCollision != NULL) {
         BrMatrix34Identity(&matrix);
@@ -4759,7 +4778,7 @@ void C2_HOOK_FASTCALL DoNetSmash(tQueued_net_smash* pSmash) {
             return;
         }
         gINT_006a8294 = pSmash->field_0x8[11] & 1;
-        SmashEnvironment((tPhysics_object*)pPoint, (undefined4*)&faces[i], *(float*)&pSmash->field_0x8[1], (br_vector3*)pSmash, (br_vector3*)&pSmash->field_0x8[5], (br_vector3*)&pSmash->field_0x8[8], (pSmash->field_0x8[11] >> 1) & 1, 1);
+        SmashEnvironment(pCollision, (undefined4*)&faces[i], *(float*)&pSmash->field_0x8[1], pPoint, (br_vector3*)&pSmash->field_0x8[5], (br_vector3*)&pSmash->field_0x8[8], (pSmash->field_0x8[11] >> 1) & 1, 1);
         FlushSmashQueue(0);
         gINT_006a8294 = 0;
     }

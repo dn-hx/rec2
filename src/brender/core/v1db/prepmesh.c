@@ -411,6 +411,7 @@ void C2_HOOK_STDCALL RegenerateVertexNormals(v11model* v11m) {
     }
 }
 
+// PARTIAL 26.58%: BrModelUpdate 0x0051f950 [structure] - bounding and face-normal loops inlined; group/edge build still calls PrepareGroups/BrPrepareEdges (orig inlines); frame 0x60 vs 0x40; see state/findings/BrModelUpdate.md
 // FUNCTION: CARMA2_HW 0x0051f950
 void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
     int g, f, v;
@@ -437,8 +438,35 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
     }
 
     if (!(model->flags & BR_MODF_CUSTOM_BOUNDS) && (flags & (BR_MODU_VERTICES | BR_MODU_VERTEX_POSITIONS))) {
-        PrepareBoundingRadius(model);
-        PrepareBoundingBox(model);
+        float max_sq = 0.0f;
+        float fv;
+        int axis;
+
+        for (v = 0; v < model->nvertices; v++) {
+            vp = &model->vertices[v];
+            fv = vp->p.v[0] * vp->p.v[0] + vp->p.v[2] * vp->p.v[2] + vp->p.v[1] * vp->p.v[1];
+            if (max_sq < fv) {
+                max_sq = fv;
+            }
+        }
+        model->radius = BrFloatSqrt(max_sq);
+
+        for (axis = 0; axis < 3; axis++) {
+            model->bounds.min.v[axis] = model->vertices[0].p.v[axis];
+            model->bounds.max.v[axis] = model->vertices[0].p.v[axis];
+        }
+        for (v = 1; v < model->nvertices; v++) {
+            vp = &model->vertices[v];
+            for (axis = 0; axis < 3; axis++) {
+                fv = vp->p.v[axis];
+                if (model->bounds.max.v[axis] < fv) {
+                    model->bounds.max.v[axis] = fv;
+                }
+                if (fv < model->bounds.min.v[axis]) {
+                    model->bounds.min.v[axis] = fv;
+                }
+            }
+        }
     }
 
     if (model->prepared != NULL && !(flags & ~(MODU_VERTEX_COPY_FLAGS | MODU_FACE_COPY_FLAGS))) {
@@ -502,7 +530,47 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
             return;
         }
 
-        PrepareFaceNormals(model);
+        {
+            br_vector4 eqn;
+            float fv;
+
+            for (f = 0; f < model->nfaces; f++) {
+                fp = &model->faces[f];
+                BrPlaneEquation(&eqn, &model->vertices[fp->vertices[0]].p, &model->vertices[fp->vertices[1]].p, &model->vertices[fp->vertices[2]].p);
+
+                if (-1.0f < eqn.v[0]) {
+                    fv = eqn.v[0];
+                    if (1.0f <= eqn.v[0]) {
+                        fv = 1.0f;
+                    }
+                } else {
+                    fv = -0.9999999f;
+                }
+                fp->n.v[0] = fv;
+
+                if (-1.0f < eqn.v[1]) {
+                    fv = eqn.v[1];
+                    if (1.0f <= eqn.v[1]) {
+                        fv = 1.0f;
+                    }
+                } else {
+                    fv = -0.9999999f;
+                }
+                fp->n.v[1] = fv;
+
+                if (-1.0f < eqn.v[2]) {
+                    fv = eqn.v[2];
+                    if (1.0f <= eqn.v[2]) {
+                        fv = 1.0f;
+                    }
+                } else {
+                    fv = -0.9999999f;
+                }
+                fp->n.v[2] = fv;
+
+                fp->d = eqn.v[3];
+            }
+        }
         model->flags &= ~_BR_MODF_RESERVED;
 
         for (f = 0; f < model->nfaces; f++) {
@@ -797,27 +865,38 @@ void C2_HOOK_STDCALL Smoothing(br_model* model, br_scalar crease_limit, prep_ver
     }
 }
 
+// PARTIAL 99.99%: SmoothingCreased 0x00520b50 [x87-schedule] - one fld/fmul order in the dot block (0x520bbe-0x520bcb), reccmp EFFECTIVE
 // FUNCTION: CARMA2_HW 0x00520b50
 void C2_HOOK_STDCALL SmoothingCreased(br_model* model, br_scalar crease_limit, prep_vertex** start, prep_vertex** end) {
-    br_vector3 o_n;
     prep_vertex** outer;
     prep_vertex** inner;
+    br_scalar o_x;
+    br_scalar o_y;
+    br_scalar o_z;
+    br_scalar i_x;
+    br_scalar i_y;
+    br_scalar i_z;
 
     for (outer = start; outer < end; outer++) {
-        o_n.v[0] = model->faces[(*outer)->f].n.v[0];
-        o_n.v[1] = model->faces[(*outer)->f].n.v[1];
-        o_n.v[2] = model->faces[(*outer)->f].n.v[2];
+        o_x = model->faces[(*outer)->f].n.v[0];
+        o_y = model->faces[(*outer)->f].n.v[1];
+        o_z = model->faces[(*outer)->f].n.v[2];
         for (inner = start; inner < end; inner++) {
-            if ((inner == outer) || ((model->faces[(*outer)->f].smoothing & model->faces[(*inner)->f].smoothing) && (BrVector3Dot((br_vector3*)&model->faces[(*inner)->f].n, &o_n) > crease_limit))) {
-                BrVector3Accumulate(&(*outer)->n, (br_vector3*)&model->faces[(*inner)->f].n);
+            if (inner == outer || ((model->faces[(*outer)->f].smoothing & model->faces[(*inner)->f].smoothing) && ((i_z = model->faces[(*inner)->f].n.v[2]) * o_z + (i_y = model->faces[(*inner)->f].n.v[1]) * o_y + (i_x = model->faces[(*inner)->f].n.v[0]) * o_x > crease_limit))) {
+                (*outer)->n.v[0] = model->faces[(*inner)->f].n.v[0] + (*outer)->n.v[0];
+                (*outer)->n.v[1] = model->faces[(*inner)->f].n.v[1] + (*outer)->n.v[1];
+                (*outer)->n.v[2] = model->faces[(*inner)->f].n.v[2] + (*outer)->n.v[2];
             }
         }
     }
 }
 
+// PARTIAL 81.44%: CopyVertex 0x00520c60 [structure] - sqrt sum spilled via int copies (orig fld/fst), normal-path x87 order, colour byte load order
 // FUNCTION: CARMA2_HW 0x00520c60
 void C2_HOOK_STDCALL CopyVertex(v11group* group, int v, prep_vertex* src, br_model* model) {
     br_vertex* srcv;
+    br_scalar len;
+    br_scalar inv;
 
     srcv = &model->vertices[src->v];
 
@@ -827,8 +906,17 @@ void C2_HOOK_STDCALL CopyVertex(v11group* group, int v, prep_vertex* src, br_mod
 
     group->vertices[v].map = srcv->map;
 
-    /* FIXME: use inlined function */
-    BrVector3Normalise(&group->vertices[v].n, &src->n);
+    len = (br_scalar)sqrt(src->n.v[1] * src->n.v[1] + src->n.v[2] * src->n.v[2] + src->n.v[0] * src->n.v[0]);
+    if (len > 2.384185791015625e-07f) {
+        inv = (br_scalar)(1.0 / len);
+        group->vertices[v].n.v[0] = src->n.v[0] * inv;
+        group->vertices[v].n.v[1] = src->n.v[1] * inv;
+        group->vertices[v].n.v[2] = src->n.v[2] * inv;
+    } else {
+        group->vertices[v].n.v[0] = 1.0f;
+        group->vertices[v].n.v[1] = 0.0f;
+        group->vertices[v].n.v[2] = 0.0f;
+    }
 
     group->vertex_colours[v] = BR_COLOUR_RGBA(srcv->red, srcv->grn, srcv->blu, srcv->index);
     group->vertex_user[v] = src->v;

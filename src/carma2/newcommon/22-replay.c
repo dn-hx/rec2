@@ -393,7 +393,7 @@ void C2_HOOK_FASTCALL ARApplyFlap(int field_0x4, tU16 field_0x8) {
 }
 
 
-// PARTIAL 36.22%: ARApplySplitWeld 0x0043c240 - logic complete (inlined MakeModelMaterialsDoubleSided loop); residual: original copies the 4 plane floats via fld/fstp (x87 hoisted), MSVC emits integer movs; frame/regalloc follow.
+// PARTIAL 48.35%: ARApplySplitWeld 0x0043c240 - logic complete (inlined MakeModelMaterialsDoubleSided loop); residual: original copies the 4 plane floats via fld/fstp (x87 hoisted), MSVC emits integer movs; frame/regalloc follow.
 // FUNCTION: CARMA2_HW 0x0043c240
 void C2_HOOK_FASTCALL ARApplySplitWeld(void* roadMachine, br_vector3* pVector) {
     tCar_spec* car;
@@ -405,13 +405,18 @@ void C2_HOOK_FASTCALL ARApplySplitWeld(void* roadMachine, br_vector3* pVector) {
     int i;
     int g;
 
+    float p0 = pVector->v[0];
+    float p1 = pVector->v[1];
+    float p2 = pVector->v[2];
+    float p3 = ((float*)pVector)[3];
     car = roadMachine;
-    split_plane.v[0] = pVector->v[0];
-    split_plane.v[1] = pVector->v[1];
-    split_plane.v[2] = pVector->v[2];
+    split_plane.v[0] = p0;
+    split_plane.v[1] = p1;
+    split_plane.v[2] = p2;
+    split_plane.v[3] = p3;
     crush = car->car_crush_spec;
     user = car->car_model_actor->user;
-    split_plane.v[3] = ((float*)pVector)[3] - (car->car_model_actor->t.t.translate.t.v[1] * split_plane.v[1] + car->car_model_actor->t.t.translate.t.v[0] * split_plane.v[0] + car->car_model_actor->t.t.translate.t.v[2] * split_plane.v[2]);
+    split_plane.v[3] = split_plane.v[3] - (car->car_model_actor->t.t.translate.t.v[1] * split_plane.v[1] + car->car_model_actor->t.t.translate.t.v[0] * split_plane.v[0] + car->car_model_actor->t.t.translate.t.v[2] * split_plane.v[2]);
     SplitModel(user->models[0], (br_model**)crush->field_0x4c4, &crush->model_actor->model, split_plane.v, 0);
     i = 1;
     if (1 < car->count_detail_levels) {
@@ -830,7 +835,6 @@ void C2_HOOK_FASTCALL PedApplyStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5
 // Flag byte of the pedestrian (offset 8) is written through a signed-short view: that is the only
 // form the original compiler lowers to the direct `or/and BYTE PTR [esi+8]` (an unsigned byte or
 // word view gives a load/or/store pair). Block 2 keeps the original's early return and shared tail.
-// PARTIAL 95.12%: PedUndoStatus 0x004ca6e0 - shared bit-4 test: original one test al,al;je for both paths, ours an extra test/je (89.03 -> 95.12)
 // FUNCTION: CARMA2_HW 0x004ca6e0
 void C2_HOOK_FASTCALL PedUndoStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5, tU8 field_0x6, tU8 field_0x7, tU8 field_0x8, tU8 field_0xa, br_vector3* p0xc, br_vector3* p0x18, br_vector3* p0x24) {
     extern int C2_HOOK_FASTCALL MakeCharacterRenderable2(tPed_character_instance* pCharacter, int pIndex);
@@ -862,7 +866,7 @@ void C2_HOOK_FASTCALL PedUndoStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5,
         SetCharacterBonePositions(ped->character, 0, 0);
         return;
     }
-    if (bit4 != 0 && (field_0x7 & 4) == 0) {
+    if ((field_0x7 & 4) == 0 && bit4 != 0) {
         BrMatrix34Copy(&ped->character->field_0x8c, (br_matrix34*)p0x24);
         SetCharacterBonePositions(ped->character, 0, 0);
         ped->character->field_0x14 = (int)(tS8)field_0x6;
@@ -1137,6 +1141,7 @@ void C2_HOOK_FASTCALL DoActionReplayHeadups(void) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
+// PARTIAL 97.21%: ActualActionReplayHeadups 0x004e6280 - pos fild+fdivp (orig) folds to fidiv; operand order of two offset-first DRMaskedStamp sums
 // FUNCTION: CARMA2_HW 0x004e6280
 void C2_HOOK_FASTCALL ActualActionReplayHeadups(int pSpecial_zappy_bastard) {
     extern br_pixelmap* gReplay_pixelmaps[11];
@@ -1767,6 +1772,11 @@ tU32 gCamera_period;
 // GLOBAL: CARMA2_HW 0x00661678
 br_vector3 gVector3_00661678 = { { 0.0f, 1.0f, 0.0f } };
 
+// PARTIAL 49.62%: ShatterObject 0x4ec370 - residual is stack-slot and x87/register-role churn
+// (compiler slot order differs from the original: face_count/new_vertex/face_in land in other slots);
+// open regions: 0x4ec43c-0x4ec4dc (face-init loop base), 0x4ec6a2-0x4ec6dd (split setup spills),
+// 0x4ec73f-0x4ec784 (face_out base pointer), 0x4eca79-0x4ecb02 (fragment-centre x87 spills).
+// See state/findings/ShatterObject.md.  Frame size and all literals/scales match the original.
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -1793,6 +1803,8 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
     float edge12;
     float fraction;
     float* vtx[3];
+    float* edge0;
+    float* edge1;
     float* new_vertex;
     float* next_vertex;
     float* midpoint0;
@@ -1816,8 +1828,7 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
         face_data[i] = 0;
     }
     for (i = 0; i < pFace_count; i++) {
-        face_data[i * 20 + 0] = pSource_faces[i * 3 + 0];
-        face_data[i * 20 + 1] = pSource_faces[i * 3 + 1];
+        *(tU32*)&face_data[i * 20 + 0] = *(const tU32*)&pSource_faces[i * 3 + 0];
         face_data[i * 20 + 2] = pSource_faces[i * 3 + 2];
         *(tU32*)&face_data[i * 20 + 4] = pOwner;
         *(tU8*)&face_data[i * 20 + 8] = 0;
@@ -1852,32 +1863,36 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
             }
             midpoint0 = new_vertex;
             midpoint1 = new_vertex + 10;
-            next_vertex = new_vertex + 20;
             vertex_count += 2;
+            next_vertex = new_vertex + 20;
+            edge0 = vtx[order[0]];
+            edge1 = vtx[order[1]];
             fraction = FRandomBetween(0.2f, 0.8f);
             for (j = 0; j < 3; j++) {
-                midpoint0[j] = (vtx[order[1]][j] - vtx[order[0]][j]) * fraction + vtx[order[0]][j];
+                midpoint0[j] = (edge1[j] - edge0[j]) * fraction + edge0[j];
             }
             for (j = 0; j < 2; j++) {
-                midpoint0[j + 3] = (vtx[order[1]][j + 3] - vtx[order[0]][j + 3]) * fraction + vtx[order[0]][j + 3];
+                midpoint0[j + 3] = (edge1[j + 3] - edge0[j + 3]) * fraction + edge0[j + 3];
             }
+            edge0 = vtx[order[0]];
+            edge1 = vtx[order[2]];
             fraction = FRandomBetween(0.2f, 0.8f);
             for (j = 0; j < 3; j++) {
-                midpoint1[j] = (vtx[order[2]][j] - vtx[order[0]][j]) * fraction + vtx[order[0]][j];
+                midpoint1[j] = (edge1[j] - edge0[j]) * fraction + edge0[j];
             }
             for (j = 0; j < 2; j++) {
-                midpoint1[j + 3] = (vtx[order[2]][j + 3] - vtx[order[0]][j + 3]) * fraction + vtx[order[0]][j + 3];
+                midpoint1[j + 3] = (edge1[j + 3] - edge0[j + 3]) * fraction + edge0[j + 3];
             }
+            *(tU32*)&face_out[4] = pOwner;
+            *(tU8*)&face_out[8] = 0;
             face_out[0] = face_in[order[1]];
             face_out[1] = (tU16)(vertex_count - 2);
             face_out[2] = (tU16)(vertex_count - 1);
-            *(tU32*)&face_out[4] = pOwner;
-            *(tU8*)&face_out[8] = 0;
+            *(tU32*)&face_out[24] = pOwner;
+            *(tU8*)&face_out[28] = 0;
             face_out[20] = face_in[order[1]];
             face_out[21] = face_in[order[2]];
             face_out[22] = (tU16)(vertex_count - 1);
-            *(tU32*)&face_out[24] = pOwner;
-            *(tU8*)&face_out[28] = 0;
             face_in[order[1]] = (tU16)(vertex_count - 2);
             face_in[order[2]] = (tU16)(vertex_count - 1);
             face_out += 40;
@@ -1904,32 +1919,30 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
     centre.v[1] /= (float)vertex_count;
     centre.v[2] /= (float)vertex_count;
     for (face_index = 0; face_index < face_count; face_index++) {
-        tU16 face0;
-        tU16 face1;
-        tU16 face2;
         tU16 index;
         fragment = FindShrapnelFragment(NULL, pFragment_owner, 3);
         if (fragment == NULL) {
             break;
         }
-        face0 = face_data[face_index * 20 + 0];
-        face1 = face_data[face_index * 20 + 1];
-        face2 = face_data[face_index * 20 + 2];
-        for (i = 0; i < 3; i++) {
-            if (i == 0) {
-                index = face0;
-            } else if (i == 1) {
-                index = face1;
-            } else {
-                index = face2;
-            }
-            for (j = 0; j < 3; j++) {
-                fragment->actor->model->vertices[i].p.v[j] = vertex_data[index * 10 + j];
-            }
-            fragment->actor->model->vertices[i].map.v[0] = vertex_data[index * 10 + 3];
-            fragment->actor->model->vertices[i].map.v[1] = vertex_data[index * 10 + 4];
-        }
+        index = face_data[face_index * 20 + 0];
+        fragment->actor->model->vertices[0].p.v[0] = vertex_data[index * 10 + 0];
+        fragment->actor->model->vertices[0].p.v[1] = vertex_data[index * 10 + 1];
+        fragment->actor->model->vertices[0].p.v[2] = vertex_data[index * 10 + 2];
+        fragment->actor->model->vertices[0].map.v[0] = vertex_data[index * 10 + 3];
+        fragment->actor->model->vertices[0].map.v[1] = vertex_data[index * 10 + 4];
         fragment->actor->model->faces[0].material = (br_material*)pOwner;
+        index = face_data[face_index * 20 + 1];
+        fragment->actor->model->vertices[1].p.v[0] = vertex_data[index * 10 + 0];
+        fragment->actor->model->vertices[1].p.v[1] = vertex_data[index * 10 + 1];
+        fragment->actor->model->vertices[1].p.v[2] = vertex_data[index * 10 + 2];
+        fragment->actor->model->vertices[1].map.v[0] = vertex_data[index * 10 + 3];
+        fragment->actor->model->vertices[1].map.v[1] = vertex_data[index * 10 + 4];
+        index = face_data[face_index * 20 + 2];
+        fragment->actor->model->vertices[2].p.v[0] = vertex_data[index * 10 + 0];
+        fragment->actor->model->vertices[2].p.v[1] = vertex_data[index * 10 + 1];
+        fragment->actor->model->vertices[2].p.v[2] = vertex_data[index * 10 + 2];
+        fragment->actor->model->vertices[2].map.v[0] = vertex_data[index * 10 + 3];
+        fragment->actor->model->vertices[2].map.v[1] = vertex_data[index * 10 + 4];
         fragment_centre.v[0] = (fragment->actor->model->vertices[0].p.v[0] + fragment->actor->model->vertices[1].p.v[0] + fragment->actor->model->vertices[2].p.v[0]) / (float)fragment->actor->model->nvertices;
         fragment_centre.v[1] = (fragment->actor->model->vertices[0].p.v[1] + fragment->actor->model->vertices[1].p.v[1] + fragment->actor->model->vertices[2].p.v[1]) / (float)fragment->actor->model->nvertices;
         fragment_centre.v[2] = (fragment->actor->model->vertices[0].p.v[2] + fragment->actor->model->vertices[1].p.v[2] + fragment->actor->model->vertices[2].p.v[2]) / (float)fragment->actor->model->nvertices;

@@ -2949,6 +2949,7 @@ void C2_HOOK_FASTCALL MoveJointedObject(tPhysics_object* pObject, float pDelta_t
 #pragma inline_depth()
 #endif
 
+// PARTIAL 30.35%: MakeJointVelocitiesVector 0x004b77b0 [x87-schedule/structure] - no 12-byte frame, angular_delta never stored, x87 order differs
 // FUNCTION: CARMA2_HW 0x004b77b0
 void C2_HOOK_FASTCALL MakeJointVelocitiesVector(br_scalar* pVelocity, tPhysics_joint_force** pRecords, int pCount) {
     tPhysics_joint_force* record;
@@ -5824,37 +5825,24 @@ void C2_HOOK_FASTCALL MakeObjectDoSomething(tPhysics_object* pObject, tPhysics_o
 #pragma inline_depth()
 #endif
 
-// PARTIAL 32.00%: DRMatrix33Inverse 0x004be350 - helper pulled in by RedoQuickHingeVelocities; the original divides by the double 1.0 global at 0x0058a780 (fdivr QWORD PTR ds:0x58a780). A gDOUBLE_0058a780 global was measured (32.26 with it, 32.26 without — this score drifts 0.2-0.3 between runs) but it moved data layout and cost SetUpForce 1.53% (83.97->82.44), so it was reverted. Residual is the x87 schedule (our body multiplies components by the reciprocal in a different order).
+// PARTIAL 39.34%: DRMatrix33Inverse 0x004be350 - x87 schedule residual: original loads pSource[7] before the s8*s4 product and reuses cofactor 2 from the FPU stack for the determinant; inv = 1.0 / det kept as a double local (fdivr QWORD 1.0). Float-temp variant measured 38.52 (worse).
 // FUNCTION: CARMA2_HW 0x004be350
 void C2_HOOK_FASTCALL DRMatrix33Inverse(float* pDestination, const float* pSource) {
-    float fVar1;
-    float fVar2;
-    float fVar3;
-    float fVar4;
-    float fVar5;
+    double inv;
 
-    pDestination[0] = -pSource[5] * pSource[7] + pSource[8] * pSource[4];
-    pDestination[1] = -(-pSource[2] * pSource[7] + pSource[1] * pSource[8]);
-    fVar1 = -pSource[2] * pSource[4] + pSource[1] * pSource[5];
-    pDestination[2] = fVar1;
-    fVar5 = 1.0 / (pSource[1] * pDestination[1] + pSource[2] * fVar1 + pSource[0] * pDestination[0]);
-    pDestination[0] = pDestination[0] * fVar5;
-    pDestination[3] = -((-pSource[5] * pSource[6] + pSource[8] * pSource[3]) * fVar5);
-    fVar1 = pSource[4];
-    fVar2 = pSource[3];
-    fVar3 = pSource[7];
-    fVar4 = pSource[6];
-    pDestination[1] = pDestination[1] * fVar5;
-    pDestination[6] = (-fVar1 * fVar4 + fVar3 * fVar2) * fVar5;
-    pDestination[4] = (-pSource[2] * pSource[6] + pSource[8] * pSource[0]) * fVar5;
-    fVar1 = pSource[1];
-    fVar2 = pSource[7];
-    fVar3 = pSource[6];
-    fVar4 = pSource[0];
-    pDestination[2] = pDestination[2] * fVar5;
-    pDestination[7] = -((-fVar1 * fVar3 + fVar2 * fVar4) * fVar5);
-    pDestination[5] = -((-pSource[2] * pSource[3] + pSource[5] * pSource[0]) * fVar5);
-    pDestination[8] = (-pSource[1] * pSource[3] + pSource[4] * pSource[0]) * fVar5;
+    pDestination[0] = (-pSource[5]) * pSource[7] + pSource[8] * pSource[4];
+    pDestination[1] = -((-pSource[2]) * pSource[7] + pSource[1] * pSource[8]);
+    pDestination[2] = (-pSource[2]) * pSource[4] + pSource[1] * pSource[5];
+    inv = 1.0 / (pSource[1] * pDestination[1] + pSource[2] * pDestination[2] + pSource[0] * pDestination[0]);
+    pDestination[0] = pDestination[0] * inv;
+    pDestination[3] = -(((-pSource[5]) * pSource[6] + pSource[8] * pSource[3]) * inv);
+    pDestination[1] = pDestination[1] * inv;
+    pDestination[6] = ((-pSource[4]) * pSource[6] + pSource[7] * pSource[3]) * inv;
+    pDestination[4] = ((-pSource[2]) * pSource[6] + pSource[8] * pSource[0]) * inv;
+    pDestination[2] = pDestination[2] * inv;
+    pDestination[7] = -(((-pSource[1]) * pSource[6] + pSource[7] * pSource[0]) * inv);
+    pDestination[5] = -(((-pSource[2]) * pSource[3] + pSource[5] * pSource[0]) * inv);
+    pDestination[8] = ((-pSource[1]) * pSource[3] + pSource[4] * pSource[0]) * inv;
 }
 
 /*
@@ -6157,6 +6145,10 @@ int C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_s
 #pragma inline_depth()
 #endif
 
+// PARTIAL 18.39%: MakeMatrix 0x004bf490 - residual is x87 fld/fmul scheduling and register
+// allocation only; all 29 store expressions were re-derived from the original's x87 stack
+// program and match its operand pairings (state/findings/MakeMatrix.md). Open: whole body
+// (frame 0xfc vs 0xf8, 1098 vs 1251 ins).
 #if defined(REC2_MATCHING) && defined(_MSC_VER)
 #pragma inline_depth(0)
 #endif
@@ -7689,53 +7681,15 @@ void C2_HOOK_FASTCALL ApplyDiminishingTorque(tPhysics_object* pObject, const br_
 extern int gINT_006940b8;
 void C2_HOOK_FASTCALL MakeMatrixFromIndices(br_scalar* pL, br_scalar* pInv, br_scalar* pMatrix, br_scalar* pB, br_scalar* pRhs, tU8* pOrder, int pCount, tPhysics_joint_force_group** pGroups, int pGroup_count);
 void C2_HOOK_FASTCALL RQSingleExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, br_scalar* pInv, tU8* pOrder);
-void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, int pCount, br_scalar* pInv, tU8* pOrder);
 
-/* Inlined in RQMatrixSolveNoNegatives: is the active-set mask (with bit pBit toggled) already in the history? */
-static int C2_HOOK_FASTCALL SolverMaskInHistory(tU32* pMask, int pBit, tU32 (*pHistory)[2], int pCount) {
-    tU32 m[2];
-    int i;
-    int j;
-
-    m[0] = pMask[0];
-    m[1] = pMask[1];
-    if (pBit >= 0) {
-        m[pBit >> 5] ^= 1 << (pBit & 0x1f);
-    }
-    for (i = 0; i < pCount; i++) {
-        for (j = 0; j <= 1; j++) {
-            if (m[j] != pHistory[i][j]) {
-                break;
-            }
-        }
-        if (j > 1) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* Inlined in RQMatrixSolveNoNegatives: forward substitution pY = L^-1 pB */
-static void C2_HOOK_FASTCALL SolverForwardSubstitute(br_scalar* pY, br_scalar* pB, int pN) {
-    int i;
-    int k;
-    br_scalar sum;
-
-    pY[0] = pB[0] / ((br_scalar*)gPhysics_buffer1_ptr)[0];
-    for (i = 1; i < pN; i++) {
-        sum = 0.0f;
-        for (k = 0; k < i; k++) {
-            sum += pY[k] * ((br_scalar*)gPhysics_buffer1_ptr)[i * 100 + k];
-        }
-        pY[i] = (pB[i] - sum) / ((br_scalar*)gPhysics_buffer1_ptr)[i * 101];
-    }
-}
-
-// PARTIAL 38.33%: RQMatrixSolveNoNegatives 0x004c3b60 - LCP pivoting solver; control flow, frame (0x8e4) and every loop
-// follow the disassembly, the two inlined helpers above reproduce the original's inlined history search and
-// forward substitution. Residual is register allocation (orig edi=pOut/esi=last/ebx=pJoint, ours ebp/edi/esi),
-// stack-slot weights (orig array order y,b,tmp,w; ours y,tmp,w,b) and the shared MakeMatrixFromIndices call tail the
-// original cross-jumps. Callees MakeMatrixFromIndices/RQSingleExpand/RQExpand are NOT_IMPLEMENTED stubs at EOF.
+// PARTIAL 41.62%: RQMatrixSolveNoNegatives 0x004c3b60 - LCP pivoting solver. Both helpers the original
+// inlines are written out at their call sites (4 mask-in-history searches with their own m[2] copies at
+// 0x50..0x6c, 2 forward substitutions), which reproduces the original's frame 0x8e4 and the array bases
+// order/y/b/tmp/w/history = 0x70/0xd4/0x264/0x3f4/0x584/0x714 exactly. Two mask flags (inhist/inhist2)
+// are needed to hold the last 4 bytes of the frame. Open: register roles in the prologue (orig
+// edi=pOut/esi=pRhs/ecx=pCount, ours ebp/ebx/esi), scalar slot map (orig mask 0x3c, dropped 0x34) and the
+// w/tmp array order (ours tmp/w swapped, not declaration-order controlled). See
+// state/findings/RQMatrixSolveNoNegatives.md.
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -7773,6 +7727,14 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
     br_scalar tmp[100];
     br_scalar w[100];
     tU32 history[60][2];
+    tU32 m1[2];
+    tU32 m2[2];
+    tU32 m3[2];
+    tU32 m4[2];
+    int hi;
+    int hj;
+    int inhist;
+    int inhist2;
 
     dropped = -1;
     *pOut = 0;
@@ -7806,11 +7768,18 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
         hist = history[iter];
         hist[0] = mask[0];
         hist[1] = mask[1];
-        SolverForwardSubstitute(y, b, n);
+        y[0] = b[0] / ((br_scalar*)gPhysics_buffer1_ptr)[0];
+        for (i = 1; i < n; i++) {
+            sum = 0.0f;
+            for (k = 0; k < i; k++) {
+                sum += y[k] * ((br_scalar*)gPhysics_buffer1_ptr)[i * 100 + k];
+            }
+            y[i] = (b[i] - sum) / ((br_scalar*)gPhysics_buffer1_ptr)[i * 101];
+        }
         last = n - 1;
         limit = (br_scalar)fabs(((br_scalar*)gPhysics_buffer1_ptr)[last * 101] * 100000.0f);
         for (j = 0; j < last; j++) {
-            if (limit < fabs(((br_scalar*)gPhysics_buffer1_ptr)[last * 100 + j])) {
+            if (limit < (br_scalar)fabs(((br_scalar*)gPhysics_buffer1_ptr)[last * 100 + j])) {
                 break;
             }
         }
@@ -7825,13 +7794,51 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
             }
             dropped = pJoint_count;
             if (k != last) {
-                if (SolverMaskInHistory(hist, order[k] - pJoint_count, history, iter)) {
+                m1[0] = hist[0];
+                m1[1] = hist[1];
+                d = order[k] - pJoint_count;
+                if (d >= 0) {
+                    m1[d >> 5] ^= 1 << (d & 0x1f);
+                }
+                inhist = 0;
+                for (hi = 0; hi < iter; hi++) {
+                    for (hj = 0; hj <= 1; hj++) {
+                        if (m1[hj] != history[hi][hj]) {
+                            break;
+                        }
+                    }
+                    if (hj > 1) {
+                        inhist = 1;
+                        break;
+                    }
+                }
+                if (inhist) {
                     best2 = 0.0f;
                     for (j = pJoint_count; j < last; j++) {
                         v = (br_scalar)fabs(((br_scalar*)gPhysics_buffer2_ptr)[last * 100 + j]);
-                        if (v > best2 && !SolverMaskInHistory(hist, order[j] - pJoint_count, history, iter)) {
-                            best2 = v;
-                            k = j;
+                        if (v > best2) {
+                            m2[0] = hist[0];
+                            m2[1] = hist[1];
+                            d = order[j] - pJoint_count;
+                            if (d >= 0) {
+                                m2[d >> 5] ^= 1 << (d & 0x1f);
+                            }
+                            inhist2 = 0;
+                            for (hi = 0; hi < iter; hi++) {
+                                for (hj = 0; hj <= 1; hj++) {
+                                    if (m2[hj] != history[hi][hj]) {
+                                        break;
+                                    }
+                                }
+                                if (hj > 1) {
+                                    inhist2 = 1;
+                                    break;
+                                }
+                            }
+                            if (!inhist2) {
+                                best2 = v;
+                                k = j;
+                            }
                         }
                     }
                 }
@@ -7903,7 +7910,7 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
                         y[j] = tmp[j];
                     }
                     for (j = pJoint_count; j < n; j++) {
-                        if (w[j] / y[j] < 0.0f && fabs(y[j]) > best3) {
+                        if (w[j] / y[j] < 0.0f && (br_scalar)fabs(y[j]) > best3) {
                             best3 = (br_scalar)fabs(y[j]);
                             leave = j;
                         }
@@ -7931,7 +7938,20 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
                 for (i = 0; i < n; i++) {
                     pX[order[i]] = w[i];
                 }
-                found = SolverMaskInHistory(hist, -1, history, iter);
+                m3[0] = hist[0];
+                m3[1] = hist[1];
+                found = 0;
+                for (hi = 0; hi < iter; hi++) {
+                    for (hj = 0; hj <= 1; hj++) {
+                        if (m3[hj] != history[hi][hj]) {
+                            break;
+                        }
+                    }
+                    if (hj > 1) {
+                        found = 1;
+                        break;
+                    }
+                }
                 enter = -1;
                 best_ratio = 0.0f;
                 for (i = 0; i < *pOut; i++) {
@@ -7943,11 +7963,34 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
                     sum -= pRhs[d];
                     ratio = sum / pMatrix[d * 101];
                     if (sum < -0.001 && ratio < best_ratio) {
-                        if (!found || !SolverMaskInHistory(hist, d - pJoint_count, history, iter)) {
+                        if (!found) {
                             best_ratio = ratio;
                             enter = i;
-                        } else if (enter == -1) {
-                            enter = i;
+                        } else {
+                            m4[0] = hist[0];
+                            m4[1] = hist[1];
+                            d -= pJoint_count;
+                            if (d >= 0) {
+                                m4[d >> 5] ^= 1 << (d & 0x1f);
+                            }
+                            inhist2 = 0;
+                            for (hi = 0; hi < iter; hi++) {
+                                for (hj = 0; hj <= 1; hj++) {
+                                    if (m4[hj] != history[hi][hj]) {
+                                        break;
+                                    }
+                                }
+                                if (hj > 1) {
+                                    inhist2 = 1;
+                                    break;
+                                }
+                            }
+                            if (!inhist2) {
+                                best_ratio = ratio;
+                                enter = i;
+                            } else if (enter == -1) {
+                                enter = i;
+                            }
                         }
                     }
                 }
@@ -7958,7 +8001,7 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
                         for (k = 0; k < pCount; k++) {
                             tmp[i] += pMatrix[i * 100 + k] * pX[k];
                         }
-                        if ((pX[i] != 0.0f && fabs(tmp[i] - pRhs[i]) > 0.01) || tmp[i] - pRhs[i] < -0.01) {
+                        if ((pX[i] != 0.0f && (br_scalar)fabs(tmp[i] - pRhs[i]) > 0.01) || tmp[i] - pRhs[i] < -0.01) {
                             bad = 1;
                         }
                     }
@@ -7969,7 +8012,14 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
                                 tmp[i] += pMatrix[order[i] * 100 + order[k]] * w[k];
                             }
                         }
-                        SolverForwardSubstitute(y, tmp, n);
+                        y[0] = tmp[0] / ((br_scalar*)gPhysics_buffer1_ptr)[0];
+                        for (i = 1; i < n; i++) {
+                            sum = 0.0f;
+                            for (k = 0; k < i; k++) {
+                                sum += y[k] * ((br_scalar*)gPhysics_buffer1_ptr)[i * 100 + k];
+                            }
+                            y[i] = (tmp[i] - sum) / ((br_scalar*)gPhysics_buffer1_ptr)[i * 101];
+                        }
                         for (i = 0; i < n; i++) {
                             for (k = 0; k < n; k++) {
                                 w[i] += ((br_scalar*)gPhysics_buffer2_ptr)[k * 100 + i] * y[k];
@@ -7999,77 +8049,74 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
     }
 }
 
-// PARTIAL 20.28%: RQExpand 0x004c4850 - body follows REA token for token; regalloc/frame and loop scheduling differ throughout
+// PARTIAL 21.26%: RQExpand 0x004c4850 - literal REA transcription (frame 0x1bc matches); residual is
+// MSVC register allocation: the original keeps only pCount/pIndex in ebx/esi and reloads every pointer
+// argument from the stack, ours keeps pOrder in ebx and pMatrix/pL at different slots. Open regions:
+// prologue 0x4c4850-0x4c4876 (arg->register roles), 0x4c4890-0x4c494e dot loop (ours addresses vec-relative),
+// 0x4c4962-0x4c4a55 (pL 101-stride store, slot 0x2c/0x38), 0x4c4d22-0x4c4f2c (matrix walk). See findings.
 // FUNCTION: CARMA2_HW 0x004c4850
 void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, int pCount, br_scalar* pInv, tU8* pOrder) {
     br_scalar vec[100];
     int row;
     int off;
-    int i;
-    int cnt;
-    int cnt2;
-    int n;
-    br_scalar* col;
-    br_scalar* dst;
-    br_scalar* p;
-    br_scalar* q;
-    br_scalar* r;
-    br_scalar* s2;
-    br_scalar* diag;
-    br_scalar* inv_diag;
-    br_scalar* inv_row;
-    br_scalar* inv_col;
-    br_scalar* l_col;
-    br_scalar* l_col2;
-    int l_step;
     br_scalar maxv;
+    br_scalar* mrow;
+    br_scalar* col;
+    br_scalar* prow;
+    int end;
+    br_scalar* qrow;
+    br_scalar* dcol;
+    int i;
+    int n;
     br_scalar a;
     br_scalar b;
     br_scalar c;
     br_scalar d;
-    br_scalar e;
-    br_scalar f;
-    tU8 ord;
+    br_scalar div;
+    br_scalar* p;
+    br_scalar* q;
+    br_scalar* r;
+    br_scalar* s;
+    br_scalar* t;
+    br_scalar* vp;
+    br_scalar* ip;
 
     row = pIndex;
     if (pIndex < pCount) {
         off = pIndex * 100;
         col = pL + pIndex;
         do {
-            ord = pOrder[row];
+            mrow = pMatrix + pOrder[row] * 100;
             i = 0;
             if (pIndex > 0) {
-                dst = col;
-                p = vec;
+                vp = vec;
+                p = col;
                 do {
-                    a = pMatrix[ord * 100 + pOrder[i]];
+                    a = mrow[pOrder[i]];
                     i++;
+                    *vp = a;
                     *p = a;
-                    *dst = a;
-                    dst += 100;
-                    p++;
+                    p += 100;
+                    vp++;
                 } while (i < pIndex);
             }
             i = 0;
-            q = pInv;
+            prow = pInv;
             if (pIndex > 0) {
                 do {
                     a = 0.0f;
-                    p = vec;
-                    r = q;
-                    cnt = pIndex;
+                    vp = vec;
+                    r = prow;
+                    n = pIndex;
                     do {
-                        b = *p;
-                        c = *r;
+                        a = a + *vp * *r;
                         r++;
-                        p++;
-                        cnt--;
-                        a = b * c + a;
-                    } while (cnt != 0);
-                    n = off + i;
+                        vp++;
+                        n--;
+                    } while (n != 0);
+                    pL[off + i] = a;
                     i++;
-                    pL[n] = a;
-                    q += 100;
+                    prow += 100;
                 } while (i < pIndex);
             }
             row++;
@@ -8078,88 +8125,79 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
         } while (row < pCount);
     }
     if (pIndex < pCount) {
-        q = pInv + pIndex * 101;
-        inv_col = pInv + pIndex;
-        inv_row = pInv + pIndex * 100;
+        p = pInv + pIndex * 0x65;
+        col = pInv + pIndex * 100;
+        r = pInv + pIndex;
         i = pIndex;
-        inv_diag = q;
+        s = p;
         do {
-            ord = pOrder[i];
-            p = q;
+            mrow = pMatrix + pOrder[i] * 100;
+            q = p;
             n = pIndex;
             do {
-                ord = ord;
-                *(br_scalar*)((int)pL + (-4 - (int)pInv) + (int)(p + 1)) = pMatrix[pOrder[n] + (int)ord * 100];
-                *p = 0.0f;
-                p++;
+                *(br_scalar*)((int)pL + (-4 - (int)pInv) + (int)(q + 1)) = mrow[pOrder[n]];
+                *q = 0.0f;
+                q++;
                 n++;
             } while (n < pCount);
-            p = inv_row;
-            r = inv_col;
+            q = col;
             n = pIndex;
             if (n > 0) {
                 do {
-                    *p = 0.0f;
+                    *q = 0.0f;
                     *r = 0.0f;
                     n--;
-                    p++;
+                    q++;
                     r += 100;
                 } while (n != 0);
             }
-            *inv_diag = 1.0f;
+            *s = 1.0f;
             i++;
-            q += 100;
-            inv_row += 100;
-            inv_col++;
-            inv_diag += 101;
+            p += 100;
+            col += 100;
+            r++;
+            s += 0x65;
         } while (i < pCount);
     }
-    i = 0;
+    col = (br_scalar*)0x0;
     if (pIndex > 0) {
-        l_col = pL + pIndex + 100;
-        l_step = 100;
-        q = pL;
-        diag = pL;
+        end = (int)pInv - (int)pL;
+        dcol = pL + pIndex + 100;
+        qrow = (br_scalar*)0x64;
+        p = pL;
+        ip = pL;
         do {
-            a = q[i];
+            a = p[(int)col];
             maxv = 0.0f;
             if (pIndex < pCount) {
-                p = q + pIndex;
+                r = p + pIndex;
                 n = pCount - pIndex;
                 do {
-                    b = (br_scalar)fabs(*p);
-                    if (fabs(*p) < maxv) {
-                        b = maxv;
-                    }
-                    p++;
+                    maxv = MAX(maxv, (br_scalar)fabs(*r));
+                    r++;
                     n--;
-                    maxv = b;
                 } while (n != 0);
             }
             if (maxv != 0.0) {
-                b = (br_scalar)fabs(a);
-                if (b < maxv) {
-                    b = maxv;
-                }
+                b = MAX(maxv, (br_scalar)fabs(a));
                 if (pIndex < pCount) {
                     n = pCount - pIndex;
-                    p = q + pIndex;
+                    r = p + pIndex;
                     do {
                         n--;
-                        *p = *p / b;
-                        p++;
+                        *r = *r / b;
+                        r++;
                     } while (n != 0);
                 }
                 a = a / b;
                 c = 0.0f;
                 if (pIndex < pCount) {
-                    p = q + pIndex;
+                    r = p + pIndex;
                     n = pCount - pIndex;
                     do {
-                        d = *p;
-                        p++;
+                        c = *r * *r + c;
+                        r++;
                         n--;
-                        c = d * d + c;
                     } while (n != 0);
                 }
                 c = (br_scalar)fabs(sqrt(a * a + c));
@@ -8167,220 +8205,204 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
                     c = -c;
                 }
                 a = a + c;
-                n = 0;
+                div = a * c;
+                i = 0;
                 if (pCount > 0) {
-                    p = (br_scalar*)(((int)pInv - (int)pL) + (int)q);
+                    r = (br_scalar*)(end + (int)p);
                     do {
-                        d = a * *p;
+                        d = a * *r;
                         if (pIndex < pCount) {
-                            r = q + pIndex;
-                            s2 = pInv + n + pIndex * 100;
-                            cnt = pCount - pIndex;
-                            do {
-                                e = *s2;
-                                f = *r;
-                                s2 += 100;
-                                r++;
-                                cnt--;
-                                d = e * f + d;
-                            } while (cnt != 0);
-                        }
-                        d = d / (a * c);
-                        if (pIndex < pCount) {
-                            s2 = q + pIndex;
-                            cnt = pCount - pIndex;
-                            r = pInv + n + pIndex * 100;
-                            do {
-                                e = *s2;
-                                s2++;
-                                cnt--;
-                                *r = *r - d * e;
-                                r += 100;
-                            } while (cnt != 0);
-                        }
-                        n++;
-                        *p = *p - a * d;
-                        p++;
-                    } while (n < pCount);
-                }
-                if (i + 1 < pCount) {
-                    cnt2 = pCount - (i + 1);
-                    p = pL + i + l_step;
-                    s2 = l_col;
-                    do {
-                        d = a * *p;
-                        if (pIndex < pCount) {
-                            r = q + pIndex;
+                            s = p + pIndex;
+                            q = pInv + i + pIndex * 100;
                             n = pCount - pIndex;
-                            l_col2 = s2;
                             do {
-                                e = *l_col2;
-                                f = *r;
-                                l_col2++;
-                                r++;
+                                d = *q * *s + d;
+                                q += 100;
+                                s++;
                                 n--;
-                                d = e * f + d;
                             } while (n != 0);
                         }
-                        d = d / (a * c);
+                        d = d / div;
                         if (pIndex < pCount) {
-                            r = q + pIndex;
+                            s = p + pIndex;
                             n = pCount - pIndex;
-                            l_col2 = s2;
+                            q = pInv + i + pIndex * 100;
                             do {
-                                e = *r;
-                                r++;
+                                *q = *q - d * *s;
+                                s++;
                                 n--;
-                                *l_col2 = *l_col2 - d * e;
-                                l_col2++;
+                                q += 100;
                             } while (n != 0);
                         }
-                        s2 += 100;
-                        cnt2--;
-                        *p = *p - a * d;
-                        p += 100;
-                    } while (cnt2 != 0);
+                        i++;
+                        *r = *r - a * d;
+                        r++;
+                    } while (i < pCount);
                 }
-                *diag = -(c * b);
+                if ((int)col + 1 < pCount) {
+                    end = pCount - ((int)col + 1);
+                    r = pL + (int)col + (int)qrow;
+                    s = dcol;
+                    do {
+                        d = a * *r;
+                        if (pIndex < pCount) {
+                            q = p + pIndex;
+                            n = pCount - pIndex;
+                            t = s;
+                            do {
+                                d = *t * *q + d;
+                                t++;
+                                q++;
+                                n--;
+                            } while (n != 0);
+                        }
+                        d = d / div;
+                        if (pIndex < pCount) {
+                            q = p + pIndex;
+                            n = pCount - pIndex;
+                            t = s;
+                            do {
+                                *t = *t - d * *q;
+                                q++;
+                                n--;
+                                t++;
+                            } while (n != 0);
+                        }
+                        s += 100;
+                        end--;
+                        *r = *r - a * d;
+                        r += 100;
+                    } while (end != 0);
+                }
+                *ip = -(c * b);
                 if (pIndex < pCount) {
-                    p = q + pIndex;
+                    r = p + pIndex;
                     for (n = pCount - pIndex; n != 0; n--) {
-                        *p = 0.0f;
-                        p++;
+                        *r = 0.0f;
+                        r++;
                     }
                 }
             }
-            i++;
-            q += 100;
-            l_step += 100;
-            l_col += 100;
-            diag += 101;
-        } while (i < pIndex);
+            col = (br_scalar*)((int)col + 1);
+            p += 100;
+            qrow = (br_scalar*)((int)qrow + 100);
+            dcol += 100;
+            ip = (br_scalar*)((int)ip + 0x65);
+        } while ((int)col < pIndex);
     }
     if (pIndex < pCount) {
-        off = pIndex * 100;
-        q = pL + pIndex * 101;
+        row = pIndex * 100;
+        p = pL + pIndex * 0x65;
         do {
             maxv = 0.0f;
             if (pIndex < pCount) {
                 n = pCount - pIndex;
-                p = q;
+                r = p;
                 do {
-                    a = (br_scalar)fabs(*p);
-                    if (fabs(*p) < maxv) {
-                        a = maxv;
-                    }
-                    p++;
+                    maxv = MAX(maxv, (br_scalar)fabs(*r));
+                    r++;
                     n--;
-                    maxv = a;
                 } while (n != 0);
             }
-            if (maxv != 0.0) {
+            if (maxv != 0.0f) {
                 if (pIndex < pCount) {
                     n = pCount - pIndex;
-                    p = q;
+                    r = p;
                     do {
                         n--;
-                        *p = *p / maxv;
-                        p++;
+                        *r = *r / maxv;
+                        r++;
                     } while (n != 0);
                 }
                 a = 0.0f;
                 if (pIndex < pCount) {
                     n = pCount - pIndex;
-                    p = q;
+                    r = p;
                     do {
-                        b = *p;
-                        p++;
+                        a = *r * *r + a;
+                        r++;
                         n--;
-                        a = b * b + a;
                     } while (n != 0);
                 }
                 a = (br_scalar)fabs(sqrt(a));
-                if (*q <= 0.0) {
+                if (*p <= 0.0) {
                     a = -a;
                 }
-                b = a * (a + *q);
-                *q = a + *q;
+                b = a * (a + *p);
+                *p = a + *p;
                 i = 0;
                 if (pCount > 0) {
                     do {
                         c = 0.0f;
                         if (pIndex < pCount) {
-                            r = pInv + off + i;
-                            cnt = pCount - pIndex;
-                            p = q;
+                            q = pInv + row + i;
+                            n = pCount - pIndex;
+                            r = p;
                             do {
-                                d = *p;
-                                e = *r;
-                                p++;
-                                r += 100;
-                                cnt--;
-                                c = d * e + c;
-                            } while (cnt != 0);
+                                c = *r * *q + c;
+                                r++;
+                                q += 100;
+                                n--;
+                            } while (n != 0);
                         }
                         if (pIndex < pCount) {
-                            cnt = pCount - pIndex;
-                            r = pInv + i + off;
-                            p = q;
+                            n = pCount - pIndex;
+                            q = pInv + i + row;
+                            r = p;
                             do {
-                                d = *p;
-                                p++;
-                                cnt--;
-                                *r = *r - (c / b) * d;
-                                r += 100;
-                            } while (cnt != 0);
+                                *q = *q - (c / b) * *r;
+                                r++;
+                                n--;
+                                q += 100;
+                            } while (n != 0);
                         }
                         i++;
                     } while (i < pCount);
                 }
                 if (pIndex + 1 < pCount) {
-                    r = pL + off + pIndex + 100;
-                    cnt2 = pCount - (pIndex + 1);
+                    q = pL + row + pIndex + 100;
+                    end = pCount - (pIndex + 1);
                     do {
                         c = 0.0f;
                         if (pIndex < pCount) {
                             n = pCount - pIndex;
-                            p = q;
-                            s2 = r;
+                            r = p;
+                            s = q;
                             do {
-                                d = *s2;
-                                e = *p;
-                                p++;
-                                s2++;
+                                c = *s * *r + c;
+                                r++;
+                                s++;
                                 n--;
-                                c = d * e + c;
                             } while (n != 0);
                         }
                         if (pIndex < pCount) {
                             n = pCount - pIndex;
-                            p = r;
-                            s2 = q;
+                            r = q;
+                            s = p;
                             do {
-                                d = *s2;
-                                s2++;
+                                *r = *r - (c / b) * *s;
+                                s++;
                                 n--;
-                                *p = *p - (c / b) * d;
-                                p++;
+                                r++;
                             } while (n != 0);
                         }
-                        r += 100;
-                        cnt2--;
-                    } while (cnt2 != 0);
+                        q += 100;
+                        end--;
+                    } while (end != 0);
                 }
                 n = pIndex + 1;
-                *q = -(a * maxv);
+                *p = -(a * maxv);
                 if (n < pCount) {
-                    p = pL + off + n;
-                    for (cnt = pCount - n; cnt != 0; cnt--) {
-                        *p = 0.0f;
-                        p++;
+                    r = pL + row + n;
+                    for (i = pCount - n; i != 0; i--) {
+                        *r = 0.0f;
+                        r++;
                     }
                 }
             }
             pIndex++;
-            q += 101;
-            off += 100;
+            p += 0x65;
+            row += 100;
         } while (pIndex < pCount);
     }
 }

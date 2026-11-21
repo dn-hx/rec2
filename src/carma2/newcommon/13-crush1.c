@@ -2435,16 +2435,23 @@ int C2_HOOK_FASTCALL TooFarToCrush(const br_model* pModel, int pCount, const br_
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
+// PARTIAL 41.56%: CrushDroneObject 0x0042d180 [partial] - scalar-temp x87 shape; residual push edi/lea edi (scaled address hoisted), s2 spill, fld st(1) dup; see state/findings/CrushDroneObject.md
 // FUNCTION: CARMA2_HW 0x0042d180
 void C2_HOOK_FASTCALL CrushDroneObject(tPhysics_object* pObject, int pCount, float* pPoints, br_vector3* pScale) {
     tDrone_crush_data* crush_data;
     br_vector3 scaled;
+    float s0;
+    float s1;
+    float s2;
 
     crush_data = GetDroneCrushData(pObject);
     if (crush_data != NULL && pCount >= 1) {
-        scaled.v[0] = crush_data->crushability * pScale->v[0];
-        scaled.v[1] = crush_data->crushability * pScale->v[1];
-        scaled.v[2] = crush_data->crushability * pScale->v[2];
+        s0 = crush_data->crushability * pScale->v[0];
+        s1 = crush_data->crushability * pScale->v[1];
+        s2 = crush_data->crushability * pScale->v[2];
+        scaled.v[0] = s0;
+        scaled.v[1] = s1;
+        scaled.v[2] = s2;
         SimpleCrushModel(crush_data->model, pCount, pPoints, scaled.v, (float*)&crush_data->bounds);
     }
 }
@@ -3154,7 +3161,7 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
             }
             MungeDetachLists(crush);
         }
-        PipeSingleRelink((uintptr_t)gNon_track_actor, crush->actor);
+        PipeSingleRelink((br_actor*)gNon_track_actor, crush->actor);
         BrActorAdd(gNon_track_actor, crush->actor);
         BrMatrix34Copy(&crush->actor->t.t.mat, &pCar->car_master_actor->t.t.mat);
         PipeSingleNonCar((tU16)pCar->car_ID, crush->actor);
@@ -3178,7 +3185,7 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
                         if (!flip) {
                             PipeSingleRelink(0, child);
                             BrActorRemove(child);
-                            PipeSingleRelink((uintptr_t)crush->model_actor, child);
+                            PipeSingleRelink((br_actor*)crush->model_actor, child);
                             BrActorAdd(crush->model_actor, child);
                             child->model = model;
                         }
@@ -3194,7 +3201,7 @@ on_non_car_half:
                 if ((child->t.t.translate.t.v[0] * pPlane->v[0] + pPlane->v[2] * child->t.t.translate.t.v[2] + pPlane->v[1] * child->t.t.translate.t.v[1]) - pPlane->v[3] < gCrushZero) {
                     PipeSingleRelink(0, child);
                     BrActorRemove(child);
-                    PipeSingleRelink((uintptr_t)crush->model_actor, child);
+                    PipeSingleRelink((br_actor*)crush->model_actor, child);
                     BrActorAdd(crush->model_actor, child);
                 }
             }
@@ -3651,147 +3658,162 @@ float* gSplit_polyhedron_negative_vertices;
 br_face* gSplit_polyhedron_source_faces;
 
 
-#define RECORD_SPLIT_EDGE(pEdge_a, pEdge_b) \
+#define RECORD_SPLIT_EDGE(pEdge_a, pEdge_b, pFound) \
     do { \
         tU16* edge_slot = gSplit_polyhedron_edge_map; \
-        while (edge_slot[2] != 0 && (edge_slot[0] != (pEdge_a) || edge_slot[1] != (pEdge_b))) { \
-            edge_slot += 5; \
+        if (edge_slot[2] != 0) { \
+            do { \
+                if (edge_slot[0] == (pEdge_a) && edge_slot[1] == (pEdge_b)) { \
+                    goto pFound; \
+                } \
+                edge_slot += 5; \
+            } while (edge_slot[2] != 0); \
         } \
-        if (edge_slot[2] == 0) { \
-            edge_slot[0] = (pEdge_a); \
-            edge_slot[1] = (pEdge_b); \
-            edge_slot[2] = positive_vertex_count; \
-            edge_slot[3] = negative_vertex_count; \
-            ((tU8*)edge_slot)[8] = 1; \
-            positive_vertex_count++; \
-            negative_vertex_count++; \
-        } \
+        edge_slot[2] = positive_vertex_count; \
+        edge_slot[3] = negative_vertex_count; \
+        positive_vertex_count++; \
+        edge_slot[0] = (pEdge_a); \
+        edge_slot[1] = (pEdge_b); \
+        ((tU8*)edge_slot)[8] = 1; \
+        negative_vertex_count++; \
+    pFound: \
+        ; \
     } while (0)
 
-#define WRITE_SPLIT_FACE(pOutput_face, pInput_face, pFace_a, pFace_b, pFace_c) \
+#define WRITE_SPLIT_FACE(pOutput_face, pFace_a, pFace_b, pFace_c) \
     do { \
         br_face* split_output_face = (pOutput_face); \
         split_output_face->vertices[0] = (pFace_a); \
         split_output_face->vertices[1] = (pFace_b); \
         split_output_face->vertices[2] = (pFace_c); \
-        split_output_face->smoothing = (pInput_face)->smoothing; \
-        split_output_face->material = (pInput_face)->material; \
+        split_output_face->material = gSplit_polyhedron_source_faces->material; \
+        split_output_face->smoothing = gSplit_polyhedron_source_faces->smoothing; \
     } while (0)
 
-// PARTIAL 26.99%: SplitModel 0x0042f5d0 - logic complete (7 callees, same call order); residual is codegen: frame 0x203c vs 0x2034, array block order (output_vertex_indices lowest instead of third) and x87 load scheduling
+// PARTIAL 50.37%: SplitModel 0x0042f5d0 - structure rebuilt from the disassembly (frame 0x2034, scratch-array layout 0x44/0x444/0x1444/0x1c44, pointer-walk loops 1-2, down-count edge clear, per-case face order from the jump table); residual is codegen: x87 plane-dot scheduling, callee-saved register roles (pSource_model ebx vs ebp) and word-vs-dword reads of the split-vertex slots
 // FUNCTION: CARMA2_HW 0x0042f5d0
 void C2_HOOK_FASTCALL SplitModel(br_model* pSource_model, br_model** pModels, br_model** pModel_out, br_scalar* pPlane, int pFlag) {
-    br_vertex* source_vertices;
-    br_face* source_faces;
-    br_model* positive_model;
-    br_model* negative_model;
     br_face* positive_faces;
     br_face* negative_faces;
-    br_face* input_face;
-    br_vertex* vertex;
-    tU16 positive_vertex_count;
-    tU16 negative_vertex_count;
-    tU16 positive_vertex_index;
-    tU16 negative_vertex_index;
-    tS16 positive_face_count;
-    tS16 negative_face_count;
-    tU16 positive_face_index;
-    tU16 negative_face_index;
     tU16 nvertices;
     tU16 nfaces;
-    tU16 i;
+    int positive_vertex_count;
+    int negative_vertex_count;
+    int positive_face_count;
+    int negative_face_count;
+    int positive_vertex_index;
+    int negative_vertex_index;
+    int i;
     tU16 v0;
     tU16 v1;
     tU16 v2;
-    tU16 positive01;
-    tU16 negative01;
-    tU16 positive02;
-    tU16 negative02;
-    tU16 positive12;
-    tU16 negative12;
-    tU8 side;
-    tU8 face_sides[1024];
-    tS16 output_vertex_indices[1024];
-    float distances[1024];
-    tU8 vertex_sides[1024];
+    tU16 index0;
+    tU16 index1;
+    tU16 index2;
+    int split01_a;
+    int split01_b;
+    int split12_a;
+    int split12_b;
+    int split02_a;
+    int split02_b;
+    tS8 side;
+    struct {
+        tU8 vertex_sides[1024];
+        float distances[1024];
+        tS16 output_vertex_indices[1024];
+        tS8 face_sides[1024];
+    } split;
 
     if (pSource_model->nvertices > 0x400) {
         PDFatalError("By the death spanners of Mars, there's a lot of vertices on that model.");
     }
-    source_vertices = pSource_model->vertices;
-    source_faces = pSource_model->faces;
-    nvertices = pSource_model->nvertices;
     nfaces = pSource_model->nfaces;
-    gSplit_polyhedron_source_vertices = (float*)source_vertices;
-    gSplit_polyhedron_source_faces = source_faces;
+    nvertices = pSource_model->nvertices;
     positive_vertex_count = 0;
     negative_vertex_count = 0;
-    for (i = 0; i < nvertices; i++) {
-        float distance;
+    gSplit_polyhedron_source_vertices = (float*)pSource_model->vertices;
+    {
+        br_vertex* vertex;
+        float* distance_ptr;
+        tU8* side_ptr;
 
-        vertex = &source_vertices[i];
-        distance = vertex->p.v[1] * pPlane[1];
-        distance += vertex->p.v[2] * pPlane[2];
-        distance += vertex->p.v[0] * pPlane[0];
-        distance -= pPlane[3];
-        distances[i] = distance;
-        if (distance <= gCrushZero) {
-            vertex_sides[i] = 1;
-            negative_vertex_count++;
-        } else {
-            vertex_sides[i] = 0;
-            positive_vertex_count++;
+        vertex = pSource_model->vertices;
+        distance_ptr = split.distances;
+        side_ptr = split.vertex_sides;
+        if (nvertices != 0) {
+            i = nvertices;
+            do {
+                *distance_ptr = vertex->p.v[1] * pPlane[1] + vertex->p.v[2] * pPlane[2] + vertex->p.v[0] * pPlane[0] - pPlane[3];
+                if (*distance_ptr <= gCrushZero) {
+                    *side_ptr = 1;
+                    negative_vertex_count++;
+                } else {
+                    *side_ptr = 0;
+                    positive_vertex_count++;
+                }
+                distance_ptr++;
+                side_ptr++;
+                vertex++;
+            } while (--i != 0);
         }
     }
-    for (i = 0; i < 512; i++) {
-        gSplit_polyhedron_edge_map[i * 5 + 2] = 0;
+    {
+        tU16* edge_slot;
+        int count;
+
+        edge_slot = &gSplit_polyhedron_edge_map[2];
+        count = 512;
+        do {
+            *edge_slot = 0;
+            edge_slot += 5;
+        } while (--count != 0);
     }
+    gSplit_polyhedron_source_faces = pSource_model->faces;
     positive_face_count = 0;
     negative_face_count = 0;
     for (i = 0; i < nfaces; i++) {
-        input_face = &source_faces[i];
-        v0 = input_face->vertices[0];
-        v1 = input_face->vertices[1];
-        v2 = input_face->vertices[2];
-        side = (tU8)((vertex_sides[v2] << 2) | (vertex_sides[v1] << 1) | vertex_sides[v0]);
-        face_sides[i] = side;
+        v0 = gSplit_polyhedron_source_faces->vertices[0];
+        v1 = gSplit_polyhedron_source_faces->vertices[1];
+        v2 = gSplit_polyhedron_source_faces->vertices[2];
+        side = (tS8)((split.vertex_sides[v2] << 2) | (split.vertex_sides[v1] << 1) | split.vertex_sides[v0]);
+        split.face_sides[i] = side;
         switch (side) {
         case 0:
             positive_face_count++;
             break;
         case 1:
-            RECORD_SPLIT_EDGE(v1, v0);
-            RECORD_SPLIT_EDGE(v2, v0);
+            RECORD_SPLIT_EDGE(v1, v0, split_edge_1a);
+            RECORD_SPLIT_EDGE(v2, v0, split_edge_1b);
             positive_face_count += 2;
             negative_face_count++;
             break;
         case 2:
-            RECORD_SPLIT_EDGE(v0, v1);
-            RECORD_SPLIT_EDGE(v2, v1);
+            RECORD_SPLIT_EDGE(v0, v1, split_edge_2a);
+            RECORD_SPLIT_EDGE(v2, v1, split_edge_2b);
             positive_face_count += 2;
             negative_face_count++;
             break;
         case 3:
-            RECORD_SPLIT_EDGE(v2, v0);
-            RECORD_SPLIT_EDGE(v2, v1);
+            RECORD_SPLIT_EDGE(v2, v0, split_edge_3a);
+            RECORD_SPLIT_EDGE(v2, v1, split_edge_3b);
             positive_face_count++;
             negative_face_count += 2;
             break;
         case 4:
-            RECORD_SPLIT_EDGE(v0, v2);
-            RECORD_SPLIT_EDGE(v1, v2);
+            RECORD_SPLIT_EDGE(v0, v2, split_edge_4a);
+            RECORD_SPLIT_EDGE(v1, v2, split_edge_4b);
             positive_face_count += 2;
             negative_face_count++;
             break;
         case 5:
-            RECORD_SPLIT_EDGE(v1, v0);
-            RECORD_SPLIT_EDGE(v1, v2);
+            RECORD_SPLIT_EDGE(v1, v0, split_edge_5a);
+            RECORD_SPLIT_EDGE(v1, v2, split_edge_5b);
             positive_face_count++;
             negative_face_count += 2;
             break;
         case 6:
-            RECORD_SPLIT_EDGE(v0, v1);
-            RECORD_SPLIT_EDGE(v0, v2);
+            RECORD_SPLIT_EDGE(v0, v1, split_edge_6a);
+            RECORD_SPLIT_EDGE(v0, v2, split_edge_6b);
             positive_face_count++;
             negative_face_count += 2;
             break;
@@ -3803,85 +3825,90 @@ void C2_HOOK_FASTCALL SplitModel(br_model* pSource_model, br_model** pModels, br
     }
     *pModels = BrModelAllocate(pSource_model->identifier, positive_vertex_count, positive_face_count);
     *pModel_out = BrModelAllocate(pSource_model->identifier, negative_vertex_count, negative_face_count);
-    positive_model = *pModels;
-    negative_model = *pModel_out;
-    positive_model->flags |= 0x880;
-    negative_model->flags |= 0x880;
-    gSplit_polyhedron_positive_vertices = (float*)positive_model->vertices;
-    gSplit_polyhedron_negative_vertices = (float*)negative_model->vertices;
-    positive_vertex_index = 0;
-    negative_vertex_index = 0;
-    for (i = 0; i < nvertices; i++) {
-        if (vertex_sides[i] == 0) {
-            output_vertex_indices[i] = positive_vertex_index;
-            positive_model->vertices[positive_vertex_index].p = source_vertices[i].p;
-            positive_model->vertices[positive_vertex_index].map = source_vertices[i].map;
-            positive_vertex_index++;
-        } else {
-            output_vertex_indices[i] = negative_vertex_index;
-            negative_model->vertices[negative_vertex_index].p = source_vertices[i].p;
-            negative_model->vertices[negative_vertex_index].map = source_vertices[i].map;
-            negative_vertex_index++;
+    (*pModels)->flags |= 0x880;
+    (*pModel_out)->flags |= 0x880;
+    gSplit_polyhedron_positive_vertices = (float*)(*pModels)->vertices;
+    gSplit_polyhedron_negative_vertices = (float*)(*pModel_out)->vertices;
+    {
+        br_vertex* positive_vertices;
+        br_vertex* negative_vertices;
+
+        positive_vertices = (*pModels)->vertices;
+        negative_vertices = (*pModel_out)->vertices;
+        positive_vertex_index = 0;
+        negative_vertex_index = 0;
+        for (i = 0; i < nvertices; i++) {
+            if (split.vertex_sides[i] == 0) {
+                positive_vertices[positive_vertex_index].p = pSource_model->vertices[i].p;
+                positive_vertices[positive_vertex_index].map = pSource_model->vertices[i].map;
+                split.output_vertex_indices[i] = positive_vertex_index;
+                positive_vertex_index++;
+            } else {
+                negative_vertices[negative_vertex_index].p = pSource_model->vertices[i].p;
+                negative_vertices[negative_vertex_index].map = pSource_model->vertices[i].map;
+                split.output_vertex_indices[i] = negative_vertex_index;
+                negative_vertex_index++;
+            }
         }
     }
-    positive_faces = positive_model->faces;
-    negative_faces = negative_model->faces;
-    positive_face_index = 0;
-    negative_face_index = 0;
-    gSplit_polyhedron_source_faces = source_faces;
+    positive_faces = (*pModels)->faces;
+    negative_faces = (*pModel_out)->faces;
+    gSplit_polyhedron_source_faces = pSource_model->faces;
     for (i = 0; i < nfaces; i++) {
-        input_face = gSplit_polyhedron_source_faces;
-        v0 = input_face->vertices[0];
-        v1 = input_face->vertices[1];
-        v2 = input_face->vertices[2];
-        switch (face_sides[i]) {
+        v0 = gSplit_polyhedron_source_faces->vertices[0];
+        v1 = gSplit_polyhedron_source_faces->vertices[1];
+        v2 = gSplit_polyhedron_source_faces->vertices[2];
+        index0 = split.output_vertex_indices[v0];
+        index1 = split.output_vertex_indices[v1];
+        index2 = split.output_vertex_indices[v2];
+        switch (split.face_sides[i]) {
         case 0:
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v0], output_vertex_indices[v1], output_vertex_indices[v2]);
+            WRITE_SPLIT_FACE(positive_faces++, index0, index1, index2);
             break;
         case 1:
-            GetSplitVertex(v1, v0, &positive01, &negative01, distances);
-            GetSplitVertex(v2, v0, &positive02, &negative02, distances);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v0], negative01, negative02);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v1], output_vertex_indices[v2], positive01);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v2], positive02, positive01);
+            GetSplitVertex(v1, v0, (tU16*)&split01_a, (tU16*)&split01_b, split.distances);
+            GetSplitVertex(v2, v0, (tU16*)&split02_a, (tU16*)&split02_b, split.distances);
+            WRITE_SPLIT_FACE(negative_faces++, index0, split01_b, split02_b);
+            WRITE_SPLIT_FACE(positive_faces++, index1, index2, split01_a);
+            WRITE_SPLIT_FACE(positive_faces++, index2, split02_a, split01_a);
             break;
         case 2:
-            GetSplitVertex(v0, v1, &positive01, &negative01, distances);
-            GetSplitVertex(v2, v1, &positive12, &negative12, distances);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v0], positive01, positive12);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v1], negative12, negative01);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v2], output_vertex_indices[v0], positive12);
+            GetSplitVertex(v0, v1, (tU16*)&split01_b, (tU16*)&split01_a, split.distances);
+            GetSplitVertex(v2, v1, (tU16*)&split12_a, (tU16*)&split12_b, split.distances);
+            WRITE_SPLIT_FACE(positive_faces++, index0, split01_b, split12_a);
+            WRITE_SPLIT_FACE(negative_faces++, index1, split12_b, split01_a);
+            WRITE_SPLIT_FACE(positive_faces++, index2, index0, split12_a);
             break;
         case 3:
-            GetSplitVertex(v2, v0, &positive02, &negative02, distances);
-            GetSplitVertex(v2, v1, &positive12, &negative12, distances);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v2], positive02, positive12);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v0], negative12, negative02);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v1], negative12, output_vertex_indices[v0]);
+            GetSplitVertex(v2, v0, (tU16*)&split02_a, (tU16*)&split02_b, split.distances);
+            GetSplitVertex(v2, v1, (tU16*)&split12_a, (tU16*)&split12_b, split.distances);
+            WRITE_SPLIT_FACE(negative_faces++, index0, split12_b, split02_b);
+            WRITE_SPLIT_FACE(negative_faces++, index1, split12_b, index0);
+            WRITE_SPLIT_FACE(positive_faces++, index2, split02_a, split12_a);
             break;
         case 4:
-            GetSplitVertex(v0, v2, &positive02, &negative02, distances);
-            GetSplitVertex(v1, v2, &positive12, &negative12, distances);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v0], positive12, positive02);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v1], positive12, output_vertex_indices[v0]);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v2], negative02, negative12);
+            GetSplitVertex(v0, v2, (tU16*)&split02_b, (tU16*)&split02_a, split.distances);
+            GetSplitVertex(v1, v2, (tU16*)&split12_b, (tU16*)&split12_a, split.distances);
+            WRITE_SPLIT_FACE(positive_faces++, index0, split12_b, split02_b);
+            WRITE_SPLIT_FACE(positive_faces++, index1, split12_b, index0);
+            WRITE_SPLIT_FACE(negative_faces++, index2, split02_a, split12_a);
             break;
         case 5:
-            GetSplitVertex(v1, v0, &positive01, &negative01, distances);
-            GetSplitVertex(v1, v2, &positive12, &negative12, distances);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v0], negative01, negative12);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v1], positive12, positive01);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v2], output_vertex_indices[v0], negative12);
+            GetSplitVertex(v1, v0, (tU16*)&split01_a, (tU16*)&split01_b, split.distances);
+            GetSplitVertex(v1, v2, (tU16*)&split12_b, (tU16*)&split12_a, split.distances);
+            WRITE_SPLIT_FACE(negative_faces++, index0, split01_b, split12_a);
+            WRITE_SPLIT_FACE(positive_faces++, index1, split12_b, split01_a);
+            WRITE_SPLIT_FACE(negative_faces++, index2, index0, split12_a);
             break;
         case 6:
-            GetSplitVertex(v0, v1, &positive01, &negative01, distances);
-            GetSplitVertex(v0, v2, &positive02, &negative02, distances);
-            WRITE_SPLIT_FACE(&positive_faces[positive_face_index++], input_face, output_vertex_indices[v0], positive01, positive02);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v1], output_vertex_indices[v2], negative01);
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v2], negative02, negative01);
+            GetSplitVertex(v0, v1, (tU16*)&split01_b, (tU16*)&split01_a, split.distances);
+            GetSplitVertex(v0, v2, (tU16*)&split02_b, (tU16*)&split02_a, split.distances);
+            WRITE_SPLIT_FACE(positive_faces++, index0, split01_b, split02_b);
+            WRITE_SPLIT_FACE(negative_faces++, index1, index2, split01_a);
+            WRITE_SPLIT_FACE(negative_faces++, index2, split02_a, split01_a);
             break;
         case 7:
-            WRITE_SPLIT_FACE(&negative_faces[negative_face_index++], input_face, output_vertex_indices[v0], output_vertex_indices[v1], output_vertex_indices[v2]);
+            WRITE_SPLIT_FACE(negative_faces++, index0, index1, index2);
             break;
         }
         gSplit_polyhedron_source_faces++;
@@ -4314,6 +4341,7 @@ int C2_HOOK_FASTCALL SplitCheck(tCar_spec* pCar, int pMode, const br_vector3* pL
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
+// PARTIAL 94.44%: QuantizeWithinBounds 0x00430d80 - stack slot: count spilled to pQuant home [esp+0xc] not pMax [esp+0x14]
 // FUNCTION: CARMA2_HW 0x00430d80
 int C2_HOOK_FASTCALL QuantizeWithinBounds(br_scalar* pValue, br_scalar pQuant, br_scalar pMin, br_scalar pMax) {
     br_scalar range = pMax - pMin;
@@ -4322,14 +4350,14 @@ int C2_HOOK_FASTCALL QuantizeWithinBounds(br_scalar* pValue, br_scalar pQuant, b
     int index;
 
     t = range / pQuant;
-    count = (int)(t > gCrushZero ? t - -0.5f : t - 0.5f);
+    count = (int)(t > gCrushZero ? t - -0.5f : t - gFLOAT_00589a2c);
     if (count == 0) {
         count = 1;
     }
     /* step reuses the dead pQuant argument home slot, as in the original */
     pQuant = range / (br_scalar)count;
     t = (*pValue - pMin) / pQuant;
-    index = (int)(t > gCrushZero ? t - -0.5f : t - 0.5f);
+    index = (int)(t > gCrushZero ? t - -0.5f : t - gFLOAT_00589a2c);
     if (index >= 0 && index <= count) {
         *pValue = (br_scalar)index * pQuant + pMin;
         return 1;
@@ -5262,8 +5290,7 @@ intptr_t C2_HOOK_FASTCALL SimpleCrushCarModelsCB(br_actor* pActor, br_matrix34* 
                 DrMatrix34ApplyLPInverse(&points[i], &context->crush->vectors[i], pMat);
             }
             BrMatrix34TApplyV(&direction, &context->crush->field_0x44, pMat);
-            scale = context->force;
-            scale *= crush_data->softness_factor;
+            scale = context->force * crush_data->softness_factor;
             direction.v[0] = direction.v[0] * scale;
             direction.v[1] = direction.v[1] * scale;
             direction.v[2] = direction.v[2] * scale;
@@ -5327,7 +5354,6 @@ int C2_HOOK_FASTCALL BitIsInBentPartOfCar(br_actor* pActor, float pArg2, float p
 
 // FUNCTION: CARMA2_HW 0x00433350
 tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, br_bounds3* pBounds) {
-    extern void C2_HOOK_FASTCALL PipeSingleRelink(tU32 pArg1, br_actor* pActor);
     extern intptr_t C2_HOOK_CDECL SwitchCarModel(br_actor* pActor, void* pData);
     extern int gNum_active_non_cars;
     extern tNon_car_spec* gActive_non_car_list[99];
@@ -5371,7 +5397,7 @@ tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, b
     bit_car->field_0x10 = PDGetTotalTime();
     pCar->car_crush_spec->field_0x2b0++;
     PipeSingleIdentity(pActor);
-    PipeSingleRelink((tU32)gNon_track_actor, pActor);
+    PipeSingleRelink((br_actor*)gNon_track_actor, pActor);
     ActorRelink(gNon_track_actor, pActor);
     BrMatrix34Copy(&bit_object->transform_matrix, &pActor->t.t.mat);
     PipeSingleNonCar((tU16)pCar->car_ID, pActor);
@@ -5807,7 +5833,7 @@ void C2_HOOK_FASTCALL ReAttachBit(tCar_spec* pCar_spec, br_actor* pParent_actor,
             PHILRemoveObject(non_car->collision_info);
         }
     }
-    PipeSingleRelink((uintptr_t)pParent_actor, pActor);
+    PipeSingleRelink((br_actor*)pParent_actor, pActor);
     if (pActor->parent != NULL) {
         ActorRelink(pParent_actor, pActor);
     } else {
@@ -7028,7 +7054,6 @@ void C2_HOOK_FASTCALL DoDetaching(void) {
 
 // FUNCTION: CARMA2_HW 0x00436d60
 tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActor, float pArg3, int* pArg4, br_vector3* pArg5, br_bounds3* pArg6, br_vector3* pArg7, br_vector3* pArg8) {
-    extern void C2_HOOK_FASTCALL PipeSingleRelink(tU32 pArg1, br_actor* pActor);
     extern intptr_t C2_HOOK_CDECL SwitchCarModel(br_actor* pActor, void* pData);
     extern int gNum_active_non_cars;
     extern tNon_car_spec* gActive_non_car_list[99];
@@ -7217,7 +7242,7 @@ bit_found:
     bit_car->field_0x10 = PDGetTotalTime();
     pCar->car_crush_spec->field_0x270++;
     PipeSingleIdentity(pActor);
-    PipeSingleRelink((tU32)gNon_track_actor, pActor);
+    PipeSingleRelink((br_actor*)gNon_track_actor, pActor);
     ActorRelink(gNon_track_actor, pActor);
     BrMatrix34Copy(&bit_object->transform_matrix, &pActor->t.t.mat);
     PipeSingleNonCar(*(tU16*)((tU8*)pActor->type_data + 0x80), bit_object->actor);
@@ -7282,118 +7307,94 @@ fail:
     return NULL;
 }
 
+/* Inline vector normalise used by SetUpSemiDetachedBitJoint (analogue of
+ * BrVector3Normalise), with the game's own epsilon and reciprocal constants. */
+#define NormaliseVector3InPlace(v1, v2)                                           \
+    do {                                                                          \
+        br_scalar __normalise_scale;                                              \
+        __normalise_scale = (br_scalar)sqrt(((v2)->v[0]) * ((v2)->v[0])           \
+                + ((v2)->v[1]) * ((v2)->v[1]) + ((v2)->v[2]) * ((v2)->v[2]));     \
+        if (__normalise_scale > gFLT_EPSILON_00589a5c) {                          \
+            __normalise_scale = (br_scalar)(gDouble_00589a60 / __normalise_scale);\
+            (v1)->v[0] = (v2)->v[0] * __normalise_scale;                          \
+            (v1)->v[1] = (v2)->v[1] * __normalise_scale;                          \
+            (v1)->v[2] = (v2)->v[2] * __normalise_scale;                          \
+        } else {                                                                  \
+            (v1)->v[0] = 1.0f;                                                    \
+            (v1)->v[1] = 0.0f;                                                    \
+            (v1)->v[2] = 0.0f;                                                    \
+        }                                                                         \
+    } while (0)
+
+// PARTIAL 67.13%: SetUpSemiDetachedBitJoint 0x00437480 - residual is x87 scheduling in the four
+// inline vector normalises (scale phase keeps the reciprocal on the FPU in the original) and in the
+// parent cross-product block (original keeps child components live across statements); arg-slot spill
+// addresses [esp+0x24]/[esp+0x28] vs original [esp+0x28]/[esp+0x2c]; one extra pModel load in the
+// vertex-index branch. See state/findings/SetUpSemiDetachedBitJoint.md.
 // FUNCTION: CARMA2_HW 0x00437480
 void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_crush_detach_data* pDetach_data, int pVertex_index1, br_model* pModel, tPhysics_object* pObject, const br_vector3* pOptional_pos) {
     br_vector3 local_c;
     br_scalar fVar3;
     br_scalar fVar4;
     br_scalar fVar5;
+    br_scalar fVar7;
     int iVar8;
-    int* puVar6;
-    br_scalar uVar7;
-    tU32 uVar9;
-    tU32 uVar10;
-    tU8 bVar1;
-    tU8 bVar2;
+    int* pLimit;
+    tU32 uVar7;
+    int uVar9;
+    int uVar10;
+    int bVar1;
+    int bVar2;
 
     pJoint->type = 3;
     if (pOptional_pos != NULL) {
-        const int* pos = (const int*)pOptional_pos;
-        pJoint->field_0x08.v[0] = *(br_scalar*)&pos[0];
-        pJoint->field_0x08.v[1] = *(br_scalar*)&pos[1];
-        uVar7 = *(br_scalar*)&pos[2];
+        pJoint->field_0x08.v[0] = pOptional_pos->v[0];
+        pJoint->field_0x08.v[1] = pOptional_pos->v[1];
+        uVar7 = ((const tU32*)pOptional_pos)[2];
     } else {
-        int* crush_data_ptr = (int*)pModel->vertices;
-        tU32 idx;
         if (pVertex_index1 != 0) {
-            tU32 idx = (tU32)*(tU16*)(pVertex_index1 + 10);
-            pJoint->field_0x08.v[0] = *(br_scalar*)(crush_data_ptr + idx * 0xa);
-            pJoint->field_0x08.v[1] = *(br_scalar*)(crush_data_ptr + idx * 0xa + 1);
-            pJoint->field_0x08.v[2] = *(br_scalar*)(crush_data_ptr + idx * 0xa + 2);
+            pJoint->field_0x08.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10);
+            pJoint->field_0x08.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 1);
+            pJoint->field_0x08.v[2] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 2);
             goto LAB_0043752a;
         }
-        idx = (tU32)*(tU16*)((tU8*)pDetach_data + 0x30);
-        pJoint->field_0x08.v[0] = *(br_scalar*)(crush_data_ptr + idx * 0xa);
-        pJoint->field_0x08.v[1] = *(br_scalar*)(crush_data_ptr + idx * 0xa + 1);
-        uVar7 = *(br_scalar*)(crush_data_ptr + idx * 0xa + 2);
+        pJoint->field_0x08.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pDetach_data + 0x30) * 10);
+        pJoint->field_0x08.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pDetach_data + 0x30) * 10 + 1);
+        uVar7 = *(tU32*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pDetach_data + 0x30) * 10 + 2);
     }
-    pJoint->field_0x08.v[2] = uVar7;
+    *(tU32*)&pJoint->field_0x08.v[2] = uVar7;
 LAB_0043752a:
     BrMatrix34ApplyP(&local_c, &pJoint->field_0x08, &pObject->actor->t.t.mat);
     DrMatrix34ApplyLPInverse(&pJoint->field_0x14, &local_c, &pObject->parent->actor->t.t.mat);
     pJoint->count_limits = 2;
     iVar8 = 0;
-    puVar6 = (int*)(&pJoint->limits[0].value);
+    pLimit = (int*)&pJoint->limits[0].value;
     do {
-        puVar6[-1] = 0;
-        *puVar6 = 0;
+        pLimit[-1] = 0;
+        *pLimit = 0;
         iVar8 = iVar8 + 1;
-        puVar6 = puVar6 + 8;
+        pLimit = pLimit + 8;
     } while (iVar8 < pJoint->count_limits);
     if (pVertex_index1 != 0) {
-        int* crush_data_ptr = (int*)pModel->vertices;
-        tU32 idx1 = (tU32)*(tU16*)(pVertex_index1 + 0xe);
-        tU32 idx2 = (tU32)*(tU16*)(pVertex_index1 + 10);
-        tU32 idx3;
-        pJoint->limits[0].child.v[0] = *(br_scalar*)(crush_data_ptr + idx1 * 0xa) - *(br_scalar*)(crush_data_ptr + idx2 * 0xa);
-        pJoint->limits[0].child.v[1] = *(br_scalar*)(crush_data_ptr + idx1 * 0xa + 1) - *(br_scalar*)(crush_data_ptr + idx2 * 0xa + 1);
-        fVar3 = *(br_scalar*)(crush_data_ptr + idx1 * 0xa + 2) - *(br_scalar*)(crush_data_ptr + idx2 * 0xa + 2);
-        pJoint->limits[0].child.v[2] = fVar3;
-        fVar3 = sqrt(fVar3 * fVar3 +
-              pJoint->limits[0].child.v[1] * pJoint->limits[0].child.v[1] +
-              pJoint->limits[0].child.v[0] * pJoint->limits[0].child.v[0]);
-        if (fVar3 <= gFLT_EPSILON_00589a5c) {
-            pJoint->limits[0].child.v[0] = gFLOAT_00589a54;
-            pJoint->limits[0].child.v[1] = 0;
-            pJoint->limits[0].child.v[2] = 0;
-        } else {
-            fVar3 = 1.0f / fVar3;
-            pJoint->limits[0].child.v[0] = pJoint->limits[0].child.v[0] * fVar3;
-            pJoint->limits[0].child.v[1] = pJoint->limits[0].child.v[1] * fVar3;
-            pJoint->limits[0].child.v[2] = pJoint->limits[0].child.v[2] * fVar3;
-        }
-        idx3 = (tU32)*(tU16*)(pVertex_index1 + 0x10);
-        pJoint->limits[1].child.v[0] = *(br_scalar*)(crush_data_ptr + idx3 * 0xa) - *(br_scalar*)(crush_data_ptr + idx2 * 0xa);
-        pJoint->limits[1].child.v[1] = *(br_scalar*)(crush_data_ptr + idx3 * 0xa + 1) - *(br_scalar*)(crush_data_ptr + idx2 * 0xa + 1);
-        fVar3 = *(br_scalar*)(crush_data_ptr + idx3 * 0xa + 2) - *(br_scalar*)(crush_data_ptr + idx2 * 0xa + 2);
-        pJoint->limits[1].child.v[2] = fVar3;
-        fVar3 = sqrt(fVar3 * fVar3 +
-              pJoint->limits[1].child.v[1] * pJoint->limits[1].child.v[1] +
-              pJoint->limits[1].child.v[0] * pJoint->limits[1].child.v[0]);
-        if (fVar3 <= gFLT_EPSILON_00589a5c) {
-            pJoint->limits[1].child.v[0] = gFLOAT_00589a54;
-            pJoint->limits[1].child.v[1] = 0;
-            pJoint->limits[1].child.v[2] = 0;
-        } else {
-            fVar3 = 1.0f / fVar3;
-            pJoint->limits[1].child.v[0] = pJoint->limits[1].child.v[0] * fVar3;
-            pJoint->limits[1].child.v[1] = pJoint->limits[1].child.v[1] * fVar3;
-            pJoint->limits[1].child.v[2] = pJoint->limits[1].child.v[2] * fVar3;
-        }
-        pJoint->limits[0].parent.v[0] = pJoint->limits[1].child.v[2] * pJoint->limits[0].child.v[1] -
-               pJoint->limits[1].child.v[1] * pJoint->limits[0].child.v[2];
+        pJoint->limits[0].child.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0xe) * 10) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10);
+        pJoint->limits[0].child.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0xe) * 10 + 1) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 1);
+        pJoint->limits[0].child.v[2] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0xe) * 10 + 2) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 2);
+        NormaliseVector3InPlace(&pJoint->limits[0].child, &pJoint->limits[0].child);
+        pJoint->limits[1].child.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0x10) * 10) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10);
+        pJoint->limits[1].child.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0x10) * 10 + 1) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 1);
+        pJoint->limits[1].child.v[2] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0x10) * 10 + 2) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 2);
+        NormaliseVector3InPlace(&pJoint->limits[1].child, &pJoint->limits[1].child);
+        pJoint->limits[0].parent.v[0] = pJoint->limits[1].child.v[2] * pJoint->limits[0].child.v[1] - pJoint->limits[1].child.v[1] * pJoint->limits[0].child.v[2];
         fVar3 = pJoint->limits[0].child.v[2] * pJoint->limits[1].child.v[0] - pJoint->limits[0].child.v[0] * pJoint->limits[1].child.v[2];
         pJoint->limits[0].parent.v[1] = fVar3;
-        pJoint->limits[0].parent.v[2] = pJoint->limits[0].child.v[0] * 0.01f +
-               (pJoint->limits[0].child.v[1] * pJoint->limits[1].child.v[1] -
-               pJoint->limits[0].child.v[0] * pJoint->limits[1].child.v[0]);
-        fVar4 = pJoint->limits[1].child.v[0] * 0.01f + pJoint->limits[0].child.v[0] * 0.01f + pJoint->limits[0].parent.v[0];
-        fVar3 = pJoint->limits[1].child.v[1] * 0.01f + pJoint->limits[0].child.v[1] * 0.01f + fVar3;
-        fVar5 = pJoint->limits[1].child.v[2] * 0.01f + pJoint->limits[0].parent.v[2];
+        pJoint->limits[0].parent.v[2] = pJoint->limits[0].child.v[2] * gFLOAT_0_01_00589a58 + (pJoint->limits[0].child.v[0] * pJoint->limits[1].child.v[1] - pJoint->limits[0].child.v[1] * pJoint->limits[1].child.v[0]);
+        fVar4 = pJoint->limits[1].child.v[0] * gFLOAT_0_01_00589a58 + pJoint->limits[0].child.v[0] * gFLOAT_0_01_00589a58 + pJoint->limits[0].parent.v[0];
+        fVar3 = pJoint->limits[1].child.v[1] * gFLOAT_0_01_00589a58 + pJoint->limits[0].child.v[1] * gFLOAT_0_01_00589a58 + fVar3;
+        fVar5 = pJoint->limits[1].child.v[2] * gFLOAT_0_01_00589a58 + pJoint->limits[0].parent.v[2];
         pJoint->limits[0].parent.v[0] = fVar4;
         pJoint->limits[0].parent.v[1] = fVar3;
         pJoint->limits[0].parent.v[2] = fVar5;
-        fVar5 = sqrt(fVar5 * fVar5 + fVar3 * fVar3 + fVar4 * fVar4);
-        if (fVar5 <= gFLT_EPSILON_00589a5c) {
-            pJoint->limits[0].parent.v[0] = gFLOAT_00589a54;
-            pJoint->limits[0].parent.v[1] = 0;
-            pJoint->limits[0].parent.v[2] = 0;
-        } else {
-            fVar5 = 1.0f / fVar5;
-            pJoint->limits[0].parent.v[0] = fVar5 * fVar4;
-            pJoint->limits[0].parent.v[1] = fVar5 * fVar3;
-            pJoint->limits[0].parent.v[2] = pJoint->limits[0].parent.v[2] * fVar5;
-        }
+        NormaliseVector3InPlace(&pJoint->limits[0].parent, &pJoint->limits[0].parent);
         pJoint->limits[1].parent.v[0] = pJoint->limits[0].parent.v[0];
         pJoint->limits[1].parent.v[1] = pJoint->limits[0].parent.v[1];
         pJoint->limits[1].parent.v[2] = pJoint->limits[0].parent.v[2];
@@ -7401,74 +7402,49 @@ LAB_0043752a:
     }
     bVar1 = *(tU8*)((tU8*)pDetach_data + 0x33);
     bVar2 = *(tU8*)((tU8*)pDetach_data + 0x32);
-    iVar8 = (int)(tU32)bVar1 >> 1;
+    iVar8 = bVar1 >> 1;
     pJoint->limits[0].parent.v[0] = 0;
     pJoint->limits[0].parent.v[1] = 0;
     pJoint->limits[0].parent.v[2] = 0;
-    if ((bVar1 & 1) == 0) {
-        uVar7 = gFLOAT_NEG1_0_00589b2c;
+    if ((bVar1 & 1) != 0) {
+        fVar7 = gFLOAT_00589a54;
     } else {
-        uVar7 = gFLOAT_00589a54;
+        fVar7 = gFLOAT_NEG1_0_00589b2c;
     }
-    (&pJoint->limits[0].parent.v[0])[iVar8] = uVar7;
+    (&pJoint->limits[0].parent.v[0])[iVar8] = fVar7;
     pJoint->limits[1].parent.v[2] = pJoint->limits[0].parent.v[2];
     pJoint->limits[1].parent.v[1] = pJoint->limits[0].parent.v[1];
     pJoint->limits[1].parent.v[0] = pJoint->limits[0].parent.v[0];
     uVar9 = (iVar8 + 1) % 3;
-    if ((((int)(tU32)bVar2 >> (char)uVar9) & 1) == 0) {
-        uVar7 = gFLOAT_00589a54;
+    if (((bVar2 >> uVar9) & 1) != 0) {
+        fVar7 = gFLOAT_NEG1_0_00589b2c;
     } else {
-        uVar7 = gFLOAT_NEG1_0_00589b2c;
+        fVar7 = gFLOAT_00589a54;
     }
-    (&pJoint->limits[0].child.v[0])[uVar9] = uVar7;
+    (&pJoint->limits[0].child.v[0])[uVar9] = fVar7;
     uVar10 = (iVar8 + 2) % 3;
     (&pJoint->limits[0].child.v[0])[uVar10] = 0;
     if ((bVar1 & 1) == 0) {
-        uVar7 = gFLOAT_0_015_00589b30;
+        fVar7 = gFLOAT_0_015_00589b30;
     } else {
-        uVar7 = -gFLOAT_0_015_00589b30;
+        fVar7 = gFLOAT_0_01_00589a58;
     }
-    (&pJoint->limits[0].child.v[0])[iVar8] = uVar7;
-    fVar3 = sqrt(pJoint->limits[0].child.v[2] * pJoint->limits[0].child.v[2] +
-          pJoint->limits[0].child.v[1] * pJoint->limits[0].child.v[1] +
-          pJoint->limits[0].child.v[0] * pJoint->limits[0].child.v[0]);
-    if (fVar3 <= gFLT_EPSILON_00589a5c) {
-        pJoint->limits[0].child.v[0] = gFLOAT_00589a54;
-        pJoint->limits[0].child.v[1] = 0;
-        pJoint->limits[0].child.v[2] = 0;
-    } else {
-        fVar3 = 1.0f / fVar3;
-        pJoint->limits[0].child.v[0] = pJoint->limits[0].child.v[0] * fVar3;
-        pJoint->limits[0].child.v[1] = pJoint->limits[0].child.v[1] * fVar3;
-        pJoint->limits[0].child.v[2] = pJoint->limits[0].child.v[2] * fVar3;
-    }
+    (&pJoint->limits[0].child.v[0])[iVar8] = fVar7;
+    NormaliseVector3InPlace(&pJoint->limits[0].child, &pJoint->limits[0].child);
     (&pJoint->limits[1].child.v[0])[uVar9] = 0;
-    if ((((int)(tU32)bVar2 >> (char)uVar10) & 1) == 0) {
-        uVar7 = gFLOAT_00589a54;
+    if (((bVar2 >> uVar10) & 1) != 0) {
+        fVar7 = gFLOAT_NEG1_0_00589b2c;
     } else {
-        uVar7 = gFLOAT_NEG1_0_00589b2c;
+        fVar7 = gFLOAT_00589a54;
     }
-    (&pJoint->limits[1].child.v[0])[uVar10] = uVar7;
+    (&pJoint->limits[1].child.v[0])[uVar10] = fVar7;
     if ((bVar1 & 1) == 0) {
-        uVar7 = -gFLOAT_0_015_00589b30;
+        fVar7 = gFLOAT_0_015_00589b30;
     } else {
-        uVar7 = gFLOAT_0_015_00589b30;
+        fVar7 = gFLOAT_0_01_00589a58;
     }
-    (&pJoint->limits[1].child.v[0])[iVar8] = uVar7;
-    fVar3 = sqrt(pJoint->limits[1].child.v[2] * pJoint->limits[1].child.v[2] +
-          pJoint->limits[1].child.v[1] * pJoint->limits[1].child.v[1] +
-          pJoint->limits[1].child.v[0] * pJoint->limits[1].child.v[0]);
-    if (gFLT_EPSILON_00589a5c < fVar3) {
-        fVar3 = 1.0f / fVar3;
-        pJoint->limits[1].child.v[0] = pJoint->limits[1].child.v[0] * fVar3;
-        pJoint->limits[1].child.v[1] = pJoint->limits[1].child.v[1] * fVar3;
-        pJoint->limits[1].child.v[2] = pJoint->limits[1].child.v[2] * fVar3;
-        return;
-    }
-    pJoint->limits[1].child.v[0] = gFLOAT_00589a54;
-    pJoint->limits[1].child.v[1] = 0;
-    pJoint->limits[1].child.v[2] = 0;
-    return;
+    (&pJoint->limits[1].child.v[0])[iVar8] = fVar7;
+    NormaliseVector3InPlace(&pJoint->limits[1].child, &pJoint->limits[1].child);
 }
 
 #ifdef REC2_MATCHING
@@ -8847,28 +8823,32 @@ intptr_t C2_HOOK_FASTCALL UnBendModels(br_actor* pActor, br_vector3* pDelta, voi
 // Re-applies the bend transform of one detail-level model: every vertex that
 // the bend field covers is moved from its previous bend displacement to the
 // new one, and the per-vertex displacement is piped as a model mash.
+// PARTIAL 35.02%: UnBendModel 0x0043a5b0 - two-phase vertex update matches the original; residuals: frame 0x305c vs 0x3068 (12 B of x87 spill temps the original allocates at 0x5c/0x60/0x64, only mash refs affected), fdiv vs orig fdivr on a spilled offset (the original spills the offset numerators, we keep them in x87) and x87 scheduling of the delta/old_delta sums; open regions S02 0x43a5f7-0x43a6b3, S04 0x43a71a-0x43a9ff
 // FUNCTION: CARMA2_HW 0x0043a5b0
 void C2_HOOK_FASTCALL UnBendModel(br_model* pModel, br_vector3* pTranslation, void* pContext) {
     br_vector3 mash[1024];
+    int changed;
+    float b;
+    float a;
+    br_vector3 d;
+    br_vector3 offset;
+    tU16 index;
+    br_vector3 delta;
+    br_vector3 old_delta;
+    tU16 i;
+    br_vector3 pos;
+    tModel_detail_vertex_data* vertex_data;
+    br_vector3 tmp;
+    float n0;
+    float n1;
+    float n2;
+    float c;
+    float ab;
     tUnbend_model_context_local* context;
     tBend_data_local* bend;
     tUser_detail_level_model* detail_model;
-    tModel_detail_vertex_data* vertex_data;
     tUser_detail_level_model* user_detail_model;
     br_vertex* vertex;
-    br_vector3 pos;
-    br_vector3 tmp;
-    br_vector3 offset;
-    br_vector3 d;
-    br_vector3 delta;
-    br_vector3 old_delta;
-    tU16 index;
-    tU16 i;
-    int changed;
-    float a;
-    float b;
-    float c;
-    float ab;
 
     if (pModel == NULL) {
         return;
@@ -8889,12 +8869,8 @@ void C2_HOOK_FASTCALL UnBendModel(br_model* pModel, br_vector3* pTranslation, vo
     index = *(tU16*)&detail_model->field_0x8[0];
     changed = 0;
     for (i = 0; i < pModel->nvertices; i++) {
-        vertex = &pModel->vertices[i];
-        if ((vertex_data[i].flags & 0x8) == 0) {
-            mash[i].v[0] = 0.f;
-            mash[i].v[1] = 0.f;
-            mash[i].v[2] = 0.f;
-        } else {
+        if ((vertex_data[i].flags & 0x8) != 0) {
+            vertex = &pModel->vertices[i];
             if ((vertex_data[i].flags & 0x10) != 0) {
                 mash[i].v[0] = -vertex->p.v[0];
                 mash[i].v[1] = -vertex->p.v[1];
@@ -8930,14 +8906,24 @@ void C2_HOOK_FASTCALL UnBendModel(br_model* pModel, br_vector3* pTranslation, vo
                 mash[i].v[0] = -vertex->p.v[0];
                 mash[i].v[1] = -vertex->p.v[1];
                 mash[i].v[2] = -vertex->p.v[2];
-                vertex->p.v[0] = (vertex->p.v[0] - d.v[0] - old_delta.v[0]) + (d.v[0] + delta.v[0]);
-                vertex->p.v[1] = (vertex->p.v[1] - d.v[1] - old_delta.v[1]) + (d.v[1] + delta.v[1]);
-                vertex->p.v[2] = (vertex->p.v[2] - d.v[2] - old_delta.v[2]) + (d.v[2] + delta.v[2]);
+                n0 = vertex->p.v[0] - d.v[0] - old_delta.v[0];
+                n1 = vertex->p.v[1] - d.v[1] - old_delta.v[1];
+                n2 = vertex->p.v[2] - d.v[2] - old_delta.v[2];
+                vertex->p.v[0] = d.v[0] + delta.v[0];
+                vertex->p.v[1] = d.v[1] + delta.v[1];
+                vertex->p.v[2] = d.v[2] + delta.v[2];
+                vertex->p.v[0] = n0 + vertex->p.v[0];
+                vertex->p.v[1] = n1 + vertex->p.v[1];
+                vertex->p.v[2] = n2 + vertex->p.v[2];
                 mash[i].v[0] += vertex->p.v[0];
                 mash[i].v[1] += vertex->p.v[1];
             }
             changed = 1;
             mash[i].v[2] += vertex->p.v[2];
+        } else {
+            mash[i].v[0] = 0.f;
+            mash[i].v[1] = 0.f;
+            mash[i].v[2] = 0.f;
         }
     }
     if (changed != 0) {
@@ -9108,14 +9094,14 @@ void C2_HOOK_FASTCALL WeldCar(tCar_spec* pCar_spec) {
         }
         PipeSingleRelink(0, actor);
         BrActorRemove(actor);
-        PipeSingleRelink((uintptr_t)pCar_spec->car_model_actor, actor);
+        PipeSingleRelink((br_actor*)pCar_spec->car_model_actor, actor);
         BrActorAdd(pCar_spec->car_model_actor, actor);
     }
     i = 0;
     if (0 < *(int*)((tU8*)car_crush + 0x494)) {
         actor_ptr = (br_actor**)((tU8*)car_crush + 0x498);
         do {
-            PipeSingleRelink((uintptr_t)pCar_spec->car_model_actor, *actor_ptr);
+            PipeSingleRelink((br_actor*)pCar_spec->car_model_actor, *actor_ptr);
             BrActorAdd(pCar_spec->car_model_actor, *actor_ptr);
             i++;
             actor_ptr++;
@@ -9129,7 +9115,7 @@ void C2_HOOK_FASTCALL WeldCar(tCar_spec* pCar_spec) {
         /* The original keeps this walked-but-unused cursor in memory; taking its address
            (never executed) is what makes MSVC 5.0 materialise the slot and the add/store. */
         if (0) {
-            PipeSingleRelink((uintptr_t)&model_source, actor);
+            PipeSingleRelink((br_actor*)&model_source, actor);
         }
         model_slot = models;
         do {
@@ -9392,17 +9378,61 @@ int gINT_00692dc8 = 0;
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
+// The original 0x43c7a0 inlines GetImpactScale (0x436850) and LimitImpactScale
+// (0x4367a0); this TU compiles with auto_inline(off), so equivalent local
+// copies are force-inlined instead.
+#ifdef __GNUC__
+#define FUN_0043c7a0_INLINE static inline __attribute__((always_inline))
+#else
+#define FUN_0043c7a0_INLINE static __inline
+#endif
+FUN_0043c7a0_INLINE float FUN_0043c7a0_impact_scale(br_vector3* pVertexPos, int pCount, br_vector3* pVectors, br_scalar pMaxDistSq) {
+    float dist_sq;
+
+    dist_sq = DistSq(pVertexPos, pCount, pVectors);
+    if (dist_sq > gMax_crush_dist_sq) {
+        return gCrushZero;
+    }
+    return gFLOAT_00589a54 - (float)sqrt(dist_sq / pMaxDistSq);
+}
+
+FUN_0043c7a0_INLINE void FUN_0043c7a0_morph_vertex(float* pOut, int pAxis, float pVertexComponent, float pDirectionComponent, tU32 pFlags, const tCar_crush_limits* pLimits, int pFound) {
+    int index;
+    float t;
+
+    index = ((pFlags & 0xffff) >> ((pAxis * 2 + (pDirectionComponent > gCrushZero)) * 2)) & 3;
+    if (index > pFound) {
+        *pOut = gCrushZero;
+        return;
+    }
+    t = (pLimits->limits[pAxis][pDirectionComponent > gCrushZero].values[index] - pVertexComponent) / pDirectionComponent;
+    if (t < gCrushZero) {
+        *pOut = gCrushZero;
+    } else if (t < *pOut) {
+        *pOut = t;
+    }
+}
+
+// PARTIAL 92.96%: FUN_0043c7a0 [x87-schedule] - structure complete (frame 0x10, all 3 calls); residual: fmulp placement, t-clamp compare form (fld [t]/fcomp st(1) vs fcom [t]), v1/v2 load order in the accumulate; see state/findings/FUN_0043c7a0.md
 // FUNCTION: CARMA2_HW 0x0043c7a0
 void C2_HOOK_FASTCALL FUN_0043c7a0(br_vector3* pVertex, int pCount, float* pVectors, br_vector3* pDirection, br_scalar pForce, tU32 pFlags, const tCar_crush_limits* pLimits, int pFound) {
     br_vector3 displacement;
+    float factor;
     float force;
     int axis;
 
-    force = GetImpactScale(pVertex, pCount, (br_vector3*)pVectors, gMax_crush_dist_sq);
-    if (force != gCrushZero) {
-        force = pForce * gForce_to_movement_factor * force;
-        axis = NearestAxis(pDirection);
-        LimitImpactScale(&force, axis, pVertex->v[axis], pDirection->v[axis], pFlags, (tCar_crush_limits*)pLimits, pFound);
+    factor = FUN_0043c7a0_impact_scale(pVertex, pCount, (br_vector3*)pVectors, gMax_crush_dist_sq);
+    force = pForce * gForce_to_movement_factor;
+    if (factor != gCrushZero) {
+        force *= factor;
+        if ((float)fabs(pDirection->v[0]) > gCrushSqrtHalf) {
+            axis = 0;
+        } else if ((float)fabs(pDirection->v[1]) > gCrushSqrtHalf) {
+            axis = 1;
+        } else {
+            axis = 2;
+        }
+        FUN_0043c7a0_morph_vertex(&force, axis, pVertex->v[axis], pDirection->v[axis], pFlags, pLimits, pFound);
         if (force != gCrushZero) {
             BrVector3Scale(&displacement, pDirection, force);
             BrVector3Accumulate(pVertex, &displacement);
@@ -9532,15 +9562,14 @@ void C2_HOOK_FASTCALL ReceivedDetachBit(void* pMsg_) {
     }
 }
 
-// PARTIAL 38.81%: ReceivedFullyDetachBit 0x0043cbd0 [regalloc] - pContents/car register roles swapped (ebp/ebx), frame 0x4c with spill, neg/sbb found-test not reproduced
+// PARTIAL 46.51%: ReceivedFullyDetachBit 0x0043cbd0 [regalloc] - pContents in edi not ebp (car spill-free now), neg/sbb actor select and list-add store order open
 // FUNCTION: CARMA2_HW 0x0043cbd0
 void C2_HOOK_FASTCALL ReceivedFullyDetachBit(tU8* pContents) {
     /* frame: +0x0 keep int, +0x4 {u8 id; pad[3]; br_actor* actor} (DRActorEnumRecurse arg),
-       +0xc/+0x18/+0x24 vectors, +0x2c vector (ExpandVector3 dst), +0x30 bounds3 (min +0x30, max +0x3c). */
+       +0xc/+0x18/+0x24 vectors (ExpandVector3 dsts), +0x30 bounds3 (min +0x30, max +0x3c). */
     extern tCar_spec* C2_HOOK_FASTCALL NetCarFromPlayerID(tPlayer_ID pPlayer);
     tU8 frame[0x48];
     tCar_spec* car;
-    tCar_crush_spec* crush;
     tPhysics_object* bit;
     tPhysics_object** slot;
     br_actor* actor;
@@ -9557,23 +9586,23 @@ void C2_HOOK_FASTCALL ReceivedFullyDetachBit(tU8* pContents) {
     if (car == NULL) {
         return;
     }
-    bit = NULL;
-    crush = car->car_crush_spec;
-    if (crush != NULL) {
-        count = crush->field_0x270;
+    if (car->car_crush_spec != NULL) {
+        count = car->car_crush_spec->field_0x270;
         if (count > 0) {
-            slot = (tPhysics_object**)((char*)crush + 0x27c);
+            slot = (tPhysics_object**)((char*)car->car_crush_spec + 0x27c);
             i = 0;
             do {
                 if (*(tU8*)((char*)*slot + 0x190) == pContents[8]) {
                     bit = *slot;
-                    break;
+                    goto found;
                 }
                 i++;
                 slot += 5;
             } while (i < count);
         }
     }
+    bit = NULL;
+found:
     if (bit == NULL) {
         frame[4] = pContents[8];
         *(tU32*)(frame + 8) = 0;
@@ -9582,7 +9611,7 @@ void C2_HOOK_FASTCALL ReceivedFullyDetachBit(tU8* pContents) {
         if (actor == NULL) {
             return;
         }
-        ExpandVector3((br_vector3*)(frame + 0x2c), (tCompressed_vector3*)(pContents + 0x10), -10.0f, 10.0f);
+        ExpandVector3((br_vector3*)(frame + 0x24), (tCompressed_vector3*)(pContents + 0x10), -10.0f, 10.0f);
         ExpandVector3((br_vector3*)(frame + 0x18), (tCompressed_vector3*)(pContents + 0x16), -10.0f, 10.0f);
         ExpandVector3((br_vector3*)(frame + 0xc), (tCompressed_vector3*)(pContents + 0x1c), -10.0f, 10.0f);
         ExpandVector3((br_vector3*)(frame + 0x30), (tCompressed_vector3*)(pContents + 0x22), -10.0f, 10.0f);
@@ -10009,14 +10038,14 @@ void C2_HOOK_FASTCALL FUN_004c7fa0(tU16 pCar_ID, int pModel_index, int pVertex_c
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004c86b0
-void C2_HOOK_FASTCALL PipeSingleRelink(uintptr_t pId, br_actor* pActor) {
+void C2_HOOK_FASTCALL PipeSingleRelink(br_actor* pParent, br_actor* pActor) {
     br_actor* old_parent;
 
     old_parent = pActor->parent;
     ARDoSingleVariedSession(0x19, (uintptr_t)pActor, 3,
         4, 0, (uintptr_t)pActor,
         4, 4, (uintptr_t)old_parent,
-        4, 8, pId);
+        4, 8, (uintptr_t)pParent);
 }
 // FUNCTION: CARMA2_HW 0x004c86f0
 void C2_HOOK_FASTCALL AddCarDamageToPipingSession(int pOwner, void* pData, tU32 pArg3) {
@@ -10044,12 +10073,14 @@ void C2_HOOK_FASTCALL LoseDodgyPowerups(tCar_spec* pCar_spec) {
             int* car_powerup;
             tPowerup* powerup;
             tNet_message* message;
+            tU8* powerup_base;
 
             powerup_offset = 0;
             car_powerup = pCar_spec->powerups;
             do {
                 if (*car_powerup != 0) {
-                    powerup = (tPowerup*)((tU8*)gPowerup_array + powerup_offset);
+                    powerup_base = (tU8*)gPowerup_array;
+                    powerup = (tPowerup*)(powerup_base + powerup_offset);
                     if (powerup->net_type & eNet_powerup_off_before_snapweld) {
                         if (powerup->got_time != 0 && powerup->lose_proc != NULL) {
                             powerup->lose_proc(powerup, powerup->car);

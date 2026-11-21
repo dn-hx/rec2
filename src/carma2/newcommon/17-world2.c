@@ -312,6 +312,7 @@ void C2_HOOK_FASTCALL SetWallTexturingLevel(tWall_texturing_level pLevel) {
     gWall_texturing_level = pLevel;
 }
 
+// PARTIAL 27.18%: DisposeTexturingMaterials 0x004489d0 - keeps the `nfaces > 0` tests; auto_inline(off) around HasThisSuffix/UnsuffixedMaterial would fix this function (58.73) but costs WallUntexToPersp/WallLinearToPersp (100 -> 18.92/28.57) and RoadUntexToPersp, so it is not used; see state/findings/DisposeTexturingMaterials.md
 // FUNCTION: CARMA2_HW 0x004489d0
 void C2_HOOK_FASTCALL DisposeTexturingMaterials(void) {
     br_actor* the_actor;
@@ -330,7 +331,7 @@ void C2_HOOK_FASTCALL DisposeTexturingMaterials(void) {
         if (the_actor->type == BR_ACTOR_MODEL && the_actor->model != NULL) {
             model = the_actor->model;
             local_8 = NULL;
-            if (model->nfaces != 0) {
+            if (model->nfaces > 0) {
                 do {
                     if (model->faces[face_index].material != NULL) {
                         new_mat = NULL;
@@ -359,7 +360,7 @@ void C2_HOOK_FASTCALL DisposeTexturingMaterials(void) {
             face_index = 0;
             if (model != NULL) {
                 local_8 = NULL;
-                if (model->nfaces != 0) {
+                if (model->nfaces > 0) {
                     do {
                         if (model->faces[face_index].material != NULL) {
                             if (HasThisSuffix(model->faces[face_index].material->identifier, ".lwall")) {
@@ -393,7 +394,7 @@ road_pass:
         if (the_actor->type == BR_ACTOR_MODEL && the_actor->model != NULL) {
             model = the_actor->model;
             local_8 = NULL;
-            if (model->nfaces != 0) {
+            if (model->nfaces > 0) {
                 do {
                     if (model->faces[face_index].material != NULL) {
                         new_mat = NULL;
@@ -420,7 +421,7 @@ road_pass:
             model = the_actor->model;
             face_index = 0;
             local_8 = NULL;
-            if (model->nfaces != 0) {
+            if (model->nfaces > 0) {
                 do {
                     if (model->faces[face_index].material != NULL) {
                         new_mat = DisposeSuffixedMaterials(model, face_index);

@@ -315,6 +315,7 @@ void C2_HOOK_FASTCALL RemoveAnythingStillInList(tPhysics_object** pList, int pCo
 // MassageOpponentPosition
 
 
+// PARTIAL 36.67%: RematerialiseOpponentOnThisSection 0x004a7f20 - frame/regalloc mismatch (extra ebx/esi pushes, esi used for pOpponent_spec instead of edi), if-chain structure differs (nested vs flat cascade), x87 spill layout differs
 // FUNCTION: CARMA2_HW 0x004a7f20
 int C2_HOOK_FASTCALL RematerialiseOpponentOnThisSection(tOpponent_spec* pOpponent_spec, tS16 pSection_no, br_scalar pSpeed) {
     const br_vector3* start;
@@ -1662,7 +1663,7 @@ void C2_HOOK_CDECL NewObjective(tOpponent_spec* pOpponent_spec, tOpponent_object
 
 // NewObjective
 
-// (reference only)
+// PARTIAL 45.40%: CalcRaceRoute 0x004aae20 - regalloc mismatch: original keeps this in esi, zero in edi, const 1 in bl; MSVC allocates this to edi, zero to ebx
 // FUNCTION: CARMA2_HW 0x004aae20
 void C2_HOOK_FASTCALL CalcRaceRoute(tOpponent_spec* pOpponent_spec) {
     tS16 section_no;
@@ -2448,6 +2449,7 @@ void C2_HOOK_FASTCALL ProcessGetNearPlayer(tOpponent_spec* pOpponent_spec, tProc
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
+// PARTIAL 47.54%: NewCalcGetNearPlayerRoute 0x004ac9e0 [tier1] - frame/regalloc mismatch (edi vs esi zero reg, stack offsets differ), main loop structure differs (while vs original's dual-check goto), x87 schedule of stopping calc differs
 // (GPL-3.0), plain float arithmetic
 // FUNCTION: CARMA2_HW 0x004ac9e0
 void C2_HOOK_FASTCALL NewCalcGetNearPlayerRoute(tOpponent_spec* pOpponent_spec, tCar_spec* pPursuee, int pForce) {
