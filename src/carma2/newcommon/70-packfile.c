@@ -5,9 +5,11 @@
 #include "52-errors.h"
 #include "69-sound.h"
 #include "platform.h"
+#include <brender/brender.h>
 #include "rec2_macros.h"
 
 #include <string.h>
+
 
 /* explicit initializers keep gTwatVfsMountPoints, gDisableTiffConversionStack and gTwatVfsFiles adjacent as in the original */
 // GLOBAL: CARMA2_HW 0x00691b40
@@ -64,7 +66,11 @@ tTWTVFS C2_HOOK_FASTCALL OpenPackFile(const char* path) {
     strcpy(twatFilePath, path);
     strcat(twatFilePath, ".TWT");
 
+#ifdef _WIN32
     f = fopen(twatFilePath, "rb");
+#else
+    f = BrFopenIgnoringCase(twatFilePath, "rb");
+#endif
     if (f != NULL) {
         for (twt = 0; ; twt++) {
             if (twt >= (int)REC2_ASIZE(gTwatVfsMountPoints)) {
@@ -118,6 +124,7 @@ int C2_HOOK_FASTCALL PFfclose(FILE* pFile) {
 #endif
 }
 
+
 // FUNCTION: CARMA2_HW 0x004b4780
 FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
     int twt;
@@ -145,7 +152,11 @@ FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
             }
         }
     }
+#ifdef _WIN32
     return fopen(pPath, mode);
+#else
+    return BrFopenIgnoringCase(pPath, mode);
+#endif
 }
 
 #ifdef REC2_MATCHING

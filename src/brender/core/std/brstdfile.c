@@ -4,7 +4,103 @@
 #include "core/v1db/sys_conf.h"
 
 #include <stdio.h>
+
+#ifndef _WIN32
+#include <dirent.h>
+#include <strings.h>
+#include <sys/stat.h>
+#endif
 #include "c2_string.h"
+
+#ifdef _WIN32
+#define BR_FOPEN_READ fopen
+#else
+#define BR_FOPEN_READ BrFopenIgnoringCase
+#endif
+
+#ifndef _WIN32
+/* The game data is written for Windows, where file names ignore case ("KEYMAP_0.TXT" is "Keymap_0.txt" on disk).
+ * Resolve a path one directory component at a time, taking the first entry whose name matches ignoring case. */
+int BrResolvePathIgnoringCase(const char* pPath, char* pResolved, size_t pSize) {
+    char component[256];
+    const char* cursor;
+    size_t length;
+    size_t part_length;
+    struct stat info;
+
+    pResolved[0] = '\0';
+    length = 0;
+    cursor = pPath;
+    if (*cursor == '/') {
+        pResolved[0] = '/';
+        pResolved[1] = '\0';
+        length = 1;
+        while (*cursor == '/') {
+            cursor++;
+        }
+    }
+    while (*cursor != '\0') {
+        part_length = 0;
+        while (cursor[part_length] != '\0' && cursor[part_length] != '/') {
+            part_length++;
+        }
+        if (part_length >= sizeof(component) || length + part_length + 2 > pSize) {
+            return 0;
+        }
+        memcpy(component, cursor, part_length);
+        component[part_length] = '\0';
+        cursor += part_length;
+        while (*cursor == '/') {
+            cursor++;
+        }
+
+        if (length != 0 && pResolved[length - 1] != '/') {
+            pResolved[length++] = '/';
+        }
+        memcpy(pResolved + length, component, part_length + 1);
+        if (stat(pResolved, &info) != 0) {
+            DIR* dir;
+            struct dirent* entry;
+            int found = 0;
+
+            pResolved[length] = '\0';
+            dir = opendir(length == 0 ? "." : pResolved);
+            if (dir == NULL) {
+                return 0;
+            }
+            while ((entry = readdir(dir)) != NULL) {
+                if (strcasecmp(entry->d_name, component) == 0) {
+                    strncpy(component, entry->d_name, sizeof(component) - 1);
+                    component[sizeof(component) - 1] = '\0';
+                    found = 1;
+                    break;
+                }
+            }
+            closedir(dir);
+            if (!found) {
+                return 0;
+            }
+            memcpy(pResolved + length, component, strlen(component) + 1);
+        }
+        length += strlen(component);
+    }
+    return 1;
+}
+
+FILE* BrFopenIgnoringCase(const char* pPath, const char* pMode) {
+    FILE* f;
+    char resolved[512];
+
+    f = fopen(pPath, pMode);
+    if (f != NULL || pMode[0] != 'r') {
+        return f;
+    }
+    if (!BrResolvePathIgnoringCase(pPath, resolved, sizeof(resolved))) {
+        return NULL;
+    }
+    return fopen(resolved, pMode);
+}
+#endif
 
 // Global variables
 
@@ -44,7 +140,7 @@ void* C2_HOOK_CDECL BrStdioOpenRead(const char* name, br_size_t n_magics, br_mod
 
     open_mode = BR_FS_MODE_BINARY;
     strncpy(path, name, sizeof(path) - 1);
-    fh = fopen(path, "rb");
+    fh = BR_FOPEN_READ(path, "rb");
     if (fh == NULL) {
         if (strchr(name, ':') != NULL || strchr(name, '/') != NULL || strchr(name, '\\') != NULL) {
             return NULL;
@@ -65,7 +161,7 @@ void* C2_HOOK_CDECL BrStdioOpenRead(const char* name, br_size_t n_magics, br_mod
                 *path_ptr++ = '/';
             }
             strcpy(path_ptr, name);
-            fh = fopen(path, "rb");
+            fh = BR_FOPEN_READ(path, "rb");
             if (fh != NULL) {
                 break;
             }
@@ -93,10 +189,10 @@ void* C2_HOOK_CDECL BrStdioOpenRead(const char* name, br_size_t n_magics, br_mod
     fclose(fh);
     switch (open_mode) {
     case BR_FS_MODE_TEXT:
-        fh = fopen(path, "r");
+        fh = BR_FOPEN_READ(path, "r");
         break;
     case BR_FS_MODE_BINARY:
-        fh = fopen(path, "rb");
+        fh = BR_FOPEN_READ(path, "rb");
         break;
     case BR_FS_MODE_UNKNOWN:
         fh = NULL;

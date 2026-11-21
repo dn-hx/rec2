@@ -33,8 +33,9 @@
 
 #define DELTA_DOUBLE_CLICK_NS (300 * 1000 * 1000)
 
-int gDefault_spec_index;
-int gDefault_data_index;
+/* 1 selects the 640x480 entry of gGraf_specs, as in the Win32 platform */
+int gDefault_spec_index = 1;
+int gDefault_data_index = 1;
 tGraf_spec gGraf_specs[2] = {
     { 8, 1, 0, 320, 200, 0, 0, "32X20X8", "320x200 init string", 320, 320, 200, 0 },
     { 8, 1, 0, 640, 480, 0, 0, "64X48X8", "640x480 init string", 640, 640, 480, 0 },
@@ -67,6 +68,20 @@ bool gIsFatalError;
 int gExit_code;
 br_diaghandler gPD_error_handler;
 int gGraf_spec_index;
+/* The game data is written for Windows, where file names ignore case ("Reg" is looked up as "REG"). */
+#ifdef SDL_PLATFORM_WINDOWS
+#define PD_RESOLVE_CASE(PATH, BUFFER) (PATH)
+#else
+#include "brender/brender.h"
+static const char* PDResolveCase(const char* pPath, char* pBuffer, size_t pSize) {
+    if (BrResolvePathIgnoringCase(pPath, pBuffer, pSize)) {
+        return pBuffer;
+    }
+    return pPath;
+}
+#define PD_RESOLVE_CASE(PATH, BUFFER) PDResolveCase((PATH), (BUFFER), sizeof(BUFFER))
+#endif
+
 /* The static D3D driver (brender_driver_d3d_native, drawing through OpenGL) names its device "3dfx_win". */
 char* gRenderer = "3dfx_win";
 int gUnknown_int_0074ca94;
@@ -307,8 +322,12 @@ int PDCheckDriveExists2(const char* pThe_path, const char* pFile_name, tU32 pMin
     if (the_path[0] && the_path[1] == ':' && the_path[2] == '\0') {
         strcat(the_path, gDir_separator);
     }
-    if (!SDL_GetPathInfo(the_path, &info)) {
-        return 0;
+    {
+        char resolved[512];
+
+        if (!SDL_GetPathInfo(PD_RESOLVE_CASE(the_path, resolved), &info)) {
+            return 0;
+        }
     }
     return info.type == SDL_PATHTYPE_FILE && info.size >= pMin_size;
 }
@@ -408,6 +427,9 @@ int C2_HOOK_FASTCALL PDEnumPath(const char* path, tEnumPathCallback pCallback, v
     int i;
     char **files;
 
+    char resolved[512];
+
+    path = PD_RESOLVE_CASE(path, resolved);
     callback_res = 0;
     files = SDL_GlobDirectory(path, "*.*", 0, &count);
     for (i = 0; i < count; i++) {
@@ -458,6 +480,9 @@ void C2_HOOK_FASTCALL PDForEveryFileRecurse(const char *pThe_path, tPDForEveryFi
     int count;
     int i;
 
+    char resolved[512];
+
+    pThe_path = PD_RESOLVE_CASE(pThe_path, resolved);
     dr_dprintf("*PDForEveryFileRecurse() - NEW DIRECTORY '%s'", pThe_path);
     files = SDL_GlobDirectory(pThe_path, "*", 0, &count);
     for (i = 0; i < count; i++) {
@@ -483,6 +508,9 @@ void C2_HOOK_FASTCALL PDForEveryFile(const char *pThe_path, tPDForEveryFile_cbfn
     int count;
     int i;
 
+    char resolved[512];
+
+    pThe_path = PD_RESOLVE_CASE(pThe_path, resolved);
     files = SDL_GlobDirectory(pThe_path, "*.???", 0, &count);
     for (i = 0; i < count; i++) {
         tPath_name found_path;

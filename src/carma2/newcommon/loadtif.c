@@ -16,6 +16,24 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
+#include <brender/brender.h>
+
+#ifdef _WIN32
+#define LOADTIF_PATH(PATH) (PATH)
+#else
+/* The game data is written for Windows, where file names ignore case ("64X48X8" is "64x48x8" on disk). */
+static const char* ResolveTifPath(const char* pPath) {
+    static char resolved[512];
+
+    if (BrResolvePathIgnoringCase(pPath, resolved, sizeof(resolved))) {
+        return resolved;
+    }
+    return pPath;
+}
+#define LOADTIF_PATH(PATH) ResolveTifPath(PATH)
+#endif
+
+
 // FUNCTION: CARMA2_HW 0x00485590
 br_pixelmap* C2_HOOK_FASTCALL CreatePalettePixelmapFromRGBChannels(br_uint_16* pRed_channel, br_uint_16* pGrn_channel, br_uint_16* pBlu_channel, int pRGB555) {
     br_pixelmap* pm;
@@ -276,7 +294,7 @@ br_pixelmap* C2_HOOK_FASTCALL LoadTiff8bit(const char *pPath, int pFlags, int *p
     br_uint_16* colorMap_Green;
     br_uint_16* colorMap_Blue;
 
-    tif = TIFFOpen(pPath, "r");
+    tif = TIFFOpen(LOADTIF_PATH(pPath), "r");
     if (tif == NULL) {
         *pError_code = 4;
         return NULL;
@@ -353,7 +371,7 @@ br_pixelmap* C2_HOOK_FASTCALL LoadTiffUsingPalette(const char* pPath, br_pixelma
     br_uint_8 blu;
     br_uint_8 alp;
 
-    tif = TIFFOpen(pPath, "r");
+    tif = TIFFOpen(LOADTIF_PATH(pPath), "r");
     if (tif == NULL) {
         *pError_code = 4;
         return NULL;
@@ -528,7 +546,7 @@ br_pixelmap* C2_HOOK_FASTCALL LoadTiff16bit(const char *pPath, int pFlags, int *
     br_uint_8 blu;
     br_uint_8 alp;
 
-    tif = TIFFOpen(pPath, "r");
+    tif = TIFFOpen(LOADTIF_PATH(pPath), "r");
     if (tif == NULL) {
         *pError_code = 4;
         return NULL;
@@ -808,7 +826,7 @@ int C2_HOOK_FASTCALL WriteFileLink(const char* pLink_dest, const char* pLink_sou
 int C2_HOOK_FASTCALL PDGetLastModificationTime(const char* pPath) {
     struct stat statbuf;
 
-    if (stat(pPath, &statbuf) == -1) {
+    if (stat(LOADTIF_PATH(pPath), &statbuf) == -1) {
         return 0;
     }
     return (int)statbuf.st_mtime;
@@ -818,7 +836,7 @@ int C2_HOOK_FASTCALL PDGetLastModificationTime(const char* pPath) {
 int C2_HOOK_FASTCALL PDFileExists(const char *pPath) {
     struct stat statbuf;
 
-    return stat(pPath, &statbuf) == 0;
+    return stat(LOADTIF_PATH(pPath), &statbuf) == 0;
 }
 
 /* rec2 runtime fix, no original counterpart: CARMA2_HW's statically linked libtiff never had default

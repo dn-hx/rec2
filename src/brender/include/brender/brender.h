@@ -10,6 +10,13 @@ extern struct br_font* BrFontFixed3x5;
 extern struct br_font* BrFontProp4x6;
 extern struct br_font* BrFontProp7x9;
 
+#ifndef _WIN32
+#include <stdio.h>
+/* The game data is written for Windows, where file names ignore case. These resolve a path ignoring case. */
+extern int BrResolvePathIgnoringCase(const char* pPath, char* pResolved, size_t pSize);
+extern FILE* BrFopenIgnoringCase(const char* pPath, const char* pMode);
+#endif
+
 extern br_error C2_HOOK_CDECL BrDevBeginVar(br_pixelmap** ppm, const char* setup_string, ...);
 
 // BrActor

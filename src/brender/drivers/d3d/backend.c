@@ -116,10 +116,10 @@ DDPIXELFORMAT gAttached_surface_pixel_format;
 int gPixel_format_is_xrgb1555;
 
 // GLOBAL: D3D 0x10015888
-int gDisplay_width_10015888;
+int gDisplay_width_10015888 = 640;
 
 // GLOBAL: D3D 0x1001588c
-int gDisplay_height_1001588c;
+int gDisplay_height_1001588c = 480;
 
 // GLOBAL: D3D 0x10037cc0
 int gDisplay_width_10037cc0;

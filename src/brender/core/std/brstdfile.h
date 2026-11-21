@@ -7,6 +7,13 @@
 
 extern br_filesystem* _BrDefaultFilesystem;
 
+#ifndef _WIN32
+#include <stdio.h>
+/* The game data is written for Windows, where file names ignore case. These resolve a path ignoring case. */
+int BrResolvePathIgnoringCase(const char* pPath, char* pResolved, size_t pSize);
+FILE* BrFopenIgnoringCase(const char* pPath, const char* pMode);
+#endif
+
 br_uint_32 C2_HOOK_CDECL BrStdioAttributes(void);
 
 void* C2_HOOK_CDECL BrStdioOpenRead(const char* name, br_size_t n_magics, br_mode_test_cbfn* identify, int* mode_result);
