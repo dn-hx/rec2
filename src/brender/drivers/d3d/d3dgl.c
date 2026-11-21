@@ -590,6 +590,44 @@ static void upload_texture(d3dgl_object* tex) {
             }
         }
     }
+    {
+        /* Debugging aid: REC2_DUMP_TEX=<handle> writes that texture's colour and alpha as PPM files */
+        static int dump_handle = -2;
+
+        if (dump_handle == -2) {
+            const char* text = getenv("REC2_DUMP_TEX");
+
+            dump_handle = (text != NULL) ? atoi(text) : -1;
+        }
+        if (dump_handle >= 0 && (DWORD)dump_handle == tex->handle) {
+            char name[64];
+            FILE* f;
+            DWORD i;
+
+            snprintf(name, sizeof(name), "tex_%u_rgb.ppm", (unsigned)tex->handle);
+            f = fopen(name, "wb");
+            if (f != NULL) {
+                fprintf(f, "P6\n%u %u\n255\n", (unsigned)tex->width, (unsigned)tex->height);
+                for (i = 0; i < tex->width * tex->height; i++) {
+                    fwrite(rgba + 4 * i, 1, 3, f);
+                }
+                fclose(f);
+            }
+            snprintf(name, sizeof(name), "tex_%u_alpha.ppm", (unsigned)tex->handle);
+            f = fopen(name, "wb");
+            if (f != NULL) {
+                fprintf(f, "P6\n%u %u\n255\n", (unsigned)tex->width, (unsigned)tex->height);
+                for (i = 0; i < tex->width * tex->height; i++) {
+                    fputc(rgba[4 * i + 3], f);
+                    fputc(rgba[4 * i + 3], f);
+                    fputc(rgba[4 * i + 3], f);
+                }
+                fclose(f);
+            }
+            fprintf(stderr, "d3dgl: dumped texture %u (%ux%u pf r=%04x g=%04x b=%04x a=%04x key=%d)\n", (unsigned)tex->handle, (unsigned)tex->width,
+                (unsigned)tex->height, (unsigned)tex->pf.dwRBitMask, (unsigned)tex->pf.dwGBitMask, (unsigned)tex->pf.dwBBitMask, (unsigned)tex->pf.dwRGBAlphaBitMask, tex->has_key);
+        }
+    }
     if (tex->gl_tex == 0) {
         p_glGenTextures(1, &tex->gl_tex);
     }
@@ -1455,11 +1493,11 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
                 min_z = tv->sz < min_z ? tv->sz : min_z;
                 max_z = tv->sz > max_z ? tv->sz : max_z;
             }
-            fprintf(stderr, "F%d draw type=%u n=%u tex=%u flat=%u blend=%u tmb=%u zen=%u zwr=%u x[%.0f..%.0f] y[%.0f..%.0f] z[%.3f..%.3f] first uv=%.2f,%.2f col=%08x\n",
+            fprintf(stderr, "F%d draw type=%u n=%u tex=%u flat=%u blend=%u tmb=%u zen=%u zwr=%u zfn=%u x[%.0f..%.0f] y[%.0f..%.0f] z[%.3f..%.3f] first uv=%.2f,%.2f col=%08x\n",
                 trace_frame, (unsigned)type, (unsigned)index_count, (unsigned)G.state[D3DRENDERSTATE_TEXTUREHANDLE],
                 (unsigned)(G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT), (unsigned)G.state[D3DRENDERSTATE_ALPHABLENDENABLE],
                 (unsigned)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND], (unsigned)G.state[D3DRENDERSTATE_ZENABLE], (unsigned)G.state[D3DRENDERSTATE_ZWRITEENABLE],
-                min_x, max_x, min_y, max_y, min_z, max_z, v[indices[0]].tu, v[indices[0]].tv, (unsigned)v[indices[0]].color);
+                (unsigned)G.state[D3DRENDERSTATE_ZFUNC], min_x, max_x, min_y, max_y, min_z, max_z, v[indices[0]].tu, v[indices[0]].tv, (unsigned)v[indices[0]].color);
         }
         if (draw_counter > 3000000 && draw_counter < 3040) {
             fprintf(stderr, "draw %d: type=%u indices=%u tex=%u flat=%u blend=%u tmb=%u cull=%u z=%u/%u\n", draw_counter, (unsigned)type,
@@ -1534,7 +1572,9 @@ HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWO
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glDepthMask(GL_TRUE);
     p_glClearColor(G.clear_color[0], G.clear_color[1], G.clear_color[2], 1.0f);
-    p_glClearDepth(1.0);
+    /* The driver's depth values grow towards the viewer (it tests with D3DCMP_GREATEREQUAL), so an empty depth
+     * buffer holds the smallest value. */
+    p_glClearDepth(0.0);
     if (count == 0) {
         p_glDisable(GL_SCISSOR_TEST);
         p_glClear(mask);
@@ -1582,6 +1622,7 @@ HRESULT d3dgl_tex_GetHandle(d3dgl_object* texture, LPDIRECT3DDEVICE2 device, LPD
         return D3DERR_GENERIC;
     }
     *handle = (D3DTEXTUREHANDLE)index;
+    texture->handle = (DWORD)index;
     return D3D_OK;
 }
 
