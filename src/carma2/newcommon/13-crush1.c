@@ -4810,7 +4810,9 @@ intptr_t C2_HOOK_FASTCALL CrushModels(br_actor* pActor, br_matrix34* pMat, void*
     }
     return 0;
 }
+#ifdef _WIN32
 extern void __cdecl srand(unsigned int pSeed);
+#endif
 
 // FUNCTION: CARMA2_HW 0x004321d0
 void C2_HOOK_FASTCALL BuckleTheBugger(tCar_spec* pCar, br_actor* pActor, br_vector3* pDirection, float pDistance, tU32 pMax_vertex, tU32 pField_0x50) {

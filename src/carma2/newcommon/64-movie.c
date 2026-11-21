@@ -1486,6 +1486,12 @@ void C2_HOOK_CDECL autoPatchThoseAddresses(void) {
     }
 }
 
+#ifndef _WIN32
+/* No QuickTime.qts outside Windows. */
+void* C2_HOOK_CDECL _QTLoadLibrary(void) {
+    return NULL;
+}
+#else
 // PARTIAL 49.81%: MSVC5 register allocation. Our body keeps the result in ebx, caches the
 // LoadLibraryA IAT in ebp and the GetModuleFileNameA IAT in esi, so the prologue pushes 4
 // callee-saved registers instead of 2 (esi/edi) and every [esp+N] operand is +8; the inlined
@@ -1530,6 +1536,7 @@ void* C2_HOOK_CDECL _QTLoadLibrary(void) {
     }
     return hModule;
 }
+#endif
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)

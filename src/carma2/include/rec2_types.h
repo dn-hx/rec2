@@ -1504,7 +1504,13 @@ typedef struct {
 typedef struct {
     tU32 fileSize;
     char filename[48];
+#if defined(__LP64__) || defined(_WIN64)
+    /* The .TWT file format has a 32-bit slot here. On 64-bit hosts it holds the
+     * offset of the file data from the start of the mounted header. */
+    tU32 dataOffset;
+#else
     tU8* data;
+#endif
 } tTwatFileHeader;
 
 typedef struct {
