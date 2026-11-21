@@ -1587,7 +1587,8 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
                     break;
                 }
                 uVar11 = uVar11 + 1;
-                pcVar4 = pcVar4 + 8;
+                /* the original stride is sizeof(tPed_form_actor_set): 8 on 32-bit, 16 on LP64 */
+                pcVar4 = pcVar4 + sizeof(tPed_form_actor_set);
             } while (uVar11 < uVar6);
         }
         if (uVar11 == uVar6) {
@@ -1611,11 +1612,12 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
                         break;
                     }
                     uVar6 = uVar6 + 1;
-                    pcVar4 = pcVar4 + 8;
+                    /* sizeof(tPed_form_boned_phys): 8 on 32-bit, 16 on LP64 */
+                    pcVar4 = pcVar4 + sizeof(tPed_form_boned_phys);
                 } while (uVar6 < form->max_boned_physicing_at_once);
             }
         } else {
-            pcVar4 = (char*)form->boned_physicing + pArg4 * 8;
+            pcVar4 = (char*)form->boned_physicing + pArg4 * sizeof(tPed_form_boned_phys);
             uVar6 = pArg4;
         }
         if (uVar6 != form->max_boned_physicing_at_once) {
@@ -1692,14 +1694,17 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
                     break;
                 }
                 pArg4 = pArg4 + 1;
-                pcVar4 = pcVar4 + 8;
+                /* sizeof(tPed_form_simple_phys): 8 on 32-bit, 16 on LP64. With the hardcoded 8 the
+                   scan returned 2*slot on 64-bit, so field_0x5 pointed one slot past the object
+                   SetCollisionObject had just initialised (actor still NULL) - the race crash. */
+                pcVar4 = pcVar4 + sizeof(tPed_form_simple_phys);
             } while (pArg4 < form->max_simple_physicing_at_once);
         }
         if (pArg4 == form->max_simple_physicing_at_once) {
             return 0x15;
         }
     } else {
-        pcVar4 = (char*)form->simple_physicing + pArg4 * 8;
+        pcVar4 = (char*)form->simple_physicing + pArg4 * sizeof(tPed_form_simple_phys);
     }
     iVar5 = SetCollisionObject(pCharacter, ((tPed_form_simple_phys*)pcVar4)->collision_info,
         form->actor_sets[pCharacter->field_0x4].actors[0], &personality->bb, &personality->centre_of_mass, 0, pArg3, 1, 0, NULL, NULL);
@@ -1720,7 +1725,7 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
                         break;
                     }
                     uVar6 = uVar6 + 1;
-                    pcVar4 = pcVar4 + 8;
+                    pcVar4 = pcVar4 + sizeof(tPed_form_boned_phys);
                 } while (uVar6 < uVar11);
             }
             if (uVar6 == uVar11) {
@@ -1735,7 +1740,7 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
                 if (((pCharacter->field_0xc & gPow2_array[iVar5]) != 0) && ((pCharacter->field_0x10 & gPow2_array[iVar5]) == 0)) {
                     cVar1 = pCharacter->field_0x6;
                     actor = form->actor_sets[pCharacter->field_0x4].actors[iVar5];
-                    obj = ((tPed_form_boned_phys*)((char*)form->boned_physicing + cVar1 * 8))->collision_infos[iVar5];
+                    obj = ((tPed_form_boned_phys*)((char*)form->boned_physicing + cVar1 * sizeof(tPed_form_boned_phys)))->collision_infos[iVar5];
                     iVar8 = SetCollisionObject(pCharacter, obj, actor, (void*)(*(int*)((char*)actor + 0x18) + 0x34), NULL, 3, pArg3, 1, 0, NULL, NULL);
                     if (iVar8 == 0) {
                         obj = NULL;
