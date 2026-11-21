@@ -29,6 +29,17 @@ void C2_HOOK_CDECL BrTVTemplateFree(br_tv_template* t) {
     BrResFree(t);
 }
 
+#if defined(__LP64__) || defined(_WIN64)
+/* Template conversion 3 copies one machine word in the 32-bit code, whatever the token holds. On 64-bit hosts
+ * pointers (pointers, objects, strings, vectors, matrices, lists) are wider than the scalar tokens. */
+static int TokenHoldsPointer(br_token pToken) {
+    br_token type;
+
+    type = BrTokenType(pToken);
+    return type == BRT_POINTER || type >= BRT_OBJECT;
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x0052d780
 br_error C2_HOOK_CDECL BrTokenValueQuery(br_uint_32* pvalue, br_uint_32* extra, br_size_t extra_size, br_token t, void* block, br_tv_template* template) {
     br_int_32 o;
@@ -46,6 +57,13 @@ br_error C2_HOOK_CDECL BrTokenValueQuery(br_uint_32* pvalue, br_uint_32* extra, 
     tep = template->map_query_entry[o];
     if (tep != NULL) {
         r = ValueQuery(&tv, (void**)&extra, &extra_size, block, tep);
+#if defined(__LP64__) || defined(_WIN64)
+        /* Pointer-valued tokens (pointers, objects, vectors, matrices, strings, lists) fill a whole pointer */
+        if (TokenHoldsPointer(t)) {
+            *(void**)pvalue = tv.v.p;
+            return r;
+        }
+#endif
         *pvalue = tv.v.u32;
         return r;
     }
@@ -195,7 +213,15 @@ br_error C2_HOOK_STDCALL ValueQuery(br_token_value* tv, void** pextra, br_size_t
         return custp->query(&tv->v.u32, pextra, pextra_size, block, tep);
     case 3:
         /* void* */
+#if defined(__LP64__) || defined(_WIN64)
+        if (TokenHoldsPointer(tep->token)) {
+            tv->v.p = *(void**)mem;
+        } else {
+            tv->v.u32 = *(br_uint_32*)mem;
+        }
+#else
         tv->v.u32 = *(br_uint_32*)mem;
+#endif
         break;
     case 4:
         /* vec2 (default=float) */
@@ -583,13 +609,17 @@ br_error C2_HOOK_CDECL BrTokenValueQueryAllSize(br_size_t* psize, void* block, b
 }
 
 // FUNCTION: CARMA2_HW 0x0052e5b0
-br_error C2_HOOK_CDECL BrTokenValueSet(void* mem, br_uint_32* pcombined_mask, br_token t, br_uint_32 value, br_tv_template* template) {
+br_error C2_HOOK_CDECL BrTokenValueSet(void* mem, br_uint_32* pcombined_mask, br_token t, uintptr_t value, br_tv_template* template) {
     br_int_32 o;
     br_error r;
     br_token_value tv;
 
     tv.t = t;
+#if defined(__LP64__) || defined(_WIN64)
+    tv.v.p = (void*)value;
+#else
     tv.v.u32 = value;
+#endif
     if (template->n_map_entries == 0) {
         templateMakeMap(template);
     }
@@ -623,7 +653,15 @@ br_error C2_HOOK_STDCALL ValueSet(void* block, br_token_value* tv, br_tv_templat
     switch (tep->conv) {
     case 3:
         /* void* */
+#if defined(__LP64__) || defined(_WIN64)
+        if (TokenHoldsPointer(tep->token)) {
+            *(void**)mem = tv->v.p;
+        } else {
+            *(br_uint_32*)mem = tv->v.u32;
+        }
+#else
         *(br_uint_32*)mem = tv->v.u32;
+#endif
         break;
     case 10:
         *(br_int_8*)mem = tv->v.i8;

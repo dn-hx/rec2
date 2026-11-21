@@ -30,6 +30,43 @@ void C2_HOOK_STDCALL BrDevLastBeginSet(br_pixelmap* pm) {
 }
 
 // FUNCTION: CARMA2_HW 0x00528d70
+#if defined(__LP64__) || defined(_WIN64)
+br_error C2_HOOK_CDECL BrDevBeginVar(br_pixelmap** ppm, const char* setup_string, ...) {
+    br_uint_32 i;
+    br_token_value tv[64];
+    br_token t;
+    br_token type;
+    va_list ap;
+
+    /* The 32-bit version reads the arguments straight off the stack. Here each value is read as the type of its token. */
+    va_start(ap, setup_string);
+    i = 0;
+    while (1) {
+        if (i == BR_ASIZE(tv)) {
+            BrFailure("Too many token value pairs");
+        }
+        t = va_arg(ap, br_token);
+        if (t == BR_NULL_TOKEN) {
+            break;
+        }
+        tv[i].t = t;
+        tv[i].v.p = NULL;
+        type = BrTokenType(t);
+        if (type == BRT_POINTER || type >= BRT_OBJECT) {
+            tv[i].v.p = va_arg(ap, void*);
+        } else if (type == BRT_FLOAT) {
+            tv[i].v.f = (br_float)va_arg(ap, double);
+        } else {
+            tv[i].v.u32 = va_arg(ap, br_uint_32);
+        }
+        i++;
+    }
+    va_end(ap);
+    tv[i].t = BR_NULL_TOKEN;
+    tv[i].v.p = NULL;
+    return BrDevBeginTV(ppm, setup_string, tv);
+}
+#else
 br_error C2_HOOK_CDECL BrDevBeginVar(br_pixelmap** ppm, const char* setup_string, ...) {
     br_uint_32 i;
     br_token_value tv[64];
@@ -55,6 +92,7 @@ br_error C2_HOOK_CDECL BrDevBeginVar(br_pixelmap** ppm, const char* setup_string
     tv[i].v.p = NULL;
     return BrDevBeginTV(ppm, setup_string, tv);
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x00528df0
 br_error C2_HOOK_CDECL BrDevBegin(br_pixelmap** ppm, const char* setup_string) {
