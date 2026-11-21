@@ -4,6 +4,7 @@
 
 #include <brender/brender.h>
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "c2_string.h"
@@ -1681,8 +1682,10 @@ void C2_HOOK_CDECL CloseD3D(void) {
         IDirectDraw_Release(gDirectDraw);
         gDirectDraw = NULL;
     }
+#ifdef _WIN32
     FreeLibrary(gModule_ddraw);
     ExitProcess(0);
+#endif
 }
 
 // FUNCTION: D3D 0x10005000

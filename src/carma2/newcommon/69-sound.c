@@ -154,7 +154,12 @@ void C2_HOOK_FASTCALL UsePathFileToDetermineIfFullInstallation(void) {
     char line1[80];
     char line2[80];
     char line3[80];
+#ifdef REC2_MATCHING
     char path_file[80];
+#else
+    /* The original's 80 bytes overflow for application paths longer than about 70 characters. */
+    tPath_name path_file;
+#endif
     FILE* fp;
 
     strcpy(path_file, gApplication_path);

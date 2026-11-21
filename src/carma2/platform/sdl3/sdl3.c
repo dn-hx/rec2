@@ -67,7 +67,8 @@ bool gIsFatalError;
 int gExit_code;
 br_diaghandler gPD_error_handler;
 int gGraf_spec_index;
-char* gRenderer = "glrend";
+/* The static D3D driver (brender_driver_d3d_native, drawing through OpenGL) names its device "3dfx_win". */
+char* gRenderer = "3dfx_win";
 int gUnknown_int_0074ca94;
 int gUnknown_int_0074cf48;
 tJoystick_info g_Joystick_infos[16];
@@ -578,6 +579,9 @@ void PDSaveOriginalPalette(void) {
 void PDInitScreen(void) {
 }
 
+extern br_device* C2_HOOK_CDECL BrDrv1D3DBegin(const char* arguments);
+extern br_error C2_HOOK_CDECL BrDevAddStatic(br_device** pdev, br_device_begin_fn* dev_begin, const char* args);
+
 void PDAllocateScreenAndBack(void) {
     dr_dprintf("PDAllocateScreenAndBack() - START...");
 
@@ -586,6 +590,7 @@ void PDAllocateScreenAndBack(void) {
     SSDXStart(gHWnd, 0, 1, SSDX_InitDirectSound);
 
     gNbPixelBits = 16;
+    BrDevAddStatic(NULL, BrDrv1D3DBegin, NULL);
     BrDevBeginVar(&gScreen, gRenderer,
         BRT_WINDOW_FULLSCREEN_B, 1,
         BRT_WINDOW_HANDLE_H, gHWnd,

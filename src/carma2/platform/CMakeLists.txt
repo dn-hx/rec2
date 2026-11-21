@@ -86,6 +86,7 @@ foreach(edition ${REC2_EDITIONS})
 
     if(REC2_PLATFORM_SDL3)
         find_package(SDL3 REQUIRED CONFIG)
+        target_link_libraries(c2_platform${edition} PRIVATE brender_driver_d3d_native${edition})
     endif()
 
     target_include_directories(c2_platform${edition}

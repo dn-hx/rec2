@@ -311,6 +311,49 @@ set_property(TARGET brender-brhost1-imp PROPERTY IMPORTED_IMPLIB "${CMAKE_CURREN
 
 if(WIN32)
     add_subdirectory(drivers/d3d)
+else()
+    # Outside Windows the D3D driver is linked statically. d3dgl.c implements the DirectDraw/Direct3D 5
+    # calls it makes (see d3dport.h) on top of OpenGL and SDL.
+    find_package(SDL3 REQUIRED CONFIG)
+    foreach(edition ${REC2_EDITIONS})
+        add_library(brender_driver_d3d_native${edition} STATIC
+            drivers/d3d/backend.c
+            drivers/d3d/d3dgl.c
+            drivers/d3d/devclut.c
+            drivers/d3d/device.c
+            drivers/d3d/devpixmp.c
+            drivers/d3d/devpmsys.c
+            drivers/d3d/driver.c
+            drivers/d3d/match.c
+            drivers/d3d/object.c
+            drivers/d3d/outfcty.c
+            drivers/d3d/plib.c
+            drivers/d3d/prim_l15.c
+            drivers/d3d/prim_p15.c
+            drivers/d3d/prim_t15.c
+            drivers/d3d/pstate.c
+            drivers/d3d/renderfuncs.c
+            drivers/d3d/sbuffer.c
+            drivers/d3d/texture.c
+            drivers/d3d/timestmp.c
+        )
+        target_include_directories(brender_driver_d3d_native${edition}
+            PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/drivers/d3d"
+        )
+        target_link_libraries(brender_driver_d3d_native${edition}
+            PRIVATE
+                brender-static${edition}
+                c2_hooks
+                SDL3::SDL3
+        )
+        target_compile_definitions(brender_driver_d3d_native${edition}
+            PRIVATE
+                BrDrv1Begin=BrDrv1D3DBegin
+                BASED_FLOAT
+        )
+    endforeach()
 endif()
 
 if(REC2_MATCHING)

@@ -1,0 +1,1499 @@
+/*
+ * DirectDraw / Direct3D 5 emulation over OpenGL and SDL, for the D3D BRender driver on non-Windows hosts.
+ *
+ * The driver draws pre-transformed screen-space triangles (D3DTLVERTEX) through IDirect3DDevice2 and does its
+ * 2D work by locking the back buffer of a DirectDraw surface. This file provides the objects behind the method
+ * names declared in d3dport.h:
+ *
+ *   - The back buffer is a 16-bit RGB565 CPU surface ("shadow") plus an RGBA8 OpenGL framebuffer. Locking the back
+ *     buffer reads the framebuffer back into the shadow only when 3D drawing happened since the last sync; writing
+ *     to the shadow marks it newer, and it is uploaded before the next 3D draw or flip. Consecutive 2D operations
+ *     therefore cost one readback and one upload in total.
+ *   - Textures keep a CPU copy in their original 16-bit format and are converted to RGBA8 (colour key to alpha 0)
+ *     when first used after a change.
+ *   - The OpenGL 3.2 core profile is used, so the same code runs on Mesa and on macOS.
+ */
+#ifndef _WIN32
+
+#include "d3dport.h"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+
+#define D3DGL_WIDTH 640
+#define D3DGL_HEIGHT 480
+#define D3DGL_MAX_HANDLES 4096
+
+const GUID IID_IDirectDraw2 = { 0xB3A6F3E0, 0x2B43, 0x11CF, { 0xA2, 0xDE, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56 } };
+const GUID IID_IDirect3D = { 0x3BBA0080, 0x2421, 0x11CF, { 0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56 } };
+const GUID IID_IDirect3D2 = { 0x6AAE1EC1, 0x662A, 0x11D0, { 0x88, 0x9D, 0x00, 0xAA, 0x00, 0xBB, 0xB7, 0x6A } };
+const GUID IID_IDirect3DTexture2 = { 0x93281502, 0x8CF8, 0x11D0, { 0x89, 0xAB, 0x00, 0xA0, 0xC9, 0x05, 0x41, 0x29 } };
+const GUID IID_IDirect3DRampDevice = { 0xF2086B20, 0x259F, 0x11CF, { 0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56 } };
+const GUID IID_IDirect3DMMXDevice = { 0x881949A1, 0xD6F3, 0x11D0, { 0x89, 0xAB, 0x00, 0xA0, 0xC9, 0x05, 0x41, 0x29 } };
+const GUID IID_IDirect3DHALDevice = { 0x84E63DE0, 0x46AA, 0x11CF, { 0x81, 0x6F, 0x00, 0x00, 0xC0, 0x20, 0x15, 0x6E } };
+
+enum {
+    KIND_DDRAW = 1,
+    KIND_SURFACE,
+    KIND_D3D,
+    KIND_DEVICE,
+    KIND_VIEWPORT,
+    KIND_MATERIAL
+};
+
+struct d3dgl_object {
+    int kind;
+    int refs;
+
+    /* surfaces and textures */
+    DWORD caps;
+    DWORD width;
+    DWORD height;
+    DDPIXELFORMAT pf;
+    uint8_t* pixels;
+    LONG pitch;
+    int is_primary;
+    int is_back;
+    int is_depth;
+    int is_texture;
+    int has_key;
+    DDCOLORKEY key;
+    unsigned gl_tex;
+    int gl_dirty;
+    DWORD handle;
+    struct d3dgl_object* back;
+    struct d3dgl_object* depth;
+
+    /* viewports and materials */
+    D3DVIEWPORT2 viewport;
+    D3DCOLORVALUE diffuse;
+};
+
+typedef struct {
+    float x, y, z, rhw;
+    uint8_t r, g, b, a;
+    float u, v;
+} tGLVertex;
+
+/* ---- OpenGL entry points, loaded through SDL ---- */
+
+#define GL_FUNCTIONS(X)                                                                                         \
+    X(void, glClear, (GLbitfield))                                                                              \
+    X(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat))                                                 \
+    X(void, glClearDepth, (GLdouble))                                                                           \
+    X(void, glViewport, (GLint, GLint, GLsizei, GLsizei))                                                       \
+    X(void, glScissor, (GLint, GLint, GLsizei, GLsizei))                                                        \
+    X(void, glEnable, (GLenum))                                                                                 \
+    X(void, glDisable, (GLenum))                                                                                \
+    X(void, glDepthFunc, (GLenum))                                                                              \
+    X(void, glDepthMask, (GLboolean))                                                                           \
+    X(void, glBlendFunc, (GLenum, GLenum))                                                                      \
+    X(void, glCullFace, (GLenum))                                                                               \
+    X(void, glFrontFace, (GLenum))                                                                              \
+    X(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*))                              \
+    X(void, glPixelStorei, (GLenum, GLint))                                                                     \
+    X(void, glGenTextures, (GLsizei, GLuint*))                                                                  \
+    X(void, glDeleteTextures, (GLsizei, const GLuint*))                                                         \
+    X(void, glBindTexture, (GLenum, GLuint))                                                                    \
+    X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*))         \
+    X(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*))      \
+    X(void, glTexParameteri, (GLenum, GLenum, GLint))                                                           \
+    X(void, glDrawArrays, (GLenum, GLint, GLsizei))                                                             \
+    X(GLuint, glCreateShader, (GLenum))                                                                         \
+    X(void, glShaderSource, (GLuint, GLsizei, const GLchar* const*, const GLint*))                              \
+    X(void, glCompileShader, (GLuint))                                                                          \
+    X(void, glGetShaderiv, (GLuint, GLenum, GLint*))                                                            \
+    X(void, glGetShaderInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*))                                           \
+    X(void, glDeleteShader, (GLuint))                                                                           \
+    X(GLuint, glCreateProgram, (void))                                                                          \
+    X(void, glAttachShader, (GLuint, GLuint))                                                                   \
+    X(void, glBindAttribLocation, (GLuint, GLuint, const GLchar*))                                              \
+    X(void, glLinkProgram, (GLuint))                                                                            \
+    X(void, glGetProgramiv, (GLuint, GLenum, GLint*))                                                           \
+    X(void, glGetProgramInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*))                                          \
+    X(void, glUseProgram, (GLuint))                                                                             \
+    X(GLint, glGetUniformLocation, (GLuint, const GLchar*))                                                     \
+    X(void, glUniform1i, (GLint, GLint))                                                                        \
+    X(void, glUniform1f, (GLint, GLfloat))                                                                      \
+    X(void, glUniform2f, (GLint, GLfloat, GLfloat))                                                             \
+    X(void, glGenVertexArrays, (GLsizei, GLuint*))                                                              \
+    X(void, glBindVertexArray, (GLuint))                                                                        \
+    X(void, glGenBuffers, (GLsizei, GLuint*))                                                                   \
+    X(void, glBindBuffer, (GLenum, GLuint))                                                                     \
+    X(void, glBufferData, (GLenum, GLsizeiptr, const void*, GLenum))                                            \
+    X(void, glEnableVertexAttribArray, (GLuint))                                                                \
+    X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*))                    \
+    X(void, glGenFramebuffers, (GLsizei, GLuint*))                                                              \
+    X(void, glBindFramebuffer, (GLenum, GLuint))                                                                \
+    X(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint))                                    \
+    X(void, glGenRenderbuffers, (GLsizei, GLuint*))                                                             \
+    X(void, glBindRenderbuffer, (GLenum, GLuint))                                                               \
+    X(void, glRenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei))                                          \
+    X(void, glFramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint))                                        \
+    X(GLenum, glCheckFramebufferStatus, (GLenum))                                                               \
+    X(void, glActiveTexture, (GLenum))                                                                          \
+    X(void, glProvokingVertex, (GLenum))
+
+#define X(ret, name, args) static ret(*p_##name) args;
+GL_FUNCTIONS(X)
+#undef X
+
+/* ---- Renderer state ---- */
+
+static struct {
+    SDL_Window* window;
+    SDL_GLContext context;
+    int ready;
+    int failed;
+
+    GLuint fbo;
+    GLuint color_tex;
+    GLuint depth_rb;
+    GLuint vao;
+    GLuint vbo;
+    GLuint scene_prog;
+    GLuint present_prog;
+    GLuint white_tex;
+    GLint u_size;
+    GLint u_textured;
+    GLint u_keyed;
+    GLint u_flat;
+    GLint u_blendmode;
+    GLint u_specular;
+
+    d3dgl_object* primary;
+    d3dgl_object* back;
+    uint16_t* shadow;       /* RGB565 copy of the framebuffer, the back buffer's pixels */
+    int shadow_valid;       /* the shadow matches the framebuffer */
+    int gpu_stale;          /* the shadow was written and is newer than the framebuffer */
+
+    DWORD state[64];
+    d3dgl_object* handles[D3DGL_MAX_HANDLES];
+    int count_handles;
+    float clear_color[4];
+    DWORD background_handle;
+    D3DVIEWPORT2 viewport;
+    tGLVertex* vertex_buffer;
+    int vertex_buffer_size;
+} G;
+
+static int find_handle(d3dgl_object* obj) {
+    int i;
+
+    for (i = 1; i <= G.count_handles; i++) {
+        if (G.handles[i] == obj) {
+            return i;
+        }
+    }
+    if (G.count_handles + 1 >= D3DGL_MAX_HANDLES) {
+        return 0;
+    }
+    G.count_handles += 1;
+    G.handles[G.count_handles] = obj;
+    return G.count_handles;
+}
+
+static void forget_handle(d3dgl_object* obj) {
+    int i;
+
+    for (i = 1; i <= G.count_handles; i++) {
+        if (G.handles[i] == obj) {
+            G.handles[i] = NULL;
+        }
+    }
+}
+
+HWND d3dgl_get_window(void) {
+    int count;
+    SDL_Window** windows;
+
+    if (G.window == NULL) {
+        windows = SDL_GetWindows(&count);
+        if (windows != NULL && count > 0) {
+            G.window = windows[0];
+        }
+        SDL_free(windows);
+    }
+    return G.window;
+}
+
+/* ---- Shaders and GL setup ---- */
+
+static const char* kSceneVertex =
+    "#version 150\n"
+    "in vec4 a_pos;\n"
+    "in vec4 a_col;\n"
+    "in vec2 a_uv;\n"
+    "uniform vec2 u_size;\n"
+    "out vec4 v_col;\n"
+    "flat out vec4 v_colf;\n"
+    "out vec2 v_uv;\n"
+    "void main() {\n"
+    "    float w = a_pos.w > 1e-9 ? 1.0 / a_pos.w : 1e9;\n"
+    "    vec2 ndc = vec2(a_pos.x / u_size.x * 2.0 - 1.0, a_pos.y / u_size.y * 2.0 - 1.0);\n"
+    "    float z = a_pos.z * 2.0 - 1.0;\n"
+    "    gl_Position = vec4(ndc * w, z * w, w);\n"
+    "    v_col = a_col;\n"
+    "    v_colf = a_col;\n"
+    "    v_uv = a_uv;\n"
+    "}\n";
+
+static const char* kSceneFragment =
+    "#version 150\n"
+    "in vec4 v_col;\n"
+    "flat in vec4 v_colf;\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_tex;\n"
+    "uniform int u_textured;\n"
+    "uniform int u_keyed;\n"
+    "uniform int u_flat;\n"
+    "uniform int u_blendmode;\n"
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    vec4 c = (u_flat != 0) ? v_colf : v_col;\n"
+    "    if (u_textured != 0) {\n"
+    "        vec4 t = texture(u_tex, v_uv);\n"
+    "        if (u_keyed != 0 && t.a < 0.5) {\n"
+    "            discard;\n"
+    "        }\n"
+    "        if (u_blendmode == 1) {\n"
+    "            c = t;\n"
+    "        } else if (u_blendmode == 2) {\n"
+    "            c = vec4(c.rgb * t.rgb, t.a);\n"
+    "        } else if (u_blendmode == 3) {\n"
+    "            c = vec4(t.rgb * t.a + c.rgb * (1.0 - t.a), c.a);\n"
+    "        } else if (u_blendmode == 4) {\n"
+    "            c = c * t;\n"
+    "        } else {\n"
+    "            c = t;\n"
+    "        }\n"
+    "    }\n"
+    "    o_color = c;\n"
+    "}\n";
+
+static const char* kPresentVertex =
+    "#version 150\n"
+    "out vec2 v_uv;\n"
+    "void main() {\n"
+    "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+    "    v_uv = p;\n"
+    "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+
+static const char* kPresentFragment =
+    "#version 150\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_tex;\n"
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    o_color = vec4(texture(u_tex, vec2(v_uv.x, 1.0 - v_uv.y)).rgb, 1.0);\n"
+    "}\n";
+
+static GLuint compile_shader(GLenum type, const char* source) {
+    GLuint shader;
+    GLint ok;
+    char log[1024];
+
+    shader = p_glCreateShader(type);
+    p_glShaderSource(shader, 1, &source, NULL);
+    p_glCompileShader(shader);
+    p_glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        p_glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+        fprintf(stderr, "d3dgl: shader compile failed: %s\n", log);
+        return 0;
+    }
+    return shader;
+}
+
+static GLuint link_program(const char* vertex_source, const char* fragment_source, int with_attributes) {
+    GLuint vs;
+    GLuint fs;
+    GLuint program;
+    GLint ok;
+    char log[1024];
+
+    vs = compile_shader(GL_VERTEX_SHADER, vertex_source);
+    fs = compile_shader(GL_FRAGMENT_SHADER, fragment_source);
+    if (vs == 0 || fs == 0) {
+        return 0;
+    }
+    program = p_glCreateProgram();
+    p_glAttachShader(program, vs);
+    p_glAttachShader(program, fs);
+    if (with_attributes) {
+        p_glBindAttribLocation(program, 0, "a_pos");
+        p_glBindAttribLocation(program, 1, "a_col");
+        p_glBindAttribLocation(program, 2, "a_uv");
+    }
+    p_glLinkProgram(program);
+    p_glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        p_glGetProgramInfoLog(program, sizeof(log), NULL, log);
+        fprintf(stderr, "d3dgl: program link failed: %s\n", log);
+        return 0;
+    }
+    p_glDeleteShader(vs);
+    p_glDeleteShader(fs);
+    return program;
+}
+
+static int load_gl_functions(void) {
+    int missing = 0;
+
+#define X(ret, name, args)                                                  \
+    p_##name = (ret(*) args)SDL_GL_GetProcAddress(#name);                   \
+    if (p_##name == NULL) {                                                 \
+        fprintf(stderr, "d3dgl: missing OpenGL function %s\n", #name);      \
+        missing += 1;                                                       \
+    }
+    GL_FUNCTIONS(X)
+#undef X
+    return missing == 0;
+}
+
+static void reset_render_state(void) {
+    int i;
+
+    for (i = 0; i < 64; i++) {
+        G.state[i] = 0;
+    }
+    G.state[D3DRENDERSTATE_TEXTUREHANDLE] = 0;
+    G.state[D3DRENDERSTATE_ZENABLE] = 1;
+    G.state[D3DRENDERSTATE_ZWRITEENABLE] = 1;
+    G.state[D3DRENDERSTATE_SHADEMODE] = D3DSHADE_GOURAUD;
+    G.state[D3DRENDERSTATE_CULLMODE] = D3DCULL_CCW;
+    G.state[D3DRENDERSTATE_ZFUNC] = D3DCMP_LESSEQUAL;
+    G.state[D3DRENDERSTATE_TEXTUREMAG] = 1;
+    G.state[D3DRENDERSTATE_TEXTUREMIN] = 1;
+    G.state[D3DRENDERSTATE_SRCBLEND] = 2;
+    G.state[D3DRENDERSTATE_DESTBLEND] = 1;
+    G.state[D3DRENDERSTATE_TEXTUREMAPBLEND] = 2;
+    G.state[D3DRENDERSTATE_ALPHABLENDENABLE] = 0;
+}
+
+static int ensure_gl(void) {
+    GLuint white;
+    GLenum status;
+    static const uint8_t kWhite[4] = { 255, 255, 255, 255 };
+
+    if (G.ready) {
+        return 1;
+    }
+    if (G.failed) {
+        return 0;
+    }
+    G.failed = 1;
+    d3dgl_get_window();
+    if (G.window == NULL) {
+        fprintf(stderr, "d3dgl: no SDL window to render into\n");
+        return 0;
+    }
+    G.context = SDL_GL_CreateContext(G.window);
+    if (G.context == NULL) {
+        fprintf(stderr, "d3dgl: SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+        return 0;
+    }
+    if (!load_gl_functions()) {
+        return 0;
+    }
+    SDL_GL_SetSwapInterval(1);
+
+    G.scene_prog = link_program(kSceneVertex, kSceneFragment, 1);
+    G.present_prog = link_program(kPresentVertex, kPresentFragment, 0);
+    if (G.scene_prog == 0 || G.present_prog == 0) {
+        return 0;
+    }
+    G.u_size = p_glGetUniformLocation(G.scene_prog, "u_size");
+    G.u_textured = p_glGetUniformLocation(G.scene_prog, "u_textured");
+    G.u_keyed = p_glGetUniformLocation(G.scene_prog, "u_keyed");
+    G.u_flat = p_glGetUniformLocation(G.scene_prog, "u_flat");
+    G.u_blendmode = p_glGetUniformLocation(G.scene_prog, "u_blendmode");
+
+    p_glGenVertexArrays(1, &G.vao);
+    p_glBindVertexArray(G.vao);
+    p_glGenBuffers(1, &G.vbo);
+    p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
+    p_glEnableVertexAttribArray(0);
+    p_glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(tGLVertex), (const void*)offsetof(tGLVertex, x));
+    p_glEnableVertexAttribArray(1);
+    p_glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(tGLVertex), (const void*)offsetof(tGLVertex, r));
+    p_glEnableVertexAttribArray(2);
+    p_glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(tGLVertex), (const void*)offsetof(tGLVertex, u));
+
+    p_glGenTextures(1, &G.color_tex);
+    p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
+    p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, D3DGL_WIDTH, D3DGL_HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    p_glGenRenderbuffers(1, &G.depth_rb);
+    p_glBindRenderbuffer(GL_RENDERBUFFER, G.depth_rb);
+    p_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, D3DGL_WIDTH, D3DGL_HEIGHT);
+    p_glGenFramebuffers(1, &G.fbo);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, G.color_tex, 0);
+    p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, G.depth_rb);
+    status = p_glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr, "d3dgl: framebuffer incomplete (0x%x)\n", status);
+        return 0;
+    }
+
+    p_glGenTextures(1, &white);
+    p_glBindTexture(GL_TEXTURE_2D, white);
+    p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, kWhite);
+    G.white_tex = white;
+
+    p_glProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
+    p_glFrontFace(GL_CCW);
+    p_glDisable(GL_DITHER);
+    reset_render_state();
+    G.clear_color[3] = 1.0f;
+    G.viewport.dwWidth = D3DGL_WIDTH;
+    G.viewport.dwHeight = D3DGL_HEIGHT;
+
+    G.ready = 1;
+    G.failed = 0;
+    return 1;
+}
+
+/* ---- Pixel format helpers ---- */
+
+static void mask_info(DWORD mask, int* shift, int* bits) {
+    int s = 0;
+    int b = 0;
+
+    if (mask == 0) {
+        *shift = 0;
+        *bits = 0;
+        return;
+    }
+    while ((mask & 1) == 0) {
+        mask >>= 1;
+        s += 1;
+    }
+    while (mask & 1) {
+        mask >>= 1;
+        b += 1;
+    }
+    *shift = s;
+    *bits = b;
+}
+
+static uint8_t expand_channel(DWORD value, int bits) {
+    if (bits == 0) {
+        return 255;
+    }
+    if (bits >= 8) {
+        return (uint8_t)(value >> (bits - 8));
+    }
+    return (uint8_t)((value * 255) / ((1u << bits) - 1));
+}
+
+static uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
+    return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+}
+
+/* ---- Framebuffer synchronisation ---- */
+
+static void upload_shadow(void) {
+    int i;
+    uint8_t* rgba;
+
+    rgba = malloc(D3DGL_WIDTH * D3DGL_HEIGHT * 4);
+    if (rgba == NULL) {
+        return;
+    }
+    for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT; i++) {
+        uint16_t p = G.shadow[i];
+        rgba[4 * i + 0] = expand_channel((p >> 11) & 0x1f, 5);
+        rgba[4 * i + 1] = expand_channel((p >> 5) & 0x3f, 6);
+        rgba[4 * i + 2] = expand_channel(p & 0x1f, 5);
+        rgba[4 * i + 3] = 255;
+    }
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
+    p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    free(rgba);
+    G.gpu_stale = 0;
+}
+
+static void read_back_shadow(void) {
+    int i;
+    uint8_t* rgba;
+
+    rgba = malloc(D3DGL_WIDTH * D3DGL_HEIGHT * 4);
+    if (rgba == NULL) {
+        return;
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT; i++) {
+        G.shadow[i] = pack565(rgba[4 * i + 0], rgba[4 * i + 1], rgba[4 * i + 2]);
+    }
+    free(rgba);
+    G.shadow_valid = 1;
+}
+
+/* The framebuffer must be current before 3D drawing */
+static void make_gpu_current(void) {
+    if (G.gpu_stale) {
+        upload_shadow();
+    }
+}
+
+/* The shadow must be current before the CPU reads or writes the back buffer */
+static void make_shadow_current(void) {
+    if (!G.shadow_valid) {
+        read_back_shadow();
+    }
+}
+
+/* ---- Textures ---- */
+
+static void upload_texture(d3dgl_object* tex) {
+    int rs, rb, gs, gb, bs, bb, as, ab;
+    DWORD x;
+    DWORD y;
+    uint8_t* rgba;
+    const uint16_t* src;
+
+    if (tex->pixels == NULL || tex->width == 0 || tex->height == 0) {
+        return;
+    }
+    rgba = malloc((size_t)tex->width * tex->height * 4);
+    if (rgba == NULL) {
+        return;
+    }
+    mask_info(tex->pf.dwRBitMask, &rs, &rb);
+    mask_info(tex->pf.dwGBitMask, &gs, &gb);
+    mask_info(tex->pf.dwBBitMask, &bs, &bb);
+    mask_info(tex->pf.dwRGBAlphaBitMask, &as, &ab);
+    for (y = 0; y < tex->height; y++) {
+        src = (const uint16_t*)(tex->pixels + y * tex->pitch);
+        for (x = 0; x < tex->width; x++) {
+            DWORD p = src[x];
+            uint8_t* dst = rgba + 4 * ((size_t)y * tex->width + x);
+
+            dst[0] = expand_channel((p & tex->pf.dwRBitMask) >> rs, rb);
+            dst[1] = expand_channel((p & tex->pf.dwGBitMask) >> gs, gb);
+            dst[2] = expand_channel((p & tex->pf.dwBBitMask) >> bs, bb);
+            dst[3] = expand_channel((p & tex->pf.dwRGBAlphaBitMask) >> as, ab);
+            if (tex->has_key && p >= tex->key.dwColorSpaceLowValue && p <= tex->key.dwColorSpaceHighValue) {
+                dst[3] = 0;
+            }
+        }
+    }
+    if (tex->gl_tex == 0) {
+        p_glGenTextures(1, &tex->gl_tex);
+    }
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    p_glBindTexture(GL_TEXTURE_2D, tex->gl_tex);
+    p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)tex->width, (GLsizei)tex->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    free(rgba);
+    tex->gl_dirty = 0;
+}
+
+/* ---- Objects ---- */
+
+static d3dgl_object* new_object(int kind) {
+    d3dgl_object* obj;
+
+    obj = calloc(1, sizeof(*obj));
+    if (obj != NULL) {
+        obj->kind = kind;
+        obj->refs = 1;
+    }
+    return obj;
+}
+
+static void free_object(d3dgl_object* obj) {
+    forget_handle(obj);
+    if (obj->kind == KIND_SURFACE) {
+        if (obj->gl_tex != 0 && G.ready) {
+            p_glDeleteTextures(1, &obj->gl_tex);
+        }
+        if (obj == G.back) {
+            G.back = NULL;
+            G.shadow = NULL;
+        }
+        if (obj == G.primary) {
+            G.primary = NULL;
+        }
+        free(obj->pixels);
+    }
+    free(obj);
+}
+
+ULONG d3dgl_Release(d3dgl_object* obj) {
+    if (obj == NULL) {
+        return 0;
+    }
+    obj->refs -= 1;
+    if (obj->refs > 0) {
+        return (ULONG)obj->refs;
+    }
+    if (obj->kind == KIND_SURFACE && obj->is_primary) {
+        /* the primary surface owns its back buffer */
+        if (obj->back != NULL) {
+            d3dgl_Release(obj->back);
+            obj->back = NULL;
+        }
+    }
+    free_object(obj);
+    return 0;
+}
+
+HRESULT d3dgl_QueryInterface(d3dgl_object* obj, REFIID iid, LPVOID* out) {
+    if (obj == NULL || out == NULL) {
+        return DDERR_GENERIC;
+    }
+    if (obj->kind == KIND_DDRAW) {
+        if (memcmp(iid, &IID_IDirect3D, sizeof(GUID)) == 0 || memcmp(iid, &IID_IDirect3D2, sizeof(GUID)) == 0) {
+            d3dgl_object* d3d = new_object(KIND_D3D);
+
+            if (d3d == NULL) {
+                return DDERR_GENERIC;
+            }
+            *out = d3d;
+            return DD_OK;
+        }
+        if (memcmp(iid, &IID_IDirectDraw2, sizeof(GUID)) == 0) {
+            obj->refs += 1;
+            *out = obj;
+            return DD_OK;
+        }
+    }
+    if (obj->kind == KIND_SURFACE && memcmp(iid, &IID_IDirect3DTexture2, sizeof(GUID)) == 0) {
+        obj->refs += 1;
+        obj->is_texture = 1;
+        *out = obj;
+        return DD_OK;
+    }
+    return DDERR_UNSUPPORTED;
+}
+
+HRESULT d3dgl_DirectDrawCreate(GUID* guid, LPDIRECTDRAW* out, IUnknown* outer) {
+    d3dgl_object* dd;
+
+    (void)guid;
+    (void)outer;
+    dd = new_object(KIND_DDRAW);
+    if (dd == NULL) {
+        return DDERR_GENERIC;
+    }
+    *out = dd;
+    return DD_OK;
+}
+
+HRESULT d3dgl_DirectDrawEnumerateA(LPDDENUMCALLBACKA callback, LPVOID context) {
+    char name[] = "OpenGL";
+    char description[] = "OpenGL (SDL)";
+
+    callback(NULL, name, description, context);
+    return DD_OK;
+}
+
+/* ---- IDirectDraw ---- */
+
+HRESULT d3dgl_dd_GetCaps(d3dgl_object* dd, LPDDCAPS driver_caps, LPDDCAPS hel_caps) {
+    (void)dd;
+    driver_caps->dwCaps = 0;
+    driver_caps->dwCaps2 = 0;
+    hel_caps->dwCaps = 0;
+    hel_caps->dwCaps2 = 0;
+    return DD_OK;
+}
+
+HRESULT d3dgl_dd_SetCooperativeLevel(d3dgl_object* dd, HWND window, DWORD flags) {
+    (void)dd;
+    (void)flags;
+    if (window != NULL) {
+        G.window = window;
+    }
+    return DD_OK;
+}
+
+HRESULT d3dgl_dd_EnumDisplayModes(d3dgl_object* dd, DWORD flags, LPDDSURFACEDESC desc, LPVOID context, LPDDENUMMODESCALLBACK callback) {
+    DDSURFACEDESC mode;
+
+    (void)dd;
+    (void)flags;
+    (void)desc;
+    memset(&mode, 0, sizeof(mode));
+    mode.dwSize = sizeof(mode);
+    mode.dwFlags = DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    mode.dwWidth = D3DGL_WIDTH;
+    mode.dwHeight = D3DGL_HEIGHT;
+    mode.ddpfPixelFormat.dwSize = sizeof(mode.ddpfPixelFormat);
+    mode.ddpfPixelFormat.dwFlags = DDPF_RGB;
+    mode.ddpfPixelFormat.dwRGBBitCount = 16;
+    mode.ddpfPixelFormat.dwRBitMask = 0xf800;
+    mode.ddpfPixelFormat.dwGBitMask = 0x07e0;
+    mode.ddpfPixelFormat.dwBBitMask = 0x001f;
+    callback(&mode, context);
+    return DD_OK;
+}
+
+HRESULT d3dgl_dd_SetDisplayMode(d3dgl_object* dd, DWORD width, DWORD height, DWORD bpp, DWORD refresh, DWORD flags) {
+    (void)dd;
+    (void)width;
+    (void)height;
+    (void)bpp;
+    (void)refresh;
+    (void)flags;
+    return DD_OK;
+}
+
+HRESULT d3dgl_dd_FlipToGDISurface(d3dgl_object* dd) {
+    (void)dd;
+    return DD_OK;
+}
+
+static void fill_pixel_format_565(DDPIXELFORMAT* pf) {
+    memset(pf, 0, sizeof(*pf));
+    pf->dwSize = sizeof(*pf);
+    pf->dwFlags = DDPF_RGB;
+    pf->dwRGBBitCount = 16;
+    pf->dwRBitMask = 0xf800;
+    pf->dwGBitMask = 0x07e0;
+    pf->dwBBitMask = 0x001f;
+}
+
+HRESULT d3dgl_dd_CreateSurface(d3dgl_object* dd, LPDDSURFACEDESC desc, LPDIRECTDRAWSURFACE* out, IUnknown* outer) {
+    d3dgl_object* surface;
+
+    (void)dd;
+    (void)outer;
+    if (desc->ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) {
+        d3dgl_object* back;
+
+        if (!ensure_gl()) {
+            return DDERR_GENERIC;
+        }
+        surface = new_object(KIND_SURFACE);
+        back = new_object(KIND_SURFACE);
+        if (surface == NULL || back == NULL) {
+            return DDERR_GENERIC;
+        }
+        surface->is_primary = 1;
+        surface->caps = desc->ddsCaps.dwCaps;
+        surface->width = back->width = D3DGL_WIDTH;
+        surface->height = back->height = D3DGL_HEIGHT;
+        fill_pixel_format_565(&surface->pf);
+        fill_pixel_format_565(&back->pf);
+        back->is_back = 1;
+        back->caps = DDSCAPS_BACKBUFFER;
+        back->pitch = D3DGL_WIDTH * 2;
+        back->pixels = calloc(D3DGL_WIDTH * D3DGL_HEIGHT, 2);
+        if (back->pixels == NULL) {
+            return DDERR_GENERIC;
+        }
+        surface->back = back;
+        G.primary = surface;
+        G.back = back;
+        G.shadow = (uint16_t*)back->pixels;
+        G.shadow_valid = 1;
+        G.gpu_stale = 1;
+        *out = surface;
+        return DD_OK;
+    }
+
+    surface = new_object(KIND_SURFACE);
+    if (surface == NULL) {
+        return DDERR_GENERIC;
+    }
+    surface->caps = desc->ddsCaps.dwCaps;
+    surface->width = (desc->dwFlags & DDSD_WIDTH) ? desc->dwWidth : D3DGL_WIDTH;
+    surface->height = (desc->dwFlags & DDSD_HEIGHT) ? desc->dwHeight : D3DGL_HEIGHT;
+    if (desc->ddsCaps.dwCaps & DDSCAPS_ZBUFFER) {
+        surface->is_depth = 1;
+        *out = surface;
+        return DD_OK;
+    }
+    if (desc->dwFlags & DDSD_PIXELFORMAT) {
+        surface->pf = desc->ddpfPixelFormat;
+    } else {
+        fill_pixel_format_565(&surface->pf);
+    }
+    if (surface->pf.dwRGBBitCount != 16) {
+        free(surface);
+        return DDERR_UNSUPPORTED;
+    }
+    surface->is_texture = (desc->ddsCaps.dwCaps & DDSCAPS_TEXTURE) != 0;
+    surface->pitch = (LONG)(surface->width * 2);
+    surface->pixels = calloc((size_t)surface->width * surface->height, 2);
+    if (surface->pixels == NULL) {
+        free(surface);
+        return DDERR_GENERIC;
+    }
+    surface->gl_dirty = 1;
+    *out = surface;
+    return DD_OK;
+}
+
+/* ---- IDirectDrawSurface ---- */
+
+HRESULT d3dgl_surf_Lock(d3dgl_object* surface, LPRECT rect, LPDDSURFACEDESC desc, DWORD flags, HANDLE event) {
+    d3dgl_object* target = surface;
+
+    (void)rect;
+    (void)flags;
+    (void)event;
+    if (surface->is_primary && surface->back != NULL) {
+        target = surface->back;
+    }
+    if (target->pixels == NULL) {
+        return DDERR_GENERIC;
+    }
+    if (target == G.back) {
+        make_shadow_current();
+    }
+    memset(desc, 0, sizeof(*desc));
+    desc->dwSize = sizeof(*desc);
+    desc->dwFlags = DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH | DDSD_LPSURFACE | DDSD_PIXELFORMAT;
+    desc->dwWidth = target->width;
+    desc->dwHeight = target->height;
+    desc->lPitch = target->pitch;
+    desc->lpSurface = target->pixels;
+    desc->ddpfPixelFormat = target->pf;
+    return DD_OK;
+}
+
+HRESULT d3dgl_surf_Unlock(d3dgl_object* surface, LPVOID rect) {
+    d3dgl_object* target = surface;
+
+    (void)rect;
+    if (surface->is_primary && surface->back != NULL) {
+        target = surface->back;
+    }
+    if (target == G.back) {
+        G.gpu_stale = 1;
+        G.shadow_valid = 1;
+    } else {
+        target->gl_dirty = 1;
+    }
+    return DD_OK;
+}
+
+HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
+    d3dgl_object* target = surface;
+    DWORD y;
+    DWORD x;
+    uint16_t colour;
+
+    (void)src;
+    (void)src_rect;
+    if (!(flags & DDBLT_COLORFILL) || fx == NULL) {
+        return DDERR_UNSUPPORTED;
+    }
+    if (surface->is_primary && surface->back != NULL) {
+        target = surface->back;
+    }
+    if (target->pixels == NULL) {
+        return DDERR_UNSUPPORTED;
+    }
+    colour = (uint16_t)fx->dwFillColor;
+    if (dst_rect == NULL) {
+        for (y = 0; y < target->height; y++) {
+            uint16_t* row = (uint16_t*)(target->pixels + y * target->pitch);
+
+            for (x = 0; x < target->width; x++) {
+                row[x] = colour;
+            }
+        }
+        if (target == G.back) {
+            G.shadow_valid = 1;
+            G.gpu_stale = 1;
+        } else {
+            target->gl_dirty = 1;
+        }
+        return DD_OK;
+    }
+    if (target == G.back) {
+        make_shadow_current();
+    }
+    for (y = (DWORD)dst_rect->top; y < (DWORD)dst_rect->bottom && y < target->height; y++) {
+        uint16_t* row = (uint16_t*)(target->pixels + y * target->pitch);
+
+        for (x = (DWORD)dst_rect->left; x < (DWORD)dst_rect->right && x < target->width; x++) {
+            row[x] = colour;
+        }
+    }
+    if (target == G.back) {
+        G.gpu_stale = 1;
+    } else {
+        target->gl_dirty = 1;
+    }
+    return DD_OK;
+}
+
+HRESULT d3dgl_surf_SetColorKey(d3dgl_object* surface, DWORD flags, LPDDCOLORKEY key) {
+    (void)flags;
+    if (key == NULL) {
+        surface->has_key = 0;
+    } else {
+        surface->has_key = 1;
+        surface->key = *key;
+    }
+    surface->gl_dirty = 1;
+    return DD_OK;
+}
+
+HRESULT d3dgl_surf_Restore(d3dgl_object* surface) {
+    (void)surface;
+    return DD_OK;
+}
+
+HRESULT d3dgl_surf_GetPixelFormat(d3dgl_object* surface, LPDDPIXELFORMAT format) {
+    *format = surface->pf;
+    return DD_OK;
+}
+
+HRESULT d3dgl_surf_GetAttachedSurface(d3dgl_object* surface, LPDDSCAPS caps, LPDIRECTDRAWSURFACE* out) {
+    if ((caps->dwCaps & DDSCAPS_BACKBUFFER) && surface->back != NULL) {
+        surface->back->refs += 1;
+        *out = surface->back;
+        return DD_OK;
+    }
+    return DDERR_GENERIC;
+}
+
+HRESULT d3dgl_surf_AddAttachedSurface(d3dgl_object* surface, LPDIRECTDRAWSURFACE attached) {
+    surface->depth = attached;
+    return DD_OK;
+}
+
+HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surface, DWORD flags) {
+    int window_width;
+    int window_height;
+    float scale;
+    int view_width;
+    int view_height;
+
+    (void)surface;
+    (void)override_surface;
+    (void)flags;
+    if (!G.ready) {
+        return DDERR_GENERIC;
+    }
+    make_gpu_current();
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    SDL_GetWindowSizeInPixels(G.window, &window_width, &window_height);
+    p_glDisable(GL_SCISSOR_TEST);
+    p_glDisable(GL_DEPTH_TEST);
+    p_glDisable(GL_BLEND);
+    p_glDisable(GL_CULL_FACE);
+    p_glViewport(0, 0, window_width, window_height);
+    p_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    p_glClear(GL_COLOR_BUFFER_BIT);
+
+    /* keep the 4:3 picture and letterbox it */
+    scale = (float)window_width / D3DGL_WIDTH;
+    if ((float)window_height / D3DGL_HEIGHT < scale) {
+        scale = (float)window_height / D3DGL_HEIGHT;
+    }
+    view_width = (int)(D3DGL_WIDTH * scale);
+    view_height = (int)(D3DGL_HEIGHT * scale);
+    p_glViewport((window_width - view_width) / 2, (window_height - view_height) / 2, view_width, view_height);
+    p_glUseProgram(G.present_prog);
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
+    p_glBindVertexArray(G.vao);
+    p_glDrawArrays(GL_TRIANGLES, 0, 3);
+    SDL_GL_SwapWindow(G.window);
+    return DD_OK;
+}
+
+/* ---- IDirect3D ---- */
+
+static void describe_device(D3DDEVICEDESC* desc, int hardware) {
+    memset(desc, 0, sizeof(*desc));
+    desc->dwSize = sizeof(*desc);
+    if (hardware) {
+        desc->dwFlags = D3DDD_COLORMODEL | D3DDD_DEVCAPS | D3DDD_TRICAPS | D3DDD_DEVICEZBUFFERBITDEPTH;
+        desc->dcmColorModel = 2; /* D3DCOLOR_RGB */
+    } else {
+        desc->dwFlags = D3DDD_TRICAPS | D3DDD_DEVICEZBUFFERBITDEPTH;
+        desc->dcmColorModel = 0;
+    }
+    desc->dpcTriCaps.dwSize = sizeof(desc->dpcTriCaps);
+    desc->dpcTriCaps.dwTextureCaps = D3DPTEXTURECAPS_PERSPECTIVE | D3DPTEXTURECAPS_ALPHA | D3DPTEXTURECAPS_TRANSPARENCY;
+    desc->dwDeviceRenderBitDepth = 0x400;
+    desc->dwDeviceZBufferBitDepth = DDBD_16 | DDBD_24 | DDBD_32;
+    desc->dwMaxBufferSize = 0;
+    desc->dwMaxVertexCount = 65535;
+    desc->dwMinTextureWidth = 1;
+    desc->dwMinTextureHeight = 1;
+    desc->dwMaxTextureWidth = 2048;
+    desc->dwMaxTextureHeight = 2048;
+}
+
+HRESULT d3dgl_d3d_EnumDevices(d3dgl_object* d3d, LPD3DENUMDEVICESCALLBACK callback, LPVOID context) {
+    D3DDEVICEDESC hardware;
+    D3DDEVICEDESC software;
+    GUID guid = IID_IDirect3DHALDevice;
+    char name[] = "OpenGL";
+    char description[] = "OpenGL (SDL)";
+
+    (void)d3d;
+    describe_device(&hardware, 1);
+    describe_device(&software, 0);
+    callback(&guid, description, name, &hardware, &software, context);
+    return D3D_OK;
+}
+
+HRESULT d3dgl_d3d_CreateDevice(d3dgl_object* d3d, REFCLSID guid, LPDIRECTDRAWSURFACE surface, LPDIRECT3DDEVICE2* out) {
+    d3dgl_object* device;
+
+    (void)d3d;
+    (void)guid;
+    (void)surface;
+    if (!ensure_gl()) {
+        return D3DERR_GENERIC;
+    }
+    device = new_object(KIND_DEVICE);
+    if (device == NULL) {
+        return D3DERR_GENERIC;
+    }
+    *out = device;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_d3d_CreateViewport(d3dgl_object* d3d, LPDIRECT3DVIEWPORT2* out, IUnknown* outer) {
+    d3dgl_object* viewport;
+
+    (void)d3d;
+    (void)outer;
+    viewport = new_object(KIND_VIEWPORT);
+    if (viewport == NULL) {
+        return D3DERR_GENERIC;
+    }
+    *out = viewport;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_d3d_CreateMaterial(d3dgl_object* d3d, LPDIRECT3DMATERIAL2* out, IUnknown* outer) {
+    d3dgl_object* material;
+
+    (void)d3d;
+    (void)outer;
+    material = new_object(KIND_MATERIAL);
+    if (material == NULL) {
+        return D3DERR_GENERIC;
+    }
+    *out = material;
+    return D3D_OK;
+}
+
+/* ---- IDirect3DDevice2 ---- */
+
+HRESULT d3dgl_dev_BeginScene(d3dgl_object* device) {
+    (void)device;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_dev_EndScene(d3dgl_object* device) {
+    (void)device;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_dev_SetCurrentViewport(d3dgl_object* device, LPDIRECT3DVIEWPORT2 viewport) {
+    (void)device;
+    (void)viewport;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_dev_AddViewport(d3dgl_object* device, LPDIRECT3DVIEWPORT2 viewport) {
+    (void)device;
+    (void)viewport;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_dev_EnumTextureFormats(d3dgl_object* device, LPD3DENUMTEXTUREFORMATSCALLBACK callback, LPVOID context) {
+    DDSURFACEDESC desc;
+
+    (void)device;
+    memset(&desc, 0, sizeof(desc));
+    desc.dwSize = sizeof(desc);
+    desc.dwFlags = DDSD_PIXELFORMAT;
+    desc.ddpfPixelFormat.dwSize = sizeof(desc.ddpfPixelFormat);
+    desc.ddpfPixelFormat.dwRGBBitCount = 16;
+
+    /* RGB555 */
+    desc.ddpfPixelFormat.dwFlags = DDPF_RGB;
+    desc.ddpfPixelFormat.dwRBitMask = 0x7c00;
+    desc.ddpfPixelFormat.dwGBitMask = 0x03e0;
+    desc.ddpfPixelFormat.dwBBitMask = 0x001f;
+    desc.ddpfPixelFormat.dwRGBAlphaBitMask = 0;
+    callback(&desc, context);
+
+    /* RGB565 */
+    desc.ddpfPixelFormat.dwRBitMask = 0xf800;
+    desc.ddpfPixelFormat.dwGBitMask = 0x07e0;
+    desc.ddpfPixelFormat.dwBBitMask = 0x001f;
+    callback(&desc, context);
+
+    /* ARGB4444 */
+    desc.ddpfPixelFormat.dwFlags = DDPF_RGB | DDPF_ALPHAPIXELS;
+    desc.ddpfPixelFormat.dwRBitMask = 0x0f00;
+    desc.ddpfPixelFormat.dwGBitMask = 0x00f0;
+    desc.ddpfPixelFormat.dwBBitMask = 0x000f;
+    desc.ddpfPixelFormat.dwRGBAlphaBitMask = 0xf000;
+    callback(&desc, context);
+    return D3D_OK;
+}
+
+HRESULT d3dgl_dev_SetRenderState(d3dgl_object* device, D3DRENDERSTATETYPE type, DWORD value) {
+    (void)device;
+    if (type < 64) {
+        G.state[type] = value;
+    }
+    return D3D_OK;
+}
+
+static GLenum blend_factor(DWORD d3d_value, GLenum fallback) {
+    switch (d3d_value) {
+    case 1:
+        return GL_ZERO;
+    case 2:
+        return GL_ONE;
+    case 3:
+        return GL_SRC_COLOR;
+    case 4:
+        return GL_ONE_MINUS_SRC_COLOR;
+    case 5:
+        return GL_SRC_ALPHA;
+    case 6:
+        return GL_ONE_MINUS_SRC_ALPHA;
+    case 7:
+        return GL_DST_ALPHA;
+    case 8:
+        return GL_ONE_MINUS_DST_ALPHA;
+    case 9:
+        return GL_DST_COLOR;
+    case 10:
+        return GL_ONE_MINUS_DST_COLOR;
+    case 11:
+        return GL_SRC_ALPHA_SATURATE;
+    default:
+        return fallback;
+    }
+}
+
+static GLenum compare_function(DWORD d3d_value) {
+    switch (d3d_value) {
+    case D3DCMP_NEVER:
+        return GL_NEVER;
+    case D3DCMP_LESS:
+        return GL_LESS;
+    case D3DCMP_EQUAL:
+        return GL_EQUAL;
+    case D3DCMP_GREATER:
+        return GL_GREATER;
+    case D3DCMP_NOTEQUAL:
+        return GL_NOTEQUAL;
+    case D3DCMP_GREATEREQUAL:
+        return GL_GEQUAL;
+    case D3DCMP_ALWAYS:
+        return GL_ALWAYS;
+    case D3DCMP_LESSEQUAL:
+    default:
+        return GL_LEQUAL;
+    }
+}
+
+static void apply_render_state(void) {
+    d3dgl_object* texture;
+    DWORD handle;
+    int textured = 0;
+    int keyed = 0;
+
+    p_glUseProgram(G.scene_prog);
+    p_glUniform2f(G.u_size, (GLfloat)D3DGL_WIDTH, (GLfloat)D3DGL_HEIGHT);
+
+    if (G.state[D3DRENDERSTATE_ZENABLE]) {
+        p_glEnable(GL_DEPTH_TEST);
+    } else {
+        p_glDisable(GL_DEPTH_TEST);
+    }
+    p_glDepthMask(G.state[D3DRENDERSTATE_ZWRITEENABLE] ? GL_TRUE : GL_FALSE);
+    p_glDepthFunc(compare_function(G.state[D3DRENDERSTATE_ZFUNC]));
+
+    /* The picture is rendered with y pointing down the framebuffer, which mirrors the winding */
+    switch (G.state[D3DRENDERSTATE_CULLMODE]) {
+    case D3DCULL_CW:
+        p_glEnable(GL_CULL_FACE);
+        p_glCullFace(GL_FRONT);
+        break;
+    case D3DCULL_CCW:
+        p_glEnable(GL_CULL_FACE);
+        p_glCullFace(GL_BACK);
+        break;
+    default:
+        p_glDisable(GL_CULL_FACE);
+        break;
+    }
+
+    if (G.state[D3DRENDERSTATE_ALPHABLENDENABLE]) {
+        p_glEnable(GL_BLEND);
+        p_glBlendFunc(blend_factor(G.state[D3DRENDERSTATE_SRCBLEND], GL_ONE), blend_factor(G.state[D3DRENDERSTATE_DESTBLEND], GL_ZERO));
+    } else {
+        p_glDisable(GL_BLEND);
+    }
+
+    p_glUniform1i(G.u_flat, G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT);
+
+    handle = G.state[D3DRENDERSTATE_TEXTUREHANDLE];
+    texture = (handle != 0 && handle <= (DWORD)G.count_handles) ? G.handles[handle] : NULL;
+    p_glActiveTexture(GL_TEXTURE0);
+    if (texture != NULL && texture->kind == KIND_SURFACE && texture->pixels != NULL) {
+        GLint filter;
+
+        if (texture->gl_dirty || texture->gl_tex == 0) {
+            upload_texture(texture);
+        }
+        p_glBindTexture(GL_TEXTURE_2D, texture->gl_tex);
+        filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2) ? GL_LINEAR : GL_NEAREST;
+        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        filter = (G.state[D3DRENDERSTATE_TEXTUREMIN] == 2) ? GL_LINEAR : GL_NEAREST;
+        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        textured = 1;
+        keyed = texture->has_key;
+    } else {
+        p_glBindTexture(GL_TEXTURE_2D, G.white_tex);
+    }
+    p_glUniform1i(G.u_textured, textured);
+    p_glUniform1i(G.u_keyed, keyed);
+    p_glUniform1i(G.u_blendmode, (GLint)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND]);
+}
+
+static void put_vertex(tGLVertex* out, const D3DTLVERTEX* in) {
+    out->x = in->sx;
+    out->y = in->sy;
+    out->z = in->sz;
+    out->rhw = in->rhw;
+    out->r = (uint8_t)(in->color >> 16);
+    out->g = (uint8_t)(in->color >> 8);
+    out->b = (uint8_t)(in->color);
+    out->a = (uint8_t)(in->color >> 24);
+    out->u = in->tu;
+    out->v = in->tv;
+}
+
+HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
+    const D3DTLVERTEX* v = vertices;
+    DWORD i;
+    int out_count = 0;
+    int needed;
+    GLenum mode = GL_TRIANGLES;
+
+    (void)device;
+    (void)vertex_type;
+    (void)vertex_count;
+    (void)flags;
+    if (!G.ready || index_count == 0) {
+        return D3D_OK;
+    }
+    needed = (int)(index_count * 3);
+    if (G.vertex_buffer_size < needed) {
+        free(G.vertex_buffer);
+        G.vertex_buffer = malloc(sizeof(tGLVertex) * needed);
+        G.vertex_buffer_size = G.vertex_buffer != NULL ? needed : 0;
+        if (G.vertex_buffer == NULL) {
+            return D3DERR_GENERIC;
+        }
+    }
+
+    switch (type) {
+    case D3DPT_TRIANGLELIST:
+        for (i = 0; i + 2 < index_count; i += 3) {
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i]]);
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i + 1]]);
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i + 2]]);
+        }
+        break;
+    case D3DPT_TRIANGLEFAN:
+        for (i = 1; i + 1 < index_count; i++) {
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[0]]);
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i]]);
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i + 1]]);
+        }
+        break;
+    case D3DPT_TRIANGLESTRIP:
+        for (i = 0; i + 2 < index_count; i++) {
+            if (i & 1) {
+                put_vertex(&G.vertex_buffer[out_count++], &v[indices[i + 1]]);
+                put_vertex(&G.vertex_buffer[out_count++], &v[indices[i]]);
+            } else {
+                put_vertex(&G.vertex_buffer[out_count++], &v[indices[i]]);
+                put_vertex(&G.vertex_buffer[out_count++], &v[indices[i + 1]]);
+            }
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i + 2]]);
+        }
+        break;
+    case D3DPT_LINELIST:
+        mode = GL_LINES;
+        for (i = 0; i < index_count; i++) {
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i]]);
+        }
+        break;
+    case D3DPT_LINESTRIP:
+        mode = GL_LINE_STRIP;
+        for (i = 0; i < index_count; i++) {
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i]]);
+        }
+        break;
+    case D3DPT_POINTLIST:
+        mode = GL_POINTS;
+        for (i = 0; i < index_count; i++) {
+            put_vertex(&G.vertex_buffer[out_count++], &v[indices[i]]);
+        }
+        break;
+    default:
+        return D3DERR_GENERIC;
+    }
+    if (out_count == 0) {
+        return D3D_OK;
+    }
+
+    make_gpu_current();
+    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    p_glDisable(GL_SCISSOR_TEST);
+    p_glViewport(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT);
+    apply_render_state();
+    p_glBindVertexArray(G.vao);
+    p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
+    p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(tGLVertex) * out_count), G.vertex_buffer, GL_STREAM_DRAW);
+    p_glDrawArrays(mode, 0, out_count);
+    G.shadow_valid = 0;
+    return D3D_OK;
+}
+
+/* ---- IDirect3DViewport2 ---- */
+
+HRESULT d3dgl_vp_SetViewport(d3dgl_object* viewport, LPD3DVIEWPORT desc) {
+    viewport->viewport = *desc;
+    G.viewport = *desc;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_vp_SetBackground(d3dgl_object* viewport, D3DMATERIALHANDLE material) {
+    (void)viewport;
+    G.background_handle = material;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
+    d3dgl_object* material;
+    DWORD i;
+    GLbitfield mask = 0;
+
+    (void)viewport;
+    if (!G.ready) {
+        return DDERR_GENERIC;
+    }
+    material = (G.background_handle != 0 && G.background_handle <= (DWORD)G.count_handles) ? G.handles[G.background_handle] : NULL;
+    if (material != NULL && material->kind == KIND_MATERIAL) {
+        G.clear_color[0] = material->diffuse.r;
+        G.clear_color[1] = material->diffuse.g;
+        G.clear_color[2] = material->diffuse.b;
+    }
+    if (flags & D3DCLEAR_TARGET) {
+        mask |= GL_COLOR_BUFFER_BIT;
+    }
+    if (flags & D3DCLEAR_ZBUFFER) {
+        mask |= GL_DEPTH_BUFFER_BIT;
+    }
+    if (mask == 0) {
+        return D3D_OK;
+    }
+    if (count != 0 || (flags & D3DCLEAR_TARGET) == 0) {
+        make_gpu_current();
+    } else {
+        G.gpu_stale = 0;
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    p_glDepthMask(GL_TRUE);
+    p_glClearColor(G.clear_color[0], G.clear_color[1], G.clear_color[2], 1.0f);
+    p_glClearDepth(1.0);
+    if (count == 0) {
+        p_glDisable(GL_SCISSOR_TEST);
+        p_glClear(mask);
+    } else {
+        p_glEnable(GL_SCISSOR_TEST);
+        for (i = 0; i < count; i++) {
+            p_glScissor(rects[i].x1, rects[i].y1, rects[i].x2 - rects[i].x1, rects[i].y2 - rects[i].y1);
+            p_glClear(mask);
+        }
+        p_glDisable(GL_SCISSOR_TEST);
+    }
+    if (mask & GL_COLOR_BUFFER_BIT) {
+        G.shadow_valid = 0;
+    }
+    return D3D_OK;
+}
+
+/* ---- IDirect3DMaterial2 ---- */
+
+HRESULT d3dgl_mat_SetMaterial(d3dgl_object* material, LPD3DMATERIAL desc) {
+    material->diffuse = desc->diffuse;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_mat_GetHandle(d3dgl_object* material, LPDIRECT3DDEVICE2 device, LPD3DMATERIALHANDLE handle) {
+    int index;
+
+    (void)device;
+    index = find_handle(material);
+    if (index == 0) {
+        return D3DERR_GENERIC;
+    }
+    *handle = (D3DMATERIALHANDLE)index;
+    return D3D_OK;
+}
+
+/* ---- IDirect3DTexture2 ---- */
+
+HRESULT d3dgl_tex_GetHandle(d3dgl_object* texture, LPDIRECT3DDEVICE2 device, LPD3DTEXTUREHANDLE handle) {
+    int index;
+
+    (void)device;
+    index = find_handle(texture);
+    if (index == 0) {
+        return D3DERR_GENERIC;
+    }
+    *handle = (D3DTEXTUREHANDLE)index;
+    return D3D_OK;
+}
+
+HRESULT d3dgl_tex_Load(d3dgl_object* texture, LPDIRECT3DTEXTURE2 source) {
+    size_t size;
+
+    if (texture == source) {
+        return D3D_OK;
+    }
+    if (source == NULL || source->pixels == NULL || texture->pixels == NULL) {
+        return DDERR_GENERIC;
+    }
+    if (source->width != texture->width || source->height != texture->height) {
+        return DDERR_GENERIC;
+    }
+    size = (size_t)texture->width * texture->height * 2;
+    memcpy(texture->pixels, source->pixels, size);
+    texture->pf = source->pf;
+    if (source->has_key) {
+        texture->has_key = 1;
+        texture->key = source->key;
+    }
+    texture->gl_dirty = 1;
+    return D3D_OK;
+}
+
+#endif /* !_WIN32 */

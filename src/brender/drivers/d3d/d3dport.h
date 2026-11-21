@@ -440,6 +440,7 @@ HRESULT d3dgl_tex_Load(d3dgl_object* p, LPDIRECT3DTEXTURE2 pSource);
 
 #define IDirect3DViewport2_Release(p) d3dgl_Release(p)
 #define IDirect3DViewport2_SetViewport(p, a) d3dgl_vp_SetViewport((p), (a))
+#define IDirect3DViewport2_SetViewport2(p, a) d3dgl_vp_SetViewport((p), (a))
 #define IDirect3DViewport2_Clear(p, a, b, c) d3dgl_vp_Clear((p), (a), (b), (c))
 #define IDirect3DViewport2_SetBackground(p, a) d3dgl_vp_SetBackground((p), (a))
 
