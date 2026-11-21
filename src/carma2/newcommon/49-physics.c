@@ -26,14 +26,6 @@ tPolyhedron_edge_indexes gBox_edge_indexes[12] = {
     { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
 };
 
-typedef struct tPhysics_joint_force_group {
-    int count;
-    tPhysics_joint_force* records;
-    undefined4 field_0x8[3];
-    br_scalar* orthogonal;
-    br_scalar* matrix;
-} tPhysics_joint_force_group;
-
 // GLOBAL: CARMA2_HW 0x0065d014
 int gINT_0065d014 = 1;
 
@@ -2834,18 +2826,20 @@ void C2_HOOK_FASTCALL MoveJointedObject(tPhysics_object* pObject, float pDelta_t
     tPhysics_object* obj;
     int count;
     int actual_count;
+    int group_size;
     int i;
 
     count = CountJointForces(pObject, NULL);
     if (count != 0) {
-        joint_forces = (tPhysics_joint_force_group*)GetPhysicsScratchPointer((count + 12) * count * 8 + 28);
-        Physics_AllocBuffer((count + 12) * count * 8 + 28);
+        group_size = (int)(sizeof(tPhysics_joint_force_group) + count * sizeof(tPhysics_joint_force) + count * count * 2 * sizeof(br_scalar));
+        joint_forces = (tPhysics_joint_force_group*)GetPhysicsScratchPointer(group_size);
+        Physics_AllocBuffer(group_size);
         joint_forces->count = count;
-        joint_forces->records = (tPhysics_joint_force*)((tU8*)joint_forces + 28);
+        joint_forces->records = (tPhysics_joint_force*)((tU8*)joint_forces + sizeof(tPhysics_joint_force_group));
         joint_forces->orthogonal = (br_scalar*)(joint_forces->records + count);
         joint_forces->matrix = joint_forces->orthogonal + count * count;
         actual_count = GetJointForces(pObject, joint_forces->records);
-        pObject->field_0x218 = (undefined4)joint_forces;
+        pObject->field_0x218 = joint_forces;
         record = joint_forces->records;
         for (i = 0; i < actual_count; i++) {
             records[i] = record++;
@@ -3087,7 +3081,7 @@ void C2_HOOK_FASTCALL ApplySingleForce(tPhysics_joint_force* pForce, br_scalar p
         }
         return;
     }
-    if (*(int*)((tU8*)pObject_a + 0x1e4) != 0) {
+    if (pObject_a->workspace != NULL) {
         SetUpForce(delta.angular_delta.v, delta.linear_delta.v, &pForce->point_a, &pForce->direction_a, pObject_a);
         pPartner = (tPhysics_object*)SetUpHingePartners(delta.angular_delta.v, delta.linear_delta.v, delta.angular_delta_other.v, delta.linear_delta_other.v, pObject_a);
         delta.angular_delta.v[0] *= pImpulse;
@@ -3146,7 +3140,7 @@ void C2_HOOK_FASTCALL ApplySingleForce(tPhysics_joint_force* pForce, br_scalar p
         }
     }
     if (pObject_b != NULL && pForce->type != 0xe) {
-        if (*(int*)((tU8*)pObject_b + 0x1e4) != 0) {
+        if (pObject_b->workspace != NULL) {
             SetUpForce(delta.angular_delta.v, delta.linear_delta.v, &pForce->point_b, &pForce->direction_b, pObject_b);
             pPartner = (tPhysics_object*)SetUpHingePartners(delta.angular_delta.v, delta.linear_delta.v, delta.angular_delta_other.v, delta.linear_delta_other.v, pObject_b);
             pImpulse = -pImpulse;
@@ -3312,8 +3306,8 @@ int C2_HOOK_FASTCALL GetJointForces(tPhysics_object* pObject, tPhysics_joint_for
         case eJoint_quick_hinge:
             workspace = (tU8*)GetPhysicsScratchPointer(0xd0);
             Physics_AllocBuffer(0xd0);
-            *(int*)((tU8*)pObject + 0x1e4) = (int)workspace;
-            *(int*)((tU8*)other + 0x1e4) = (int)(workspace + 0x68);
+            pObject->workspace = workspace;
+            other->workspace = workspace + 0x68;
             *(int*)workspace = 0;
             *(tPhysics_object**)(workspace + 4) = other;
             *(int*)(workspace + 0x68) = 0;
@@ -3523,19 +3517,18 @@ void C2_HOOK_FASTCALL CreateJointForce(tPhysics_object* pObject, tPhysics_object
 #endif
 // FUNCTION: CARMA2_HW 0x004b8cf0
 void C2_HOOK_FASTCALL RedoQuickHingeVelocities(tPhysics_object* pObject) {
-    int uVar1;
-    int uVar2;
+    void* uVar1;
+    void* uVar2;
     int i;
-    int* piVar4;
-    char* puVar3;
-    int local_174[6];
+    tPhysics_joint_force* local_174[3];
+    br_scalar local_144[3];
     float local_15c[15];
     tPhysics_joint_force rows[3];
     tPhysics_object* pObject2;
     tPhysics_object* pOther;
 
     pObject2 = pObject->field_0x230;
-    pOther = (tPhysics_object*)*(int*)(*(int*)((tU8*)pObject + 0x1e4) + 4);
+    pOther = *(tPhysics_object**)((tU8*)pObject->workspace + 4);
     if (pOther != pObject2) {
         pObject2 = pObject;
         pObject = pOther;
@@ -3543,30 +3536,22 @@ void C2_HOOK_FASTCALL RedoQuickHingeVelocities(tPhysics_object* pObject) {
     CreateJointForce(pObject, pObject2, &rows[0], (br_vector3*)((char*)pObject->physics_joint1 + 0x38));
     CreateJointTorque(pObject, pObject2, &rows[1], (br_vector3*)((char*)pObject->physics_joint1 + 0x20));
     CreateJointTorque(pObject, pObject2, &rows[2], (br_vector3*)((char*)pObject->physics_joint1 + 0x2c));
-    piVar4 = local_174;
-    puVar3 = (char*)rows;
-    i = 3;
-    do {
-        *piVar4 = (int)puVar3;
-        puVar3 += 0x60;
-        piVar4++;
-        i--;
-    } while (i != 0);
-    uVar1 = *(int*)&pObject2->field_0x1e0[4];
-    uVar2 = *(int*)&pObject->field_0x1e0[4];
-    *(int*)&pObject->field_0x1e0[4] = 0;
-    *(int*)&pObject2->field_0x1e0[4] = 0;
-    MakeMatrix(&local_15c[3], 3, (tPhysics_joint_force**)local_174, 3);
-    DRMatrix33Inverse((float*)(uVar2 + 8), &local_15c[3]);
-    MakeJointVelocitiesVector((br_scalar*)&local_174[3], (tPhysics_joint_force**)local_174, 3);
-    BrMatrix34ApplyV((br_vector3*)&local_15c[0], (br_vector3*)&local_174[3], (br_matrix34*)(uVar2 + 8));
-    i = 0;
-    do {
-        ApplySingleForce((tPhysics_joint_force*)*(int*)((char*)local_174 + i), *(float*)((char*)local_15c + i));
-        i += 4;
-    } while (i < 0xc);
-    *(int*)&pObject->field_0x1e0[4] = uVar2;
-    *(int*)&pObject2->field_0x1e0[4] = uVar1;
+    for (i = 0; i < 3; i++) {
+        local_174[i] = &rows[i];
+    }
+    uVar1 = pObject2->workspace;
+    uVar2 = pObject->workspace;
+    pObject->workspace = NULL;
+    pObject2->workspace = NULL;
+    MakeMatrix(&local_15c[3], 3, local_174, 3);
+    DRMatrix33Inverse((float*)((char*)uVar2 + 8), &local_15c[3]);
+    MakeJointVelocitiesVector(local_144, local_174, 3);
+    BrMatrix34ApplyV((br_vector3*)&local_15c[0], (br_vector3*)local_144, (br_matrix34*)((char*)uVar2 + 8));
+    for (i = 0; i < 3; i++) {
+        ApplySingleForce(local_174[i], local_15c[i]);
+    }
+    pObject->workspace = uVar2;
+    pObject2->workspace = uVar1;
 }
 
 #ifdef REC2_MATCHING
@@ -3790,7 +3775,7 @@ int C2_HOOK_FASTCALL CountJointForces(tPhysics_object* pObject, tPhysics_object*
     result = 0;
     joint = pObject->physics_joint1;
     pObject->field_0x230 = pParent_context;
-    *(int*)((tU8*)pObject + 0x1e4) = 0;
+    pObject->workspace = NULL;
     if (joint != NULL && (pObject->flags & 0x400) == 0) {
         switch (joint->type) {
         case eJoint_none:
@@ -3802,10 +3787,10 @@ int C2_HOOK_FASTCALL CountJointForces(tPhysics_object* pObject, tPhysics_object*
             result = 3;
             break;
         case eJoint_quick_hinge:
-            if (*(int*)((tU8*)pParent_context + 0x1e4) == 0) {
+            if (pParent_context->workspace == NULL) {
                 result = 2;
-                *(int*)((tU8*)pObject + 0x1e4) = -1;
-                *(int*)((tU8*)pParent_context + 0x1e4) = -1;
+                pObject->workspace = (void*)-1;
+                pParent_context->workspace = (void*)-1;
                 break;
             }
             joint->type = eJoint_hinge;
@@ -4564,10 +4549,10 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
     obj = pObject;
     do {
         if (obj->field_0x218 != 0) {
-            groups[num_groups] = (tPhysics_joint_force_group*)obj->field_0x218;
+            groups[num_groups] = obj->field_0x218;
             num_groups++;
-            rec = ((tPhysics_joint_force_group*)obj->field_0x218)->records;
-            for (j = 0; j < ((tPhysics_joint_force_group*)obj->field_0x218)->count; j++) {
+            rec = obj->field_0x218->records;
+            for (j = 0; j < obj->field_0x218->count; j++) {
                 records[num_records] = rec;
                 rec++;
                 num_records++;
@@ -4820,7 +4805,7 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
     if (spin != 0) {
         obj = pObject;
         do {
-            group = (tPhysics_joint_force_group*)obj->field_0x218;
+            group = obj->field_0x218;
             if (group != NULL) {
                 for (i = 0; i < group->count; i++) {
                     group_records[i] = &group->records[i];
@@ -5006,53 +4991,43 @@ void C2_HOOK_FASTCALL FUN_004bc190(tPhysics_joint_force** pRecords, br_scalar* p
 // PARTIAL 63.04%: FUN_004bc8e0 x87 schedule and while-loop regalloc differ
 // FUNCTION: CARMA2_HW 0x004bc8e0
 void C2_HOOK_FASTCALL FUN_004bc8e0(tPhysics_object* pObject, float pScale) {
-    tU8* obj;
-    tU8* other;
-    int* joint;
-    int* records[40];
+    tPhysics_object* other;
+    tPhysics_joint_force_group* group;
+    tPhysics_joint_force* records[40];
     int i;
-    int offset;
     float x, y, z, w;
 
-    obj = (tU8*)pObject;
-    x = *(float*)(obj + 0x8);
-    y = *(float*)(obj + 0xc);
-    z = *(float*)(obj + 0x10);
-    w = *(float*)(obj + 0x21c);
-    *(float*)(obj + 0x8) = x * pScale;
-    *(float*)(obj + 0xc) = y * pScale;
-    *(float*)(obj + 0x10) = z * pScale;
-    *(float*)(obj + 0x21c) = pScale * w;
-    if (*(int*)(obj + 0x1e4) != 0) {
-        other = (tU8*)*(int*)(*(int*)(obj + 0x1e4) + 4);
-        x = *(float*)(other + 0x8);
-        y = *(float*)(other + 0xc);
-        z = *(float*)(other + 0x10);
-        w = *(float*)(other + 0x21c);
-        *(float*)(other + 0x8) = x * pScale;
-        *(float*)(other + 0xc) = y * pScale;
-        *(float*)(other + 0x10) = z * pScale;
-        *(float*)(other + 0x21c) = pScale * w;
-        RedoQuickHingeVelocities((tPhysics_object*)other);
+    x = pObject->I.v[0];
+    y = pObject->I.v[1];
+    z = pObject->I.v[2];
+    w = pObject->field_0x21c;
+    pObject->I.v[0] = x * pScale;
+    pObject->I.v[1] = y * pScale;
+    pObject->I.v[2] = z * pScale;
+    pObject->field_0x21c = pScale * w;
+    if (pObject->workspace != NULL) {
+        other = *(tPhysics_object**)((tU8*)pObject->workspace + 4);
+        x = other->I.v[0];
+        y = other->I.v[1];
+        z = other->I.v[2];
+        w = other->field_0x21c;
+        other->I.v[0] = x * pScale;
+        other->I.v[1] = y * pScale;
+        other->I.v[2] = z * pScale;
+        other->field_0x21c = pScale * w;
+        RedoQuickHingeVelocities(other);
     }
-    i = *(int*)(obj + 0x218);
-    while (i == 0 && *(int*)(obj + 0x228) != 0) {
-        obj = (tU8*)*(int*)(obj + 0x228);
-        i = *(int*)(obj + 0x218);
+    group = pObject->field_0x218;
+    while (group == NULL && pObject->parent != NULL) {
+        pObject = pObject->parent;
+        group = pObject->field_0x218;
     }
-    joint = *(int**)(obj + 0x218);
-    if (joint != NULL) {
-        i = 0;
-        if (0 < joint[0]) {
-            offset = 0;
-            do {
-                records[i] = (int*)(offset + joint[1]);
-                i++;
-                offset += 0x60;
-            } while (i < joint[0]);
+    if (group != NULL) {
+        for (i = 0; i < group->count; i++) {
+            records[i] = &group->records[i];
         }
-        MakeMatrix((br_scalar*)joint[6], joint[0], (tPhysics_joint_force**)records, joint[0]);
-        MatrixProcess((br_scalar*)joint[6], (br_scalar*)joint[5], joint[0]);
+        MakeMatrix(group->matrix, group->count, records, group->count);
+        MatrixProcess(group->matrix, group->orthogonal, group->count);
     }
 }
 
@@ -5411,8 +5386,8 @@ int C2_HOOK_FASTCALL ClampObjectSpin(tPhysics_object* pObject) {
         pObject->omega.v[0] = pObject->omega.v[0] / (2.f * t);
         pObject->omega.v[1] = pObject->omega.v[1] / (2.f * t);
         pObject->omega.v[2] = pObject->omega.v[2] / (2.f * t);
-        if (*(int*)((tU8*)pObject + 0x1e4) != 0) {
-            other = (tPhysics_object*)*(int*)(*(int*)((tU8*)pObject + 0x1e4) + 4);
+        if (pObject->workspace != NULL) {
+            other = *(tPhysics_object**)((tU8*)pObject->workspace + 4);
             other->omega.v[0] = other->omega.v[0] / (2.f * t);
             other->omega.v[1] = other->omega.v[1] / (2.f * t);
             other->omega.v[2] = other->omega.v[2] / (2.f * t);
@@ -5881,7 +5856,7 @@ void C2_HOOK_FASTCALL SetUpForce(br_scalar* pOut1, br_scalar* pOut2, const br_ve
 // scheduling: the prologue and the 0x4c-frame FP temp area differ, and the
 // early division still comes out as fld divisor/fdivr instead of fld [I]/fdivr.
 // FUNCTION: CARMA2_HW 0x004be550
-int C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_scalar* pOut3, br_scalar* pOut4, const br_vector3* pDirection, tPhysics_object* pObject) {
+tPhysics_object* C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_scalar* pOut3, br_scalar* pOut4, const br_vector3* pDirection, tPhysics_object* pObject) {
     br_vector3 v;
     br_vector3 d;
     br_vector3 t;
@@ -5904,12 +5879,12 @@ int C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_scalar* pOut2
         pOut1[1] = 0.0f;
         pOut1[2] = 0.0f;
     }
-    pWorkspace = (tU8*)*(int*)((tU8*)pObject + 0x1e4);
+    pWorkspace = pObject->workspace;
     if (pWorkspace == NULL) {
         BrVector3SetFloat((br_vector3*)pOut2, 0.f, 0.f, 0.f);
-        return 0;
+        return NULL;
     }
-    pOther = (tPhysics_object*)*(int*)(pWorkspace + 4);
+    pOther = *(tPhysics_object**)(pWorkspace + 4);
     if (pOther == pObject->field_0x230) {
         d.v[0] = pObject->physics_joint1->field_0x08.v[0] - pObject->cmpos.v[0];
         d.v[1] = pObject->physics_joint1->field_0x08.v[1] - pObject->cmpos.v[1];
@@ -5954,7 +5929,7 @@ int C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_scalar* pOut2
         for (i = 0; i < 3; i++) {
             pOut3[i] = -(pOut3[i] / pOther->I.v[i]);
         }
-        return (int)pOther;
+        return pOther;
     }
     d.v[0] = pOther->physics_joint1->field_0x14.v[0] - pObject->cmpos.v[0];
     d.v[1] = pOther->physics_joint1->field_0x14.v[1] - pObject->cmpos.v[1];
@@ -5966,7 +5941,7 @@ int C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_scalar* pOut2
     BrMatrix34TApplyV(&v, &t2, &pOther->transform_matrix);
     axis.v[1] = pOther->physics_joint1->hinge_axis2.v[2] * v.v[2] + pOther->physics_joint1->hinge_axis2.v[0] * v.v[0] + pOther->physics_joint1->hinge_axis2.v[1] * v.v[1];
     axis.v[2] = pOther->physics_joint1->hinge_axis3.v[1] * v.v[1] + pOther->physics_joint1->hinge_axis3.v[2] * v.v[2] + pOther->physics_joint1->hinge_axis3.v[0] * v.v[0];
-    BrMatrix34ApplyV(&t, &axis, (br_matrix34*)((tU8*)*(int*)((tU8*)pOther + 0x1e4) + 8));
+    BrMatrix34ApplyV(&t, &axis, (br_matrix34*)((tU8*)pOther->workspace + 8));
     f = t.v[0] / pOther->M;
     pOut4[0] = pOther->physics_joint1->hinge_axis.v[0] * f;
     pOut4[1] = pOther->physics_joint1->hinge_axis.v[1] * f;
@@ -6004,7 +5979,7 @@ int C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_scalar* pOut2
     for (i = 0; i < 3; i++) {
         pOut3[i] = pOut3[i] / pOther->I.v[i];
     }
-    return (int)pOther;
+    return pOther;
 }
 
 // PARTIAL 40.73%: both branches recovered from the REA pseudocode and the x87
@@ -6015,7 +5990,7 @@ int C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_scalar* pOut2
 // 0x48-byte frame, ours spills and uses 0x3c. Reordering the locals to
 // v,d,t2,t,axis and to the pseudo's statement order did not change the codegen.
 // FUNCTION: CARMA2_HW 0x004becf0
-int C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_scalar* pOut3, br_scalar* pOut4, tPhysics_object* pObject) {
+tPhysics_object* C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_scalar* pOut3, br_scalar* pOut4, tPhysics_object* pObject) {
     br_vector3 v;
     br_vector3 d;
     br_vector3 t2;
@@ -6029,8 +6004,8 @@ int C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_s
     br_scalar fc;
     int i;
 
-    pWorkspace = (tU8*)*(int*)((tU8*)pObject + 0x1e4);
-    pOther = (tPhysics_object*)*(int*)(pWorkspace + 4);
+    pWorkspace = pObject->workspace;
+    pOther = *(tPhysics_object**)(pWorkspace + 4);
     if (pOther == pObject->field_0x230) {
         d.v[0] = pObject->physics_joint1->field_0x08.v[0] - pObject->cmpos.v[0];
         d.v[1] = pObject->physics_joint1->field_0x08.v[1] - pObject->cmpos.v[1];
@@ -6082,7 +6057,7 @@ int C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_s
         for (i = 0; i < 3; i++) {
             pOut3[i] = -(pOut3[i] / pOther->I.v[i]);
         }
-        return (int)pOther;
+        return pOther;
     }
     d.v[0] = pOther->physics_joint1->field_0x14.v[0] - pObject->cmpos.v[0];
     d.v[1] = pOther->physics_joint1->field_0x14.v[1] - pObject->cmpos.v[1];
@@ -6101,7 +6076,7 @@ int C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_s
     axis.v[2] = pOther->physics_joint1->hinge_axis3.v[0] * v.v[0]
         + pOther->physics_joint1->hinge_axis3.v[1] * v.v[1]
         + pOther->physics_joint1->hinge_axis3.v[2] * v.v[2];
-    BrMatrix34ApplyV(&t, &axis, (br_matrix34*)((tU8*)*(int*)((tU8*)pOther + 0x1e4) + 8));
+    BrMatrix34ApplyV(&t, &axis, (br_matrix34*)((tU8*)pOther->workspace + 8));
     f = t.v[0] / pOther->M;
     pOut4[0] = pOther->physics_joint1->hinge_axis.v[0] * f;
     pOut4[1] = pOther->physics_joint1->hinge_axis.v[1] * f;
@@ -6139,7 +6114,7 @@ int C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_s
     for (i = 0; i < 3; i++) {
         pOut3[i] = pOut3[i] / pOther->I.v[i];
     }
-    return (int)pOther;
+    return pOther;
 }
 #if defined(REC2_MATCHING) && defined(_MSC_VER)
 #pragma inline_depth()
@@ -6156,7 +6131,6 @@ int C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar* pOut2, br_s
 void C2_HOOK_FASTCALL MakeMatrix(br_scalar* pMatrix, int pStride, tPhysics_joint_force** pRecords, int pCount) {
   /* Keep each four-byte stack slot addressable for contiguous vector outputs. */
   union { int i[60]; float f[60]; } local_storage;
-#define local_e0 local_storage.i[4]
 #define local_dc local_storage.f[5]
 #define local_d8 local_storage.f[6]
 #define local_d4 local_storage.f[7]
@@ -6182,12 +6156,8 @@ void C2_HOOK_FASTCALL MakeMatrix(br_scalar* pMatrix, int pStride, tPhysics_joint
 #define local_84 local_storage.f[27]
 #define local_80 local_storage.f[28]
 #define local_7c local_storage.i[29]
-#define local_78 local_storage.i[30]
 #define local_74 local_storage.i[31]
 #define local_70 local_storage.i[32]
-#define local_6c local_storage.i[33]
-#define local_68 local_storage.i[34]
-#define local_64 local_storage.i[35]
 #define local_60 local_storage.f[36]
 #define local_5c local_storage.f[37]
 #define local_58 local_storage.f[38]
@@ -6212,51 +6182,53 @@ void C2_HOOK_FASTCALL MakeMatrix(br_scalar* pMatrix, int pStride, tPhysics_joint
 #define local_c local_storage.f[57]
 #define local_8 local_storage.f[58]
 #define local_4 local_storage.f[59]
-  int iVar1;
+  tPhysics_joint_force* iVar1;
   float fVar2;
-  int iVar3;
+  tPhysics_object* iVar3;
   float *pfVar4;
-  int *piVar5;
+  tPhysics_joint_force **piVar5;
   float *pfVar6;
   int iVar7;
-  int iVar8;
-  int iVar9;
+  tPhysics_object* iVar8;
+  tPhysics_object* iVar9;
+  tPhysics_object* pObject_local_7c;
+  tPhysics_object* pObject_local_6c;
+  tPhysics_object* pObject_local_e0;
+  tPhysics_object* pObject_local_68;
 
-  local_78 = pStride;
-  local_64 = (int)pMatrix;
   local_74 = 0;
   if (0 < pCount) {
     do {
       iVar7 = local_74;
-      iVar1 = ((int*)pRecords)[local_74];
-      iVar9 = *(int *)(iVar1 + 8);
-      iVar8 = *(int *)(iVar1 + 4);
-      if ((iVar9 != 0) && (*(int *)(iVar1 + 0x5c) == 0xe)) {
+      iVar1 = pRecords[local_74];
+      iVar9 = iVar1->object_b;
+      iVar8 = iVar1->object_a;
+      if ((iVar9 != 0) && (iVar1->type == 0xe)) {
         iVar9 = 0;
       }
-      local_7c = iVar8;
-      if (*(int *)(iVar1 + 0x5c) == 0xb) {
-        iVar9 = *(int *)(iVar1 + 4);
-        iVar8 = *(int *)(iVar1 + 8);
-        iVar3 = (int)SetUpTorqueHingePartners(&local_c4, &local_48, &local_94, &local_30, (const br_vector3*)(iVar1 + 0x2c), (tPhysics_object*)iVar9);
+      pObject_local_7c = iVar8;
+      if (iVar1->type == 0xb) {
+        iVar9 = iVar1->object_a;
+        iVar8 = iVar1->object_b;
+        iVar3 = SetUpTorqueHingePartners(&local_c4, &local_48, &local_94, &local_30, &iVar1->direction_a, iVar9);
         if (iVar8 != 0) {
-          local_6c = (int)SetUpTorqueHingePartners(&local_a0, &local_18, &local_b8, &local_3c, (const br_vector3*)(iVar1 + 0x38), (tPhysics_object*)iVar8);
+          pObject_local_6c = SetUpTorqueHingePartners(&local_a0, &local_18, &local_b8, &local_3c, &iVar1->direction_b, iVar8);
         }
         if (-1 < iVar7) {
-          pfVar6 = (float *)(local_64 + iVar7 * local_78 * 4);
-          pfVar4 = (float *)(local_64 + iVar7 * 4);
+          pfVar6 = pMatrix + iVar7 * pStride;
+          pfVar4 = pMatrix + iVar7;
           local_7c = iVar7 + 1;
-          piVar5 = (int*)pRecords;
+          piVar5 = pRecords;
           do {
             iVar1 = *piVar5;
-            if (*(int *)(iVar1 + 0x5c) == 0xb) {
-              if (*(int *)(iVar1 + 4) == iVar9) {
-                *pfVar4 = *(float *)(iVar1 + 0x2c) * local_c4 +
-                          *(float *)(iVar1 + 0x30) * local_c0 + *(float *)(iVar1 + 0x34) * local_bc;
+            if (iVar1->type == 0xb) {
+              if (iVar1->object_a == iVar9) {
+                *pfVar4 = iVar1->direction_a.v[0] * local_c4 +
+                          iVar1->direction_a.v[1] * local_c0 + iVar1->direction_a.v[2] * local_bc;
               }
-              else if (*(int *)(iVar1 + 8) == iVar9) {
-                *pfVar4 = -(*(float *)(iVar1 + 0x40) * local_bc +
-                           *(float *)(iVar1 + 0x38) * local_c4 + *(float *)(iVar1 + 0x3c) * local_c0
+              else if (iVar1->object_b == iVar9) {
+                *pfVar4 = -(iVar1->direction_b.v[2] * local_bc +
+                           iVar1->direction_b.v[0] * local_c4 + iVar1->direction_b.v[1] * local_c0
                            );
               }
               else {
@@ -6264,155 +6236,155 @@ void C2_HOOK_FASTCALL MakeMatrix(br_scalar* pMatrix, int pStride, tPhysics_joint
               }
               if (iVar3 != 0) {
                 iVar1 = *piVar5;
-                if (*(int *)(iVar1 + 4) == iVar3) {
-                  fVar2 = *(float *)(iVar1 + 0x2c) * local_94 +
-                          *(float *)(iVar1 + 0x30) * local_90 + *(float *)(iVar1 + 0x34) * local_8c
+                if (iVar1->object_a == iVar3) {
+                  fVar2 = iVar1->direction_a.v[0] * local_94 +
+                          iVar1->direction_a.v[1] * local_90 + iVar1->direction_a.v[2] * local_8c
                           + *pfVar4;
                 }
                 else {
-                  if (*(int *)(iVar1 + 8) != iVar3) goto LAB_004bf646;
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x40) * local_8c +
-                                    *(float *)(iVar1 + 0x38) * local_94 +
-                                    *(float *)(iVar1 + 0x3c) * local_90);
+                  if (iVar1->object_b != iVar3) goto LAB_004bf646;
+                  fVar2 = *pfVar4 - (iVar1->direction_b.v[2] * local_8c +
+                                    iVar1->direction_b.v[0] * local_94 +
+                                    iVar1->direction_b.v[1] * local_90);
                 }
                 *pfVar4 = fVar2;
               }
 LAB_004bf646:
               if (iVar8 != 0) {
                 iVar1 = *piVar5;
-                if (*(int *)(iVar1 + 4) == iVar8) {
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x2c) * local_a0 +
-                                    *(float *)(iVar1 + 0x30) * local_9c +
-                                    *(float *)(iVar1 + 0x34) * local_98);
+                if (iVar1->object_a == iVar8) {
+                  fVar2 = *pfVar4 - (iVar1->direction_a.v[0] * local_a0 +
+                                    iVar1->direction_a.v[1] * local_9c +
+                                    iVar1->direction_a.v[2] * local_98);
 LAB_004bf6a6:
                   *pfVar4 = fVar2;
                 }
-                else if (*(int *)(iVar1 + 8) == iVar8) {
-                  fVar2 = *(float *)(iVar1 + 0x40) * local_98 +
-                          *(float *)(iVar1 + 0x38) * local_a0 + *(float *)(iVar1 + 0x3c) * local_9c
+                else if (iVar1->object_b == iVar8) {
+                  fVar2 = iVar1->direction_b.v[2] * local_98 +
+                          iVar1->direction_b.v[0] * local_a0 + iVar1->direction_b.v[1] * local_9c
                           + *pfVar4;
                   goto LAB_004bf6a6;
                 }
-                if (local_6c != 0) {
+                if (pObject_local_6c != 0) {
                   iVar1 = *piVar5;
-                  if (*(int *)(iVar1 + 4) == local_6c) {
-                    *pfVar4 = *pfVar4 - (*(float *)(iVar1 + 0x2c) * local_b8 +
-                                        *(float *)(iVar1 + 0x30) * local_b4 +
-                                        *(float *)(iVar1 + 0x34) * local_b0);
+                  if (iVar1->object_a == pObject_local_6c) {
+                    *pfVar4 = *pfVar4 - (iVar1->direction_a.v[0] * local_b8 +
+                                        iVar1->direction_a.v[1] * local_b4 +
+                                        iVar1->direction_a.v[2] * local_b0);
                   }
-                  else if (*(int *)(iVar1 + 8) == local_6c) {
-                    *pfVar4 = *(float *)(iVar1 + 0x40) * local_b0 +
-                              *(float *)(iVar1 + 0x38) * local_b8 +
-                              *(float *)(iVar1 + 0x3c) * local_b4 + *pfVar4;
+                  else if (iVar1->object_b == pObject_local_6c) {
+                    *pfVar4 = iVar1->direction_b.v[2] * local_b0 +
+                              iVar1->direction_b.v[0] * local_b8 +
+                              iVar1->direction_b.v[1] * local_b4 + *pfVar4;
                   }
                 }
               }
             }
             else {
-              if (*(int *)(iVar1 + 4) == iVar9) {
-                *pfVar4 = *(float *)(iVar1 + 0x2c) *
-                          ((*(float *)(iVar1 + 0x1c) * local_c0 -
-                           *(float *)(iVar1 + 0x18) * local_bc) + local_48) +
-                          *(float *)(iVar1 + 0x34) *
-                          ((*(float *)(iVar1 + 0x18) * local_c4 -
-                           *(float *)(iVar1 + 0x14) * local_c0) + local_40) +
-                          *(float *)(iVar1 + 0x30) *
-                          ((*(float *)(iVar1 + 0x14) * local_bc -
-                           *(float *)(iVar1 + 0x1c) * local_c4) + local_44);
+              if (iVar1->object_a == iVar9) {
+                *pfVar4 = iVar1->direction_a.v[0] *
+                          ((iVar1->point_a.v[2] * local_c0 -
+                           iVar1->point_a.v[1] * local_bc) + local_48) +
+                          iVar1->direction_a.v[2] *
+                          ((iVar1->point_a.v[1] * local_c4 -
+                           iVar1->point_a.v[0] * local_c0) + local_40) +
+                          iVar1->direction_a.v[1] *
+                          ((iVar1->point_a.v[0] * local_bc -
+                           iVar1->point_a.v[2] * local_c4) + local_44);
               }
-              else if (*(int *)(iVar1 + 8) == iVar9) {
-                *pfVar4 = -(*(float *)(iVar1 + 0x40) *
-                            ((*(float *)(iVar1 + 0x24) * local_c4 -
-                             *(float *)(iVar1 + 0x20) * local_c0) + local_40) +
-                           *(float *)(iVar1 + 0x3c) *
-                           ((*(float *)(iVar1 + 0x20) * local_bc -
-                            *(float *)(iVar1 + 0x28) * local_c4) + local_44) +
-                           *(float *)(iVar1 + 0x38) *
-                           ((*(float *)(iVar1 + 0x28) * local_c0 -
-                            *(float *)(iVar1 + 0x24) * local_bc) + local_48));
+              else if (iVar1->object_b == iVar9) {
+                *pfVar4 = -(iVar1->direction_b.v[2] *
+                            ((iVar1->point_b.v[1] * local_c4 -
+                             iVar1->point_b.v[0] * local_c0) + local_40) +
+                           iVar1->direction_b.v[1] *
+                           ((iVar1->point_b.v[0] * local_bc -
+                            iVar1->point_b.v[2] * local_c4) + local_44) +
+                           iVar1->direction_b.v[0] *
+                           ((iVar1->point_b.v[2] * local_c0 -
+                            iVar1->point_b.v[1] * local_bc) + local_48));
               }
               else {
                 *pfVar4 = 0.0;
               }
               if (iVar3 != 0) {
                 iVar1 = *piVar5;
-                if (*(int *)(iVar1 + 4) == iVar3) {
-                  fVar2 = *(float *)(iVar1 + 0x2c) *
-                          ((*(float *)(iVar1 + 0x1c) * local_90 -
-                           *(float *)(iVar1 + 0x18) * local_8c) + local_30) +
-                          *(float *)(iVar1 + 0x34) *
-                          ((*(float *)(iVar1 + 0x18) * local_94 -
-                           *(float *)(iVar1 + 0x14) * local_90) + local_28) +
-                          *(float *)(iVar1 + 0x30) *
-                          ((*(float *)(iVar1 + 0x14) * local_8c -
-                           *(float *)(iVar1 + 0x1c) * local_94) + local_2c) + *pfVar4;
+                if (iVar1->object_a == iVar3) {
+                  fVar2 = iVar1->direction_a.v[0] *
+                          ((iVar1->point_a.v[2] * local_90 -
+                           iVar1->point_a.v[1] * local_8c) + local_30) +
+                          iVar1->direction_a.v[2] *
+                          ((iVar1->point_a.v[1] * local_94 -
+                           iVar1->point_a.v[0] * local_90) + local_28) +
+                          iVar1->direction_a.v[1] *
+                          ((iVar1->point_a.v[0] * local_8c -
+                           iVar1->point_a.v[2] * local_94) + local_2c) + *pfVar4;
                 }
                 else {
-                  if (*(int *)(iVar1 + 8) != iVar3) goto LAB_004bf981;
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x40) *
-                                     ((*(float *)(iVar1 + 0x24) * local_94 -
-                                      *(float *)(iVar1 + 0x20) * local_90) + local_28) +
-                                    *(float *)(iVar1 + 0x3c) *
-                                    ((*(float *)(iVar1 + 0x20) * local_8c -
-                                     *(float *)(iVar1 + 0x28) * local_94) + local_2c) +
-                                    *(float *)(iVar1 + 0x38) *
-                                    ((*(float *)(iVar1 + 0x28) * local_90 -
-                                     *(float *)(iVar1 + 0x24) * local_8c) + local_30));
+                  if (iVar1->object_b != iVar3) goto LAB_004bf981;
+                  fVar2 = *pfVar4 - (iVar1->direction_b.v[2] *
+                                     ((iVar1->point_b.v[1] * local_94 -
+                                      iVar1->point_b.v[0] * local_90) + local_28) +
+                                    iVar1->direction_b.v[1] *
+                                    ((iVar1->point_b.v[0] * local_8c -
+                                     iVar1->point_b.v[2] * local_94) + local_2c) +
+                                    iVar1->direction_b.v[0] *
+                                    ((iVar1->point_b.v[2] * local_90 -
+                                     iVar1->point_b.v[1] * local_8c) + local_30));
                 }
                 *pfVar4 = fVar2;
               }
 LAB_004bf981:
               if (iVar8 == 0) goto LAB_004bfbea;
               iVar1 = *piVar5;
-              if (*(int *)(iVar1 + 4) == iVar8) {
-                fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x2c) *
-                                   ((*(float *)(iVar1 + 0x1c) * local_9c -
-                                    *(float *)(iVar1 + 0x18) * local_98) + local_18) +
-                                  *(float *)(iVar1 + 0x34) *
-                                  ((*(float *)(iVar1 + 0x18) * local_a0 -
-                                   *(float *)(iVar1 + 0x14) * local_9c) + local_10) +
-                                  *(float *)(iVar1 + 0x30) *
-                                  ((*(float *)(iVar1 + 0x14) * local_98 -
-                                   *(float *)(iVar1 + 0x1c) * local_a0) + local_14));
+              if (iVar1->object_a == iVar8) {
+                fVar2 = *pfVar4 - (iVar1->direction_a.v[0] *
+                                   ((iVar1->point_a.v[2] * local_9c -
+                                    iVar1->point_a.v[1] * local_98) + local_18) +
+                                  iVar1->direction_a.v[2] *
+                                  ((iVar1->point_a.v[1] * local_a0 -
+                                   iVar1->point_a.v[0] * local_9c) + local_10) +
+                                  iVar1->direction_a.v[1] *
+                                  ((iVar1->point_a.v[0] * local_98 -
+                                   iVar1->point_a.v[2] * local_a0) + local_14));
 LAB_004bfaae:
                 *pfVar4 = fVar2;
               }
-              else if (*(int *)(iVar1 + 8) == iVar8) {
-                fVar2 = *(float *)(iVar1 + 0x40) *
-                        ((*(float *)(iVar1 + 0x24) * local_a0 - *(float *)(iVar1 + 0x20) * local_9c)
+              else if (iVar1->object_b == iVar8) {
+                fVar2 = iVar1->direction_b.v[2] *
+                        ((iVar1->point_b.v[1] * local_a0 - iVar1->point_b.v[0] * local_9c)
                         + local_10) +
-                        *(float *)(iVar1 + 0x3c) *
-                        ((*(float *)(iVar1 + 0x20) * local_98 - *(float *)(iVar1 + 0x28) * local_a0)
+                        iVar1->direction_b.v[1] *
+                        ((iVar1->point_b.v[0] * local_98 - iVar1->point_b.v[2] * local_a0)
                         + local_14) +
-                        *(float *)(iVar1 + 0x38) *
-                        ((*(float *)(iVar1 + 0x28) * local_9c - *(float *)(iVar1 + 0x24) * local_98)
+                        iVar1->direction_b.v[0] *
+                        ((iVar1->point_b.v[2] * local_9c - iVar1->point_b.v[1] * local_98)
                         + local_18) + *pfVar4;
                 goto LAB_004bfaae;
               }
-              if (local_6c != 0) {
+              if (pObject_local_6c != 0) {
                 iVar1 = *piVar5;
-                if (*(int *)(iVar1 + 4) == local_6c) {
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x2c) *
-                                     ((*(float *)(iVar1 + 0x1c) * local_b4 -
-                                      *(float *)(iVar1 + 0x18) * local_b0) + local_3c) +
-                                    *(float *)(iVar1 + 0x34) *
-                                    ((*(float *)(iVar1 + 0x18) * local_b8 -
-                                     *(float *)(iVar1 + 0x14) * local_b4) + local_34) +
-                                    *(float *)(iVar1 + 0x30) *
-                                    ((*(float *)(iVar1 + 0x14) * local_b0 -
-                                     *(float *)(iVar1 + 0x1c) * local_b8) + local_38));
+                if (iVar1->object_a == pObject_local_6c) {
+                  fVar2 = *pfVar4 - (iVar1->direction_a.v[0] *
+                                     ((iVar1->point_a.v[2] * local_b4 -
+                                      iVar1->point_a.v[1] * local_b0) + local_3c) +
+                                    iVar1->direction_a.v[2] *
+                                    ((iVar1->point_a.v[1] * local_b8 -
+                                     iVar1->point_a.v[0] * local_b4) + local_34) +
+                                    iVar1->direction_a.v[1] *
+                                    ((iVar1->point_a.v[0] * local_b0 -
+                                     iVar1->point_a.v[2] * local_b8) + local_38));
                 }
                 else {
-                  if (*(int *)(iVar1 + 8) != local_6c) goto LAB_004bfbea;
-                  fVar2 = *(float *)(iVar1 + 0x40) *
-                          ((*(float *)(iVar1 + 0x24) * local_b8 -
-                           *(float *)(iVar1 + 0x20) * local_b4) + local_34) +
-                          *(float *)(iVar1 + 0x3c) *
-                          ((*(float *)(iVar1 + 0x20) * local_b0 -
-                           *(float *)(iVar1 + 0x28) * local_b8) + local_38) +
-                          *(float *)(iVar1 + 0x38) *
-                          ((*(float *)(iVar1 + 0x28) * local_b4 -
-                           *(float *)(iVar1 + 0x24) * local_b0) + local_3c) + *pfVar4;
+                  if (iVar1->object_b != pObject_local_6c) goto LAB_004bfbea;
+                  fVar2 = iVar1->direction_b.v[2] *
+                          ((iVar1->point_b.v[1] * local_b8 -
+                           iVar1->point_b.v[0] * local_b4) + local_34) +
+                          iVar1->direction_b.v[1] *
+                          ((iVar1->point_b.v[0] * local_b0 -
+                           iVar1->point_b.v[2] * local_b8) + local_38) +
+                          iVar1->direction_b.v[0] *
+                          ((iVar1->point_b.v[2] * local_b4 -
+                           iVar1->point_b.v[1] * local_b0) + local_3c) + *pfVar4;
                 }
                 *pfVar4 = fVar2;
               }
@@ -6420,7 +6392,7 @@ LAB_004bfaae:
 LAB_004bfbea:
             piVar5 = piVar5 + 1;
             *pfVar6 = *pfVar4;
-            pfVar4 = pfVar4 + local_78;
+            pfVar4 = pfVar4 + pStride;
             pfVar6 = pfVar6 + 1;
             local_7c = local_7c + -1;
             iVar7 = local_74;
@@ -6428,188 +6400,188 @@ LAB_004bfbea:
         }
       }
       else {
-        SetUpForce(&local_d0, &local_60, (const br_vector3*)(iVar1 + 0x14), (const br_vector3*)(iVar1 + 0x2c), (tPhysics_object*)iVar8);
-        if (*(int *)(iVar8 + 0x1e4) == 0) {
-          local_e0 = 0;
+        SetUpForce(&local_d0, &local_60, &iVar1->point_a, &iVar1->direction_a, iVar8);
+        if (iVar8->workspace == NULL) {
+          pObject_local_e0 = 0;
         }
         else {
-          local_e0 = (int)SetUpHingePartners(&local_d0, &local_60, &local_ac, &local_24, (tPhysics_object*)iVar8);
+          pObject_local_e0 = SetUpHingePartners(&local_d0, &local_60, &local_ac, &local_24, iVar8);
         }
         iVar8 = 0;
-        local_68 = 0;
+        pObject_local_68 = 0;
         if ((iVar9 != 0) &&
-           (SetUpForce(&local_dc, &local_54, (const br_vector3*)(iVar1 + 0x20), (const br_vector3*)(iVar1 + 0x38), (tPhysics_object*)iVar9), *(int *)(iVar9 + 0x1e4) != 0)) {
-          iVar8 = (int)SetUpHingePartners(&local_dc, &local_54, &local_88, &local_c, (tPhysics_object*)iVar9);
-          local_68 = iVar8;
+           (SetUpForce(&local_dc, &local_54, &iVar1->point_b, &iVar1->direction_b, iVar9), iVar9->workspace != NULL)) {
+          iVar8 = SetUpHingePartners(&local_dc, &local_54, &local_88, &local_c, iVar9);
+          pObject_local_68 = iVar8;
         }
         if (-1 < iVar7) {
-          pfVar6 = (float *)(local_64 + local_74 * local_78 * 4);
-          pfVar4 = (float *)(local_64 + local_74 * 4);
+          pfVar6 = pMatrix + local_74 * pStride;
+          pfVar4 = pMatrix + local_74;
           local_70 = local_74 + 1;
-          piVar5 = (int*)pRecords;
+          piVar5 = pRecords;
           do {
             *pfVar4 = 0.0;
             iVar1 = *piVar5;
-            if (*(int *)(iVar1 + 0x5c) == 0xb) {
-              if (*(int *)(iVar1 + 4) == local_7c) {
-                fVar2 = *(float *)(iVar1 + 0x34) * local_c8 +
-                        *(float *)(iVar1 + 0x30) * local_cc + *(float *)(iVar1 + 0x2c) * local_d0;
+            if (iVar1->type == 0xb) {
+              if (iVar1->object_a == pObject_local_7c) {
+                fVar2 = iVar1->direction_a.v[2] * local_c8 +
+                        iVar1->direction_a.v[1] * local_cc + iVar1->direction_a.v[0] * local_d0;
 LAB_004bfd67:
                 *pfVar4 = fVar2;
               }
-              else if (*(int *)(iVar1 + 8) == local_7c) {
-                fVar2 = -(*(float *)(iVar1 + 0x3c) * local_cc +
-                         *(float *)(iVar1 + 0x38) * local_d0 + *(float *)(iVar1 + 0x40) * local_c8);
+              else if (iVar1->object_b == pObject_local_7c) {
+                fVar2 = -(iVar1->direction_b.v[1] * local_cc +
+                         iVar1->direction_b.v[0] * local_d0 + iVar1->direction_b.v[2] * local_c8);
                 goto LAB_004bfd67;
               }
               if (iVar9 != 0) {
-                if (*(int *)(iVar1 + 4) == iVar9) {
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x34) * local_d4 +
-                                    *(float *)(iVar1 + 0x30) * local_d8 +
-                                    *(float *)(iVar1 + 0x2c) * local_dc);
+                if (iVar1->object_a == iVar9) {
+                  fVar2 = *pfVar4 - (iVar1->direction_a.v[2] * local_d4 +
+                                    iVar1->direction_a.v[1] * local_d8 +
+                                    iVar1->direction_a.v[0] * local_dc);
                 }
                 else {
-                  if (*(int *)(iVar1 + 8) != iVar9) goto LAB_004bfdc5;
-                  fVar2 = *(float *)(iVar1 + 0x3c) * local_d8 +
-                          *(float *)(iVar1 + 0x38) * local_dc + *(float *)(iVar1 + 0x40) * local_d4
+                  if (iVar1->object_b != iVar9) goto LAB_004bfdc5;
+                  fVar2 = iVar1->direction_b.v[1] * local_d8 +
+                          iVar1->direction_b.v[0] * local_dc + iVar1->direction_b.v[2] * local_d4
                           + *pfVar4;
                 }
                 *pfVar4 = fVar2;
               }
 LAB_004bfdc5:
-              if (local_e0 != 0) {
-                if (*(int *)(iVar1 + 4) == local_e0) {
-                  fVar2 = *(float *)(iVar1 + 0x34) * local_a4 +
-                          *(float *)(iVar1 + 0x30) * local_a8 + *(float *)(iVar1 + 0x2c) * local_ac
+              if (pObject_local_e0 != 0) {
+                if (iVar1->object_a == pObject_local_e0) {
+                  fVar2 = iVar1->direction_a.v[2] * local_a4 +
+                          iVar1->direction_a.v[1] * local_a8 + iVar1->direction_a.v[0] * local_ac
                           + *pfVar4;
                 }
                 else {
-                  if (*(int *)(iVar1 + 8) != local_e0) goto LAB_004bfe25;
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x3c) * local_a8 +
-                                    *(float *)(iVar1 + 0x38) * local_ac +
-                                    *(float *)(iVar1 + 0x40) * local_a4);
+                  if (iVar1->object_b != pObject_local_e0) goto LAB_004bfe25;
+                  fVar2 = *pfVar4 - (iVar1->direction_b.v[1] * local_a8 +
+                                    iVar1->direction_b.v[0] * local_ac +
+                                    iVar1->direction_b.v[2] * local_a4);
                 }
                 *pfVar4 = fVar2;
               }
 LAB_004bfe25:
               if (iVar8 != 0) {
-                if (*(int *)(iVar1 + 4) == iVar8) {
-                  *pfVar4 = *pfVar4 - (*(float *)(iVar1 + 0x34) * local_80 +
-                                      *(float *)(iVar1 + 0x30) * local_84 +
-                                      *(float *)(iVar1 + 0x2c) * local_88);
+                if (iVar1->object_a == iVar8) {
+                  *pfVar4 = *pfVar4 - (iVar1->direction_a.v[2] * local_80 +
+                                      iVar1->direction_a.v[1] * local_84 +
+                                      iVar1->direction_a.v[0] * local_88);
                 }
-                else if (*(int *)(iVar1 + 8) == iVar8) {
-                  *pfVar4 = *(float *)(iVar1 + 0x3c) * local_84 +
-                            *(float *)(iVar1 + 0x38) * local_88 +
-                            *(float *)(iVar1 + 0x40) * local_80 + *pfVar4;
+                else if (iVar1->object_b == iVar8) {
+                  *pfVar4 = iVar1->direction_b.v[1] * local_84 +
+                            iVar1->direction_b.v[0] * local_88 +
+                            iVar1->direction_b.v[2] * local_80 + *pfVar4;
                 }
               }
             }
             else {
-              if (*(int *)(iVar1 + 4) == local_7c) {
-                fVar2 = *(float *)(iVar1 + 0x30) *
-                        ((*(float *)(iVar1 + 0x14) * local_c8 - *(float *)(iVar1 + 0x1c) * local_d0)
+              if (iVar1->object_a == pObject_local_7c) {
+                fVar2 = iVar1->direction_a.v[1] *
+                        ((iVar1->point_a.v[0] * local_c8 - iVar1->point_a.v[2] * local_d0)
                         + local_5c) +
-                        *(float *)(iVar1 + 0x34) *
-                        ((*(float *)(iVar1 + 0x18) * local_d0 - *(float *)(iVar1 + 0x14) * local_cc)
+                        iVar1->direction_a.v[2] *
+                        ((iVar1->point_a.v[1] * local_d0 - iVar1->point_a.v[0] * local_cc)
                         + local_58) +
-                        *(float *)(iVar1 + 0x2c) *
-                        ((*(float *)(iVar1 + 0x1c) * local_cc - *(float *)(iVar1 + 0x18) * local_c8)
+                        iVar1->direction_a.v[0] *
+                        ((iVar1->point_a.v[2] * local_cc - iVar1->point_a.v[1] * local_c8)
                         + local_60);
 LAB_004bffd0:
                 *pfVar4 = fVar2;
               }
-              else if ((*(int *)(iVar1 + 8) == local_7c) && (*(int *)(iVar1 + 0x5c) != 0xe)) {
-                fVar2 = -(*(float *)(iVar1 + 0x38) *
-                          ((*(float *)(iVar1 + 0x28) * local_cc -
-                           *(float *)(iVar1 + 0x24) * local_c8) + local_60) +
-                         *(float *)(iVar1 + 0x3c) *
-                         ((*(float *)(iVar1 + 0x20) * local_c8 - *(float *)(iVar1 + 0x28) * local_d0
+              else if ((iVar1->object_b == pObject_local_7c) && (iVar1->type != 0xe)) {
+                fVar2 = -(iVar1->direction_b.v[0] *
+                          ((iVar1->point_b.v[2] * local_cc -
+                           iVar1->point_b.v[1] * local_c8) + local_60) +
+                         iVar1->direction_b.v[1] *
+                         ((iVar1->point_b.v[0] * local_c8 - iVar1->point_b.v[2] * local_d0
                           ) + local_5c) +
-                         *(float *)(iVar1 + 0x40) *
-                         ((*(float *)(iVar1 + 0x24) * local_d0 - *(float *)(iVar1 + 0x20) * local_cc
+                         iVar1->direction_b.v[2] *
+                         ((iVar1->point_b.v[1] * local_d0 - iVar1->point_b.v[0] * local_cc
                           ) + local_58));
                 goto LAB_004bffd0;
               }
               if (iVar9 != 0) {
-                if (*(int *)(iVar1 + 4) == iVar9) {
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x30) *
-                                     ((*(float *)(iVar1 + 0x14) * local_d4 -
-                                      *(float *)(iVar1 + 0x1c) * local_dc) + local_50) +
-                                    *(float *)(iVar1 + 0x34) *
-                                    ((*(float *)(iVar1 + 0x18) * local_dc -
-                                     *(float *)(iVar1 + 0x14) * local_d8) + local_4c) +
-                                    *(float *)(iVar1 + 0x2c) *
-                                    ((*(float *)(iVar1 + 0x1c) * local_d8 -
-                                     *(float *)(iVar1 + 0x18) * local_d4) + local_54));
+                if (iVar1->object_a == iVar9) {
+                  fVar2 = *pfVar4 - (iVar1->direction_a.v[1] *
+                                     ((iVar1->point_a.v[0] * local_d4 -
+                                      iVar1->point_a.v[2] * local_dc) + local_50) +
+                                    iVar1->direction_a.v[2] *
+                                    ((iVar1->point_a.v[1] * local_dc -
+                                     iVar1->point_a.v[0] * local_d8) + local_4c) +
+                                    iVar1->direction_a.v[0] *
+                                    ((iVar1->point_a.v[2] * local_d8 -
+                                     iVar1->point_a.v[1] * local_d4) + local_54));
                 }
                 else {
-                  if ((*(int *)(iVar1 + 8) != iVar9) || (*(int *)(iVar1 + 0x5c) == 0xe))
+                  if ((iVar1->object_b != iVar9) || (iVar1->type == 0xe))
                   goto LAB_004c0107;
-                  fVar2 = *(float *)(iVar1 + 0x38) *
-                          ((*(float *)(iVar1 + 0x28) * local_d8 -
-                           *(float *)(iVar1 + 0x24) * local_d4) + local_54) +
-                          *(float *)(iVar1 + 0x3c) *
-                          ((*(float *)(iVar1 + 0x20) * local_d4 -
-                           *(float *)(iVar1 + 0x28) * local_dc) + local_50) +
-                          *(float *)(iVar1 + 0x40) *
-                          ((*(float *)(iVar1 + 0x24) * local_dc -
-                           *(float *)(iVar1 + 0x20) * local_d8) + local_4c) + *pfVar4;
+                  fVar2 = iVar1->direction_b.v[0] *
+                          ((iVar1->point_b.v[2] * local_d8 -
+                           iVar1->point_b.v[1] * local_d4) + local_54) +
+                          iVar1->direction_b.v[1] *
+                          ((iVar1->point_b.v[0] * local_d4 -
+                           iVar1->point_b.v[2] * local_dc) + local_50) +
+                          iVar1->direction_b.v[2] *
+                          ((iVar1->point_b.v[1] * local_dc -
+                           iVar1->point_b.v[0] * local_d8) + local_4c) + *pfVar4;
                 }
                 *pfVar4 = fVar2;
               }
 LAB_004c0107:
-              if (local_e0 != 0) {
-                if (*(int *)(iVar1 + 4) == local_e0) {
-                  fVar2 = *(float *)(iVar1 + 0x30) *
-                          ((*(float *)(iVar1 + 0x14) * local_a4 -
-                           *(float *)(iVar1 + 0x1c) * local_ac) + local_20) +
-                          *(float *)(iVar1 + 0x34) *
-                          ((*(float *)(iVar1 + 0x18) * local_ac -
-                           *(float *)(iVar1 + 0x14) * local_a8) + local_1c) +
-                          *(float *)(iVar1 + 0x2c) *
-                          ((*(float *)(iVar1 + 0x1c) * local_a8 -
-                           *(float *)(iVar1 + 0x18) * local_a4) + local_24) + *pfVar4;
+              if (pObject_local_e0 != 0) {
+                if (iVar1->object_a == pObject_local_e0) {
+                  fVar2 = iVar1->direction_a.v[1] *
+                          ((iVar1->point_a.v[0] * local_a4 -
+                           iVar1->point_a.v[2] * local_ac) + local_20) +
+                          iVar1->direction_a.v[2] *
+                          ((iVar1->point_a.v[1] * local_ac -
+                           iVar1->point_a.v[0] * local_a8) + local_1c) +
+                          iVar1->direction_a.v[0] *
+                          ((iVar1->point_a.v[2] * local_a8 -
+                           iVar1->point_a.v[1] * local_a4) + local_24) + *pfVar4;
                 }
                 else {
-                  if (*(int *)(iVar1 + 8) != local_e0) goto LAB_004c0234;
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x38) *
-                                     ((*(float *)(iVar1 + 0x28) * local_a8 -
-                                      *(float *)(iVar1 + 0x24) * local_a4) + local_24) +
-                                    *(float *)(iVar1 + 0x3c) *
-                                    ((*(float *)(iVar1 + 0x20) * local_a4 -
-                                     *(float *)(iVar1 + 0x28) * local_ac) + local_20) +
-                                    *(float *)(iVar1 + 0x40) *
-                                    ((*(float *)(iVar1 + 0x24) * local_ac -
-                                     *(float *)(iVar1 + 0x20) * local_a8) + local_1c));
+                  if (iVar1->object_b != pObject_local_e0) goto LAB_004c0234;
+                  fVar2 = *pfVar4 - (iVar1->direction_b.v[0] *
+                                     ((iVar1->point_b.v[2] * local_a8 -
+                                      iVar1->point_b.v[1] * local_a4) + local_24) +
+                                    iVar1->direction_b.v[1] *
+                                    ((iVar1->point_b.v[0] * local_a4 -
+                                     iVar1->point_b.v[2] * local_ac) + local_20) +
+                                    iVar1->direction_b.v[2] *
+                                    ((iVar1->point_b.v[1] * local_ac -
+                                     iVar1->point_b.v[0] * local_a8) + local_1c));
                 }
                 *pfVar4 = fVar2;
               }
 LAB_004c0234:
-              iVar8 = local_68;
-              if (local_68 != 0) {
-                if (*(int *)(iVar1 + 4) == local_68) {
-                  fVar2 = *pfVar4 - (*(float *)(iVar1 + 0x30) *
-                                     ((*(float *)(iVar1 + 0x14) * local_80 -
-                                      *(float *)(iVar1 + 0x1c) * local_88) + local_8) +
-                                    *(float *)(iVar1 + 0x34) *
-                                    ((*(float *)(iVar1 + 0x18) * local_88 -
-                                     *(float *)(iVar1 + 0x14) * local_84) + local_4) +
-                                    *(float *)(iVar1 + 0x2c) *
-                                    ((*(float *)(iVar1 + 0x1c) * local_84 -
-                                     *(float *)(iVar1 + 0x18) * local_80) + local_c));
+              iVar8 = pObject_local_68;
+              if (pObject_local_68 != 0) {
+                if (iVar1->object_a == pObject_local_68) {
+                  fVar2 = *pfVar4 - (iVar1->direction_a.v[1] *
+                                     ((iVar1->point_a.v[0] * local_80 -
+                                      iVar1->point_a.v[2] * local_88) + local_8) +
+                                    iVar1->direction_a.v[2] *
+                                    ((iVar1->point_a.v[1] * local_88 -
+                                     iVar1->point_a.v[0] * local_84) + local_4) +
+                                    iVar1->direction_a.v[0] *
+                                    ((iVar1->point_a.v[2] * local_84 -
+                                     iVar1->point_a.v[1] * local_80) + local_c));
                 }
                 else {
-                  if (*(int *)(iVar1 + 8) != local_68) goto LAB_004c0388;
-                  fVar2 = *(float *)(iVar1 + 0x38) *
-                          ((*(float *)(iVar1 + 0x28) * local_84 -
-                           *(float *)(iVar1 + 0x24) * local_80) + local_c) +
-                          *(float *)(iVar1 + 0x3c) *
-                          ((*(float *)(iVar1 + 0x20) * local_80 -
-                           *(float *)(iVar1 + 0x28) * local_88) + local_8) +
-                          *(float *)(iVar1 + 0x40) *
-                          ((*(float *)(iVar1 + 0x24) * local_88 -
-                           *(float *)(iVar1 + 0x20) * local_84) + local_4) + *pfVar4;
+                  if (iVar1->object_b != pObject_local_68) goto LAB_004c0388;
+                  fVar2 = iVar1->direction_b.v[0] *
+                          ((iVar1->point_b.v[2] * local_84 -
+                           iVar1->point_b.v[1] * local_80) + local_c) +
+                          iVar1->direction_b.v[1] *
+                          ((iVar1->point_b.v[0] * local_80 -
+                           iVar1->point_b.v[2] * local_88) + local_8) +
+                          iVar1->direction_b.v[2] *
+                          ((iVar1->point_b.v[1] * local_88 -
+                           iVar1->point_b.v[0] * local_84) + local_4) + *pfVar4;
                 }
                 *pfVar4 = fVar2;
               }
@@ -6618,7 +6590,7 @@ LAB_004c0388:
             *pfVar6 = *pfVar4;
             piVar5 = piVar5 + 1;
             pfVar6 = pfVar6 + 1;
-            pfVar4 = pfVar4 + local_78;
+            pfVar4 = pfVar4 + pStride;
             local_70 = local_70 + -1;
             iVar7 = local_74;
           } while (local_70 != 0);

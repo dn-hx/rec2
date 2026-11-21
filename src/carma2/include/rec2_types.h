@@ -4224,6 +4224,16 @@ typedef struct {
     int type;
 } tPhysics_joint_force;
 
+/* Scratch block recorded on tPhysics_object::field_0x218; the records, orthogonal and matrix
+ * arrays are placed after the header with sizeof(), not at the 32-bit offsets +28/+0x60. */
+typedef struct tPhysics_joint_force_group {
+    int count;
+    tPhysics_joint_force* records;
+    undefined4 field_0x8[3];
+    br_scalar* orthogonal;
+    br_scalar* matrix;
+} tPhysics_joint_force_group;
+
 typedef struct tPhysics_object {
     br_actor* actor;
     float M;
@@ -4271,9 +4281,10 @@ typedef struct tPhysics_object {
     undefined collision_flag;
     undefined field_0x1de;
     undefined field_0x1df;
-    undefined field_0x1e0[8];
+    undefined field_0x1e0[4];
+    void* workspace; /* quick-hinge scratch pointer; was the 32-bit slot at field_0x1e0[4..7] */
     br_matrix34 field_0x1e8;
-    undefined4 field_0x218;
+    tPhysics_joint_force_group* field_0x218;
     float field_0x21c;
     tPhysics_object* next;
     tPhysics_object* child;
