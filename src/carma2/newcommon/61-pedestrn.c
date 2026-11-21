@@ -1356,17 +1356,16 @@ int C2_HOOK_FASTCALL CharacterNoLongerRenderable(tPed_character_instance* pChara
 // FUNCTION: CARMA2_HW 0x00408580
 tPhysics_object* C2_HOOK_FASTCALL SetSeveredLimbObject(tPed_character_instance* pCharacter, int pBone_index, undefined4 pArg3, undefined4 pArg4) {
     tPed_form* form;
-    int iVar1;
-    int iVar2;
+    tPhysics_object* obj;
+    br_actor* actor;
 
+    /* The original steps through these tables with raw 32-bit pointer arithmetic (4-byte pointers, actor + 0x18 is
+     * the model, model + 0x34 its bounds). */
     form = pCharacter->personality->form;
-    iVar1 = (int)form->boned_physicing + (tS8)pCharacter->field_0x6 * 8;
-    pBone_index *= 4;
-    iVar2 = *(int*)((int)form->actor_sets + 4 + (tS8)pCharacter->field_0x4 * 8);
-    iVar2 = *(int*)(iVar2 + pBone_index);
-    iVar2 = SetCollisionObject(pCharacter, (tPhysics_object*)*(int*)(*(int*)(iVar1 + 4) + pBone_index), (br_actor*)iVar2, (void*)(*(int*)(iVar2 + 0x18) + 0x34), NULL, 3, pArg3, pArg4, 0, NULL, NULL);
-    if (iVar2 != 0) {
-        return (tPhysics_object*)*(int*)(*(int*)(iVar1 + 4) + pBone_index);
+    obj = form->boned_physicing[(tS8)pCharacter->field_0x6].collision_infos[pBone_index];
+    actor = form->actor_sets[(tS8)pCharacter->field_0x4].actors[pBone_index];
+    if (SetCollisionObject(pCharacter, obj, actor, &actor->model->bounds, NULL, 3, pArg3, pArg4, 0, NULL, NULL) != 0) {
+        return obj;
     }
     return NULL;
 }
@@ -3702,11 +3701,11 @@ static void C2_HOOK_FASTCALL InitFaceCaches(void) {
     for (i = 0; i < (int)REC2_ASIZE(gPed_cache_sizes_1); i++) {
         gPed_face_cache_heads[i] = BrMemAllocate(gPed_cache_sizes_1[i] * sizeof(tPed_face_cache_0x34), kMem_ped_face_cache);
         for (j = 0; j < gPed_cache_sizes_1[i]; j++) {
-            gPed_face_cache_heads[i][j].field_0x0 = BrMemAllocate(gPed_cache_sizes_2[i] * sizeof(tPed_face_cache_0x50), kMem_ped_face_cache);
+            gPed_face_cache_heads[i][j].field_0x0 = BrMemAllocate(gPed_cache_sizes_2[i] * sizeof(tFace_ref), kMem_ped_face_cache);
             gPed_face_cache_heads[i][j].count = gPed_cache_sizes_2[i];
         }
     }
-    gPed_face_cache = BrMemAllocate((gPed_cache_sizes_2[3] + 1) * sizeof(tPed_face_cache_0x50), kMem_ped_face_cache);
+    gPed_face_cache = BrMemAllocate((gPed_cache_sizes_2[3] + 1) * sizeof(tFace_ref), kMem_ped_face_cache);
 }
 
 static void C2_HOOK_FASTCALL InitOtherPedStuff(void) {
@@ -5776,15 +5775,11 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
     tPed_cache_006944c0* cache;
     tPed_face_cache_0x34* head;
     tFace_ref* face;
-    tPed_prox_entry* entry;
-    tPed_prox_face_block* adj;
-    tPed_prox_adjacency* adj2;
-    tPed_prox_level* level;
-    tPed_prox_row* row;
-    tPed_prox_vertex* verts;
-    tPed_prox_vertex* v0;
-    tPed_prox_vertex* v1;
-    tPed_prox_vertex* v2;
+    tFace_ref* entry;
+    br_model* model;
+    br_vector3* p0;
+    br_vector3* p1;
+    br_vector3* p2;
     tPed_prox_flag_cell* cell;
     tRace_ped_exclusion_spec* spec;
     tPed_character_instance* character;
@@ -5892,8 +5887,8 @@ ped_prox_direction:
 
     pPos = (br_vector3*)GetCharacterMatrixPtr(pPed->character)->m[3];
 
-    entry = (tPed_prox_entry*)head->field_0x0;
-    entry_count = ((tU8*)head)[0x4];
+    entry = (tFace_ref*)head->field_0x0;
+    entry_count = head->field_0x4;
     i = 0;
     if (entry_count == 0) {
         return best;
@@ -5901,7 +5896,7 @@ ped_prox_direction:
 
     for (; i < entry_count; i++, entry++) {
         matched = 0;
-        if (entry->plane.v[1] > gPed_cos_max_slope) {
+        if (entry->normal.v[1] > gPed_cos_max_slope) {
             if (gPeds_suicidal) {
                 continue;
             }
@@ -5937,11 +5932,11 @@ ped_prox_direction:
         }
 
         if (!matched) {
-            denom = BrVector3Dot(&dir, &entry->plane);
+            denom = BrVector3Dot(&dir, &entry->normal);
             if (fabs(denom) < 0.001) {
                 result = 20.f;
             } else {
-                result = (entry->d - BrVector3Dot(pPos, &entry->plane)) / denom;
+                result = (entry->d - BrVector3Dot(pPos, &entry->normal)) / denom;
             }
             if (result < 0.f) {
                 continue;
@@ -5987,26 +5982,25 @@ ped_prox_direction:
             done = 1;
         }
 
-        adj = (tPed_prox_face_block*)entry->field_0x48;
-        idx = entry->index;
-        adj2 = adj->field_0x18;
+        /* The face reference names an actor, a group (negative: an unprepared model) and a face. The
+           original reads these through raw 32-bit offsets. */
+        model = entry->a->model;
+        idx = entry->g;
         if (idx < 0) {
-            id = entry->field_0x4e;
-            if (id >= *(tU16*)((char*)adj2 + 0x12)) {
+            id = (tU16)entry->f;
+            if (id >= model->nfaces) {
                 continue;
             }
-            rec = (tU16*)((char*)adj2->field_0x0c + id * 0x28);
+            rec = model->faces[id].vertices;
         } else {
-            level = (tPed_prox_level*)adj2->field_0x4c;
-            if (idx >= level->field_0x08) {
+            if (idx >= V11MODEL(model)->ngroups) {
                 continue;
             }
-            row = (tPed_prox_row*)((char*)level->field_0x18 + idx * 0x24);
-            id = entry->field_0x4e;
-            if (id >= row->field_0x1c) {
+            id = (tU16)entry->f;
+            if (id >= V11MODEL(model)->groups[idx].nfaces) {
                 continue;
             }
-            rec = (tU16*)((char*)row->field_0x04 + id * 0x1c);
+            rec = V11MODEL(model)->groups[idx].faces[id].vertices;
         }
         idx0 = rec[0];
         idx1 = rec[1];
@@ -6014,7 +6008,7 @@ ped_prox_direction:
 
         cell = NULL;
         for (j = 0; j < cell_count; j++) {
-            if (gPed_prox_flag_cells[j].field_0x00 == adj2 && gPed_prox_flag_cells[j].field_0x04 == idx) {
+            if (gPed_prox_flag_cells[j].field_0x00 == model && gPed_prox_flag_cells[j].field_0x04 == idx) {
                 cell = &gPed_prox_flag_cells[j];
                 break;
             }
@@ -6024,25 +6018,25 @@ ped_prox_direction:
             for (j = 0; j < 0x200; j++) {
                 cell->flags[j] = 0;
             }
-            cell->field_0x00 = adj2;
+            cell->field_0x00 = model;
             cell->field_0x04 = idx;
         }
 
         /* The three movement half-spaces: along the direction, then the two extra planes of the
            pedestrian's breadth; the side test uses the three triangle-face normals. */
-        if (!PedProxSideTest(cell, idx0, &entry->normal1, &dir, d0, gPow2_word_array[3], gPow2_word_array[11])
-                && !PedProxSideTest(cell, idx1, &entry->normal2, &dir, d0, gPow2_word_array[3], gPow2_word_array[11])
-                && !PedProxSideTest(cell, idx2, &entry->normal3, &dir, d0, gPow2_word_array[3], gPow2_word_array[11])) {
+        if (!PedProxSideTest(cell, idx0, &entry->v[0], &dir, d0, gPow2_word_array[3], gPow2_word_array[11])
+                && !PedProxSideTest(cell, idx1, &entry->v[1], &dir, d0, gPow2_word_array[3], gPow2_word_array[11])
+                && !PedProxSideTest(cell, idx2, &entry->v[2], &dir, d0, gPow2_word_array[3], gPow2_word_array[11])) {
             continue;
         }
-        if (!PedProxSideTest(cell, idx0, &entry->normal1, &n, dot1, gPow2_word_array[1], gPow2_word_array[9])
-                && !PedProxSideTest(cell, idx1, &entry->normal2, &n, dot1, gPow2_word_array[1], gPow2_word_array[9])
-                && !PedProxSideTest(cell, idx2, &entry->normal3, &n, dot1, gPow2_word_array[1], gPow2_word_array[9])) {
+        if (!PedProxSideTest(cell, idx0, &entry->v[0], &n, dot1, gPow2_word_array[1], gPow2_word_array[9])
+                && !PedProxSideTest(cell, idx1, &entry->v[1], &n, dot1, gPow2_word_array[1], gPow2_word_array[9])
+                && !PedProxSideTest(cell, idx2, &entry->v[2], &n, dot1, gPow2_word_array[1], gPow2_word_array[9])) {
             continue;
         }
-        if (!PedProxSideTest(cell, idx0, &entry->normal1, &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])
-                && !PedProxSideTest(cell, idx1, &entry->normal2, &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])
-                && !PedProxSideTest(cell, idx2, &entry->normal3, &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])) {
+        if (!PedProxSideTest(cell, idx0, &entry->v[0], &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])
+                && !PedProxSideTest(cell, idx1, &entry->v[1], &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])
+                && !PedProxSideTest(cell, idx2, &entry->v[2], &neg, dot2, gPow2_word_array[2], gPow2_word_array[10])) {
             continue;
         }
 
@@ -6051,16 +6045,21 @@ ped_prox_direction:
                keeps the v0/v1 cross term as the constant base term for all three edges. */
             /* The original re-walks level->rows here (it does not reuse the row above, so this
                also happens for a negative index). */
-            level = (tPed_prox_level*)adj2->field_0x4c;
-            row = (tPed_prox_row*)((char*)level->field_0x18 + idx * 0x24);
-            verts = (tPed_prox_vertex*)row->field_0x10;
-            v0 = &verts[idx0];
-            v1 = &verts[idx1];
-            v2 = &verts[idx2];
-            k = v0->point.v[0] * v1->point.v[2] - v1->point.v[0] * v0->point.v[2];
+            if (idx >= 0) {
+                fmt_vertex* group_vertices = V11MODEL(model)->groups[idx].vertices;
 
-            e1x = v1->point.v[0] - v0->point.v[0];
-            e1z = v1->point.v[2] - v0->point.v[2];
+                p0 = &group_vertices[idx0].p;
+                p1 = &group_vertices[idx1].p;
+                p2 = &group_vertices[idx2].p;
+            } else {
+                p0 = &model->vertices[idx0].p;
+                p1 = &model->vertices[idx1].p;
+                p2 = &model->vertices[idx2].p;
+            }
+            k = p0->v[0] * p1->v[2] - p1->v[0] * p0->v[2];
+
+            e1x = p1->v[0] - p0->v[0];
+            e1z = p1->v[2] - p0->v[2];
             c1 = e1z * nx - e1x * nz;
             if (fabs(c1) <= 0.0001) {
                 t1 = 3.402823466e+38f;
@@ -6070,8 +6069,8 @@ ped_prox_direction:
                     t1 = 3.402823466e+38f;
                 }
             }
-            e2x = v2->point.v[0] - v1->point.v[0];
-            e2z = v2->point.v[2] - v1->point.v[2];
+            e2x = p2->v[0] - p1->v[0];
+            e2z = p2->v[2] - p1->v[2];
             c2 = e2z * nx - e2x * nz;
             if (fabs(c2) <= 0.0001) {
                 t2 = 3.402823466e+38f;
@@ -6081,8 +6080,8 @@ ped_prox_direction:
                     t2 = 3.402823466e+38f;
                 }
             }
-            e3x = v0->point.v[0] - v2->point.v[0];
-            e3z = v0->point.v[2] - v2->point.v[2];
+            e3x = p0->v[0] - p2->v[0];
+            e3z = p0->v[2] - p2->v[2];
             c3 = e3z * nx - e3x * nz;
             if (fabs(c3) <= 0.0001) {
                 t3 = 3.402823466e+38f;
@@ -6139,25 +6138,25 @@ ped_prox_direction:
 
         /* Not a sliced face: the material decides whether the entry plane is flipped before the
            last two half-space tests (the face plane and its opposite). */
-        denom = BrVector3Dot(&entry->plane, &dir);
+        denom = BrVector3Dot(&entry->normal, &dir);
         if (denom > 0.f) {
-            if ((((tU8*)entry->material)[0x21] & 0x10) != 0) {
-                entry->plane.v[0] = -entry->plane.v[0];
-                entry->plane.v[1] = -entry->plane.v[1];
-                entry->plane.v[2] = -entry->plane.v[2];
+            if ((entry->material->flags & BR_MATF_TWO_SIDED) != 0) {
+                entry->normal.v[0] = -entry->normal.v[0];
+                entry->normal.v[1] = -entry->normal.v[1];
+                entry->normal.v[2] = -entry->normal.v[2];
                 entry->d = -entry->d;
             } else {
-                if (PedProxSideTest(cell, idx0, &entry->normal1, &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])
-                        || PedProxSideTest(cell, idx1, &entry->normal2, &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])
-                        || PedProxSideTest(cell, idx2, &entry->normal3, &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])) {
+                if (PedProxSideTest(cell, idx0, &entry->v[0], &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])
+                        || PedProxSideTest(cell, idx1, &entry->v[1], &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])
+                        || PedProxSideTest(cell, idx2, &entry->v[2], &neg_normal, d1, gPow2_word_array[4], gPow2_word_array[12])) {
                     cache->field_0x18 |= 0x1;
                 }
                 goto ped_prox_final;
             }
         }
-        if (PedProxSideTest(cell, idx0, &entry->normal1, &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])
-                || PedProxSideTest(cell, idx1, &entry->normal2, &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])
-                || PedProxSideTest(cell, idx2, &entry->normal3, &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])) {
+        if (PedProxSideTest(cell, idx0, &entry->v[0], &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])
+                || PedProxSideTest(cell, idx1, &entry->v[1], &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])
+                || PedProxSideTest(cell, idx2, &entry->v[2], &face->normal, face->d, gPow2_word_array[0], gPow2_word_array[8])) {
             cache->field_0x18 |= 0x2;
         }
     ped_prox_final:
@@ -6172,7 +6171,7 @@ ped_prox_direction:
         cache->field_0x3c.v[1] = pPos->v[1] + result * dir.v[1];
         cache->field_0x3c.v[2] = pPos->v[2] + result * dir.v[2];
         best = result;
-        cache->field_0xa4 = entry->plane;
+        cache->field_0xa4 = entry->normal;
     }
     return best;
 }
