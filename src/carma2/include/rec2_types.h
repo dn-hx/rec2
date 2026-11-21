@@ -4266,7 +4266,7 @@ typedef struct tPhysics_object {
     undefined field_0x1b4[12];
     br_vector3 rotate_omega;
     undefined field_0x1cc[12];
-    undefined4 field183_0x1d8;
+    struct tPhysics_object* field183_0x1d8; /* next object of the group (circular list) */
     undefined field_0x1dc;
     undefined collision_flag;
     undefined field_0x1de;
@@ -4603,7 +4603,7 @@ typedef struct {
     tPed_personality* personality;
     tS8 field_0x4;
     tS8 field_0x5;
-    undefined field_0x6;
+    tS8 field_0x6; /* boned physics slot, -1 when none (the unsigned type made the >= 0 checks always true) */
     tS8 field_0x7;
     tS8 field_0x8;
     tU8 field_0x9;

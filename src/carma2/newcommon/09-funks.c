@@ -956,16 +956,30 @@ void C2_HOOK_FASTCALL AddGroovidelics(FILE* pF, int pOwner, br_actor* pParent_ac
             {
                 char* pStart;
                 char* pEnd;
+#if defined(__LP64__) || defined(_WIN64)
+                /* the delta is a signed 64-bit distance: an unsigned 32-bit one wraps by 4 GiB when the new block lies below the old one */
+                ptrdiff_t pDelta;
+#else
                 unsigned int pDelta;
+#endif
 
                 pStart = (char*)gGroovidelics_array;
                 pEnd = (char*)&gGroovidelics_array[gGroovidelics_array_size - 16];
+#if defined(__LP64__) || defined(_WIN64)
+                pDelta = (char*)new_array - (char*)gGroovidelics_array;
+                for (j = 0; j < (int)REC2_ASIZE(gGroove_funk_bindings); j++) {
+                    if (pStart <= (char*)gGroove_funk_bindings[j].v && (char*)gGroove_funk_bindings[j].v < pEnd) {
+                        gGroove_funk_bindings[j].v = (float*)((char*)gGroove_funk_bindings[j].v + pDelta);
+                    }
+                }
+#else
                 pDelta = (unsigned int)((char*)new_array - (char*)gGroovidelics_array);
                 for (j = 0; j < (int)REC2_ASIZE(gGroove_funk_bindings); j++) {
                     if ((int)gGroove_funk_bindings[j].v >= (int)pStart && (int)gGroove_funk_bindings[j].v < (int)pEnd) {
                         gGroove_funk_bindings[j].v = gGroove_funk_bindings[j].v + pDelta / sizeof(float);
                     }
                 }
+#endif
             }
             BrMemFree(gGroovidelics_array);
         }

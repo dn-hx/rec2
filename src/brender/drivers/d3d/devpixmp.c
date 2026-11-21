@@ -492,10 +492,50 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleFill(br_device_pixelma
     return 0;
 }
 
-// STUB: D3D 0x10001910
+/* The original writes the pixel straight into the locked back buffer when the surface is locked and updates the
+ * dirty rectangle; when it is not locked it queues a point primitive for the 3D hardware. This version locks the
+ * surface itself in that case, which gives the same picture. */
+// PARTIAL: D3D 0x10001910
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_pixelSet(br_device_pixelmap_d3d* self, br_point* p, br_uint_32 colour) {
-    NOT_IMPLEMENTED();
-    return 0xa005;
+    br_point ap;
+    int x;
+    int y;
+    int locked_here;
+
+    if (self->buffer_type != BT_BACKSCREEN) {
+        return 0;
+    }
+    if (PixelmapPointClip(&ap, p, (br_pixelmap*)self) == BR_CLIP_REJECT) {
+        return 0;
+    }
+    x = self->pm_base_x + ap.x;
+    y = self->pm_base_y + ap.y;
+
+    locked_here = (gLock_count <= 0);
+    if (locked_here) {
+        if (_M_br_device_pixelmap_d3d_directLock(self, 1) != 0) {
+            return 0;
+        }
+    }
+    if (self->pm_pixels != NULL) {
+        *(br_uint_16*)((br_uint_8*)self->pm_pixels + y * self->pm_row_bytes + 2 * x) = (br_uint_16)colour;
+        if (x < gDirty_min_x) {
+            gDirty_min_x = x;
+        }
+        if (x > gDirty_max_x) {
+            gDirty_max_x = x;
+        }
+        if (y < gDirty_min_y) {
+            gDirty_min_y = y;
+        }
+        if (y > gDirty_max_y) {
+            gDirty_max_y = y;
+        }
+    }
+    if (locked_here) {
+        _M_br_device_pixelmap_d3d_directUnlock(self);
+    }
+    return 0;
 }
 
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_flush(br_device_pixelmap_d3d* self) {

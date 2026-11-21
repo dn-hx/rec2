@@ -3897,7 +3897,7 @@ void C2_HOOK_FASTCALL InternalPrepareObject(tPhysics_object* pObject) {
     pObject->field_0x1dc = 0;
     *(int*)&pObject->field_0x1e0[4] = 0;
     pObject->field_0x21c = 1.f;
-    pObject->field183_0x1d8 = (undefined4)pObject;
+    pObject->field183_0x1d8 = pObject;
     pObject->field_0x218 = 0;
     pObject->field_0x1e0[0] = pObject->disable_move_rotate;
     BrMatrix34TApplyV(&pObject->velocity_car_space, &pObject->v, &pObject->transform_matrix);
@@ -4311,7 +4311,7 @@ int C2_HOOK_FASTCALL WriteNewPositions(tPhysics_object* pObject) {
         }
         new1df = 0;
         if (obj->disable_move_rotate == 0) {
-            if (obj->field_0x1df != 0 && obj->field183_0x1d8 == (int)obj) {
+            if (obj->field_0x1df != 0 && obj->field183_0x1d8 == obj) {
                 obj->field_0x1df = 0;
             }
             X = ((br_vector3*)obj->field_0x1cc)->v[0] + obj->omega.v[0];
@@ -5691,7 +5691,7 @@ void C2_HOOK_FASTCALL GroupTogether(tPhysics_object* pObject1, tPhysics_object* 
                 SetGroup(child, next_mark);
             }
         }
-        pObject1->field183_0x1d8 = (undefined4)pObject1;
+        pObject1->field183_0x1d8 = pObject1;
         gINT_006940a0++;
         return;
     }
@@ -5711,8 +5711,8 @@ void C2_HOOK_FASTCALL GroupTogether(tPhysics_object* pObject1, tPhysics_object* 
                     SetGroup(child, next_mark);
                 }
             }
-            pObject1->field183_0x1d8 = (undefined4)pObject2;
-            pObject2->field183_0x1d8 = (undefined4)pObject1;
+            pObject1->field183_0x1d8 = pObject2;
+            pObject2->field183_0x1d8 = pObject1;
             gINT_006940a0++;
             return;
         }
@@ -5723,7 +5723,7 @@ void C2_HOOK_FASTCALL GroupTogether(tPhysics_object* pObject1, tPhysics_object* 
             }
         }
         pObject1->field183_0x1d8 = pObject2->field183_0x1d8;
-        pObject2->field183_0x1d8 = (undefined4)pObject1;
+        pObject2->field183_0x1d8 = pObject1;
         return;
     }
     if (pObject2->field_0x1dc == 0) {
@@ -5734,7 +5734,7 @@ void C2_HOOK_FASTCALL GroupTogether(tPhysics_object* pObject1, tPhysics_object* 
             }
         }
         pObject2->field183_0x1d8 = pObject1->field183_0x1d8;
-        pObject1->field183_0x1d8 = (undefined4)pObject2;
+        pObject1->field183_0x1d8 = pObject2;
         return;
     }
     if (pObject1->field_0x1dc == pObject2->field_0x1dc) {
@@ -5757,7 +5757,7 @@ void C2_HOOK_FASTCALL GroupTogether(tPhysics_object* pObject1, tPhysics_object* 
         }
     }
     group->field183_0x1d8 = pObject1->field183_0x1d8;
-    pObject1->field183_0x1d8 = (undefined4)pObject2;
+    pObject1->field183_0x1d8 = pObject2;
 }
 
 // FUNCTION: CARMA2_HW 0x004be0e0
