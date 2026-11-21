@@ -363,7 +363,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
                  * pNormal is the face normal returned by SphereFaceCollide (our "closest_point"). */
                 tmp_count = AddObjectWallForce((float*)&pContacts[pArg], &normal, closest_distance, &closest_point, 0, collision_count, pObject, *(float*)&three, *(float*)&pClosest_face, NULL);
             }
-            i = GetSphereToEdgePoints(pObject, (int)&pShape->sphere.sphere.radius, (int)&pContacts[pArg], tmp_count, 0x28 - pArg, (int)&data.points[0], (int)&data.points[64], (int)&object_to_actor_matrix);
+            i = GetSphereToEdgePoints(pObject, &pShape->sphere.sphere.radius, (float*)&pContacts[pArg], tmp_count, 0x28 - pArg, &data.points[0], &data.points[64], &object_to_actor_matrix);
             collision_count += (collision_count < i);
         } else {
             has_collision = 0;
@@ -371,7 +371,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
                 collision_count = GetFaceEdgeIntersection(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, &data.points[0], &object_to_actor_matrix, &has_collision);
             }
             has_any_collision |= has_collision;
-            collision_count = GetCornerToFacePoints(pObject, (int)pShape, (tU32)(int)&pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], (tU32)(int)&object_to_actor_matrix);
+            collision_count = GetCornerToFacePoints(pObject, (int)pShape, (float*)&pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], 0);
             if (has_collision == 0) {
                 collision_count = GetEdgeToEdgePoints(pObject, pShape, (tPhysics_shape*)&pContacts[pArg], collision_count, 0x28 - pArg, (tU8*)&data.points[0], (undefined4)&object_to_actor_matrix);
             }
