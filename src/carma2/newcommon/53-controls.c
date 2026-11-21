@@ -2204,7 +2204,9 @@ void C2_HOOK_FASTCALL FUN_0045a670(void) {
 
 // FUNCTION: CARMA2_HW 0x0045a7f0
 int C2_HOOK_FASTCALL AddToTextBufferCallback(char* pFilename, int* pArg2) {
+#ifdef _WIN32
     extern void* C2_HOOK_CDECL malloc(unsigned int pSize);
+#endif
     extern int C2_HOOK_CDECL toupper(int pChar);
     char local_100[256];
     char* substr;
@@ -2328,7 +2330,9 @@ void C2_HOOK_STDCALL CreateAccentPolyActor(float pX, float pY, float pWidth, flo
 
 // FUNCTION: CARMA2_HW 0x0045acf0
 void C2_HOOK_FASTCALL FUN_0045acf0(void) {
+#ifdef _WIN32
     extern void* C2_HOOK_CDECL malloc(unsigned int pSize);
+#endif
     tHeadup_text* text;
     int i;
 
@@ -2507,7 +2511,9 @@ tJoystick_headup_text gJoystick_headup_texts[21] = {
 #endif
 // FUNCTION: CARMA2_HW 0x0045c240
 void C2_HOOK_FASTCALL FUN_0045c240(void) {
+#ifdef _WIN32
     extern void* C2_HOOK_CDECL malloc(unsigned int pSize);
+#endif
     extern tHeadup_text_buffer gJoystick_headup_buffer_0079d8a0;
     tJoystick_headup_text* entry;
     tHeadup_text* text;

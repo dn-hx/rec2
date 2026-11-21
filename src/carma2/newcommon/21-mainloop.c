@@ -587,8 +587,12 @@ extern br_token_value gAccent_poly_prims[3];
 // FUNCTION: CARMA2_HW 0x0045b790
 void C2_HOOK_FASTCALL CreateKeyConfigurationHeadups(tHeadup_text_buffer* pBuffer) {
     extern const char* gJoystick_headup_texts[];
+#ifdef _WIN32
     extern void* C2_HOOK_CDECL malloc(unsigned int pSize);
+#endif
+#ifdef _WIN32
     extern char* C2_HOOK_CDECL strncpy(char* pDest, const char* pSrc, unsigned int pCount);
+#endif
     const char** entry;
     tHeadup_text* mem;
 
@@ -804,9 +808,13 @@ static void MLPageInProcessMemory(void) {
  * this file, and with it the two externs above (inside the same guard). PrecacheData
  * below uses all three in every build, so mirror them here. Nothing inside the
  * REC2_MATCHING branch changes, which keeps the matching token stream identical. */
+#ifdef _WIN32
 #include <windows.h>
 extern SYSTEM_INFO gSystem_info;
 extern DWORD gPage_size;
+#else
+static tU32 gPage_size = 4096; /* x86_64 macOS and Linux page size */
+#endif
 #define MLPageInProcessMemory PDPageInProcessMemory
 #endif
 
@@ -944,10 +952,12 @@ static int MungeRaceFinished(void) {
 void C2_HOOK_FASTCALL PrecacheData(volatile tU8* pBase, tU32 pSize) {
     tU32 current;
 
+#ifdef _WIN32
     if (gPage_size == 0) {
         GetSystemInfo(&gSystem_info);
         gPage_size = gSystem_info.dwPageSize;
     }
+#endif
     for (current = 16 * gPage_size; current < pSize; current += gPage_size) {
         pBase[current - 16 * gPage_size] = pBase[current - 16 * gPage_size];
         pBase[current] = pBase[current];
