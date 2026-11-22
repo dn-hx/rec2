@@ -143,7 +143,12 @@ tReplay_splash gReplay_splashes[10];
 int gDust_rotate;
 
 // GLOBAL: CARMA2_HW 0x00660148
-br_token_value* gDAT_00660148;
+/* Original bytes at 0x660148: {133,1},{190,0x4b0000},{0,0} = BLEND_B, OPACITY_X 75.0, terminator. */
+br_token_value gDAT_00660148[3] = {
+    { BRT_BLEND_B, { 1 } },
+    { BRT_OPACITY_X, { 0x4b0000 } },
+    { BR_NULL_TOKEN, { 0 } },
+};
 
 // DrawDot
 
@@ -1702,6 +1707,7 @@ void C2_HOOK_FASTCALL InitSmokeStuff(void) {
         gBR_smoke_structs[i].material = BrMaterialAllocate(NULL);
         gBR_smoke_structs[i].material->flags &= ~BR_MATF_LIGHT;
         gBR_smoke_structs[i].material->flags |= BR_MATF_ALWAYS_VISIBLE;
+        gBR_smoke_structs[i].material->extra_prim = gDAT_00660148;
         BrMaterialAdd(gBR_smoke_structs[i].material);
     }
 #else
@@ -1793,7 +1799,7 @@ void C2_HOOK_FASTCALL InitSmokeStuff(void) {
 
     for (i = 0; i < 35; i++) {
         gBR_smoke_structs[i].material->flags = BR_MATF_LIGHT | BR_MATF_PRELIT | BR_MATF_SMOOTH | BR_MATF_PERSPECTIVE;
-        gBR_smoke_structs[i].material->extra_prim = (br_token_value*)&gDAT_00660148;
+        gBR_smoke_structs[i].material->extra_prim = gDAT_00660148;
         gBR_smoke_structs[i].material->colour_map = pm;
         BrMaterialAdd(gBR_smoke_structs[i].material);
     }

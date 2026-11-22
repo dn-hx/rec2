@@ -7145,11 +7145,11 @@ void C2_HOOK_FASTCALL FlushSmashQueue(int pFlush_powerups) {
                 } else {
                     gINT_006a3334 = 0;
                 }
-                last_frame = q->field_0x3c;
-                max_level = q->field_0x38;
-                spec = (tSmashable_item_spec*)q->field_0x48;
-                object = (tPhysics_object*)q->field_0x4;
-                part = (tCar_crush_smashable_part*)q->field_0x10;
+                last_frame = q->last_frame;
+                max_level = q->level;
+                spec = q->spec;
+                object = q->collision_info;
+                part = q->smashable;
                 car = q->car;
                 time = GetTotalTime();
                 level = part->field_0x4c;

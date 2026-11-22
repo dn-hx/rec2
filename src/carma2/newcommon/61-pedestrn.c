@@ -1413,7 +1413,7 @@ int C2_HOOK_FASTCALL SetCollisionObject(tPed_character_instance* pCharacter, tPh
         }
     }
     if (gPed_vtable->fill_in_object != NULL) {
-        gPed_vtable->fill_in_object((undefined4*)pObject, pKind + 2);
+        gPed_vtable->fill_in_object(pObject, pKind + 2);
     }
     return 1;
 }
@@ -1869,7 +1869,7 @@ int C2_HOOK_FASTCALL CharacterNoLongerCollideworthy(tPed_character_instance* pCh
         obj = form->simple_physicing[pCharacter->field_0x5].collision_info;
         PHILRemoveObject(obj);
         obj->field183_0x1d8 = 0;
-        *(int*)((char*)obj + 0x23c) = 0;
+        obj->owner = NULL;
         *(tU8*)&form->simple_physicing[pCharacter->field_0x5].type = 0;
         if (pCharacter->field_0xc != 0 && *(tS8*)&pCharacter->field_0x6 >= 0) {
             tPed_form_boned_phys* boned = &form->boned_physicing[*(tS8*)&pCharacter->field_0x6];
@@ -1880,7 +1880,7 @@ int C2_HOOK_FASTCALL CharacterNoLongerCollideworthy(tPed_character_instance* pCh
                     }
                     PHILRemoveObject(boned->collision_infos[i]);
                     boned->collision_infos[i]->field183_0x1d8 = 0;
-                    *(int*)((char*)boned->collision_infos[i] + 0x23c) = 0;
+                    boned->collision_infos[i]->owner = NULL;
                 }
             }
             *(tS8*)&pCharacter->field_0x6 = -1;
@@ -4538,14 +4538,15 @@ void C2_HOOK_FASTCALL CBDisposePersonality(tPed_personality* pPersonality) {
 }
 
 // FUNCTION: CARMA2_HW 0x004ccab0
-void C2_HOOK_FASTCALL CBFillInObject(undefined4* pArg1, undefined4 pArg2) {
-    char* base = (char*)pArg1;
+void C2_HOOK_FASTCALL CBFillInObject(tPhysics_object* pObject, undefined4 pArg2) {
+    /* 32-bit 0x1a0/0x1a4 are field_0x1a0/field_0x1a4; on LP64 those raw offsets land on
+       physics_joint2 and corrupted it. */
     if (pArg2 == 5) {
-        *(int*)(base + 0x1a0) = 0x40000;
-        *(int*)(base + 0x1a4) = 0x50000;
+        pObject->field_0x1a0 = 0x40000;
+        pObject->field_0x1a4 = 0x50000;
     } else {
-        *(int*)(base + 0x1a0) = 0x10000;
-        *(int*)(base + 0x1a4) = 0x50000;
+        pObject->field_0x1a0 = 0x10000;
+        pObject->field_0x1a4 = 0x50000;
     }
 }
 

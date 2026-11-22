@@ -2917,7 +2917,7 @@ extern const double gDOUBLE_0058afa8;
 extern float gFloat_0058afb0;
 extern br_matrix34 gShrapnel_shower_matrix;
 extern br_vector3 gVector3_006a4688;
-extern tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, br_vector3* pOptional_position, br_actor* pActor, undefined4 pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, undefined4 pArg9, undefined4 pArg10);
+extern tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, br_vector3* pOptional_position, br_actor* pActor, tSmashable_item_spec* pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, undefined4 pArg9, undefined4 pArg10);
 
 /* Per-triangle uv -> position mapping (size 0x30), as used by ExtrapolateGeometryCoordinates. */
 typedef struct {
@@ -3529,7 +3529,7 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
         }
     }
 
-    level = QueueSmashIfNecessary3(NULL, pObject, &contact, pForce, level_actor, (undefined4)(uintptr_t)pSpec,
+    level = QueueSmashIfNecessary3(NULL, pObject, &contact, pForce, level_actor, pSpec,
         (void*)&spec->mode_data, pMagnitude, spec->mode != kSmashableMode_Decal, pNetwork);
     already_marked = (level != NULL && level->collision_type == kTextureLevelCollisionChange_Edges);
     if (level != NULL && (level->collision_type == kTextureLevelCollisionChange_PassThrough

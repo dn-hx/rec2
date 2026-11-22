@@ -219,13 +219,7 @@ int gSensible_place_collect_active;
 extern tPolyhedron_edge_indexes gBox_edge_indexes[12];
 // FUNCTION: CARMA2_HW 0x004228b0
 int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_place_contact* pContacts, int pArg) {
-    struct {
-        br_vector3 points[128];
-        int point_flags[64];
-        tU16 point_count;
-        tU16 edge_count;
-        tPolyhedron_edge_indexes* edges;
-    } data;
+    tEdge_face_polyhedron data;
     br_matrix34 object_to_actor_matrix;
     br_matrix34 inverse_actor_matrix;
     br_vector3 actor_point;
@@ -368,7 +362,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
         } else {
             has_collision = 0;
             if (pObject->field_0xed != 0) {
-                collision_count = GetFaceEdgeIntersection(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, &data.points[0], &object_to_actor_matrix, &has_collision);
+                collision_count = GetFaceEdgeIntersection(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, &data, &object_to_actor_matrix, &has_collision);
             }
             has_any_collision |= has_collision;
             collision_count = GetCornerToFacePoints(pObject, pShape, (float*)&pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], 0);
@@ -401,7 +395,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
 // FUNCTION: CARMA2_HW 0x004236a0
-int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tSensible_place_contact* pContacts, int pCount, int pMax, br_vector3* pPoints, br_matrix34* pScratch, int* pHas_collision) {
+int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tSensible_place_contact* pContacts, int pCount, int pMax, tEdge_face_polyhedron* pPoints, br_matrix34* pScratch, int* pHas_collision) {
     float local_90;
     float local_8c;
     float local_88;
@@ -436,7 +430,6 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
     float local_14;
     float local_10;
     unsigned char local_c[12];
-    unsigned char* vertex_data;
     float fVar3;
     float fVar4;
     float fVar5;
@@ -459,27 +452,26 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
     (void)local_2c;
     (void)local_28;
 
-    vertex_data = (unsigned char*)pPoints;
 
     if (*(int*)pShape != 4) {
         BrMatrix34ApplyP((br_vector3*)&local_70, (br_vector3*)((char*)pObject + 0x14), (br_matrix34*)((char*)pObject + 0x8c));
         local_74 = 0;
-        if (*(short*)(vertex_data + 0x702) != 0) {
+        if (pPoints->edge_count != 0) {
             do {
-                local_50 = (unsigned int)*(unsigned char*)( *(int*)(vertex_data + 0x704) + local_74 * 2 );
-                uVar8 = (unsigned int)*(unsigned char*)( *(int*)(vertex_data + 0x704) + local_74 * 2 + 1 );
-                local_30 = *(float*)(vertex_data + uVar8 * 0xc) - *(float*)(vertex_data + local_50 * 0xc);
-                local_2c = *(float*)(vertex_data + uVar8 * 0xc + 4) - *(float*)(vertex_data + local_50 * 0xc + 4);
-                local_28 = *(float*)(vertex_data + uVar8 * 0xc + 8) - *(float*)(vertex_data + local_50 * 0xc + 8);
-                local_64 = (int)RayCastThruFaceList((br_vector3*)(vertex_data + local_50 * 0xc), (br_vector3*)&local_84, (br_vector3*)&local_90,
+                local_50 = (unsigned int)*(unsigned char*)((tU8*)pPoints->edges + local_74 * 2);
+                uVar8 = (unsigned int)*(unsigned char*)((tU8*)pPoints->edges + local_74 * 2 + 1);
+                local_30 = pPoints->points[uVar8].v[0] - pPoints->points[local_50].v[0];
+                local_2c = pPoints->points[uVar8].v[1] - pPoints->points[local_50].v[1];
+                local_28 = pPoints->points[uVar8].v[2] - pPoints->points[local_50].v[2];
+                local_64 = (int)RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
                             (br_scalar*)local_40, &ray_hit, &gFace_list__car[*(unsigned short*)((char*)pObject + 0x174)],
                             (unsigned int)*(unsigned short*)((char*)pObject + 0x176) -
                             (unsigned int)*(unsigned short*)((char*)pObject + 0x174));
-                local_3c = *(float*)(vertex_data + local_50 * 0xc) - *(float*)(vertex_data + uVar8 * 0xc);
-                local_38 = *(float*)(vertex_data + local_50 * 0xc + 4) - *(float*)(vertex_data + uVar8 * 0xc + 4);
-                local_34 = *(float*)(vertex_data + local_50 * 0xc + 8) - *(float*)(vertex_data + uVar8 * 0xc + 8);
+                local_3c = pPoints->points[local_50].v[0] - pPoints->points[uVar8].v[0];
+                local_38 = pPoints->points[local_50].v[1] - pPoints->points[uVar8].v[1];
+                local_34 = pPoints->points[local_50].v[2] - pPoints->points[uVar8].v[2];
                 if (local_64 == 0) {
-                    local_64 = (int)RayCastThruFaceList((br_vector3*)(vertex_data + local_50 * 0xc), (br_vector3*)&local_84, (br_vector3*)&local_90,
+                    local_64 = (int)RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
                                 (br_scalar*)local_40, &ray_hit, &gFace_list__car[*(unsigned short*)((char*)pObject + 0x174)],
                                 (unsigned int)*(unsigned short*)((char*)pObject + 0x176) -
                                 (unsigned int)*(unsigned short*)((char*)pObject + 0x174));
@@ -500,7 +492,7 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                             fVar4 = fVar4 * fVar6;
                         }
                         if (0.01f <= fVar4 * local_7c + fVar3 * local_80 + fVar5 * local_84) {
-                            *(int*)(vertex_data + 0x600 + local_50 * 4) = 1;
+                            pPoints->point_flags[local_50] = 1;
                             goto LAB_00423aa6;
                         }
                     }
@@ -528,7 +520,7 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                               (unsigned int)*(unsigned short*)((char*)pObject + 0x174));
                     if (iVar7 == 0) {
                         if (0.01f < local_78) {
-                            *(int*)(vertex_data + 0x600 + uVar8 * 4) = 1;
+                            pPoints->point_flags[uVar8] = 1;
                             goto LAB_00423aa6;
                         }
                     }
@@ -551,7 +543,7 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                         fVar3 = fVar4 * local_54 + fVar3 * local_58 + fVar5 * local_5c;
                         if ((0.05f <= local_78) || (0.05f <= fVar3)) {
                             if (fVar3 <= local_78) {
-                                *(int*)(vertex_data + 0x600 + uVar8 * 4) = 1;
+                                pPoints->point_flags[uVar8] = 1;
                             }
                             else {
                                 local_90 = local_4c;
@@ -560,7 +552,7 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                                 local_84 = local_5c;
                                 local_80 = local_58;
                                 local_7c = local_54;
-                                *(int*)(vertex_data + 0x600 + local_50 * 4) = 1;
+                                pPoints->point_flags[local_50] = 1;
                             }
 LAB_00423aa6:
                             local_18 = local_90 - *(float*)((char*)pObject + 0xb0);
@@ -579,7 +571,7 @@ LAB_00423aa6:
                     }
                 }
                 local_74 = local_74 + 1;
-            } while (local_74 < (int)(unsigned int)*(unsigned short*)(vertex_data + 0x702));
+            } while (local_74 < (int)pPoints->edge_count);
         }
     }
     return pCount;
@@ -681,13 +673,6 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
         br_vector3 field_0x38;
         undefined field_0x44[0x1c];
     } tEdge_face_hit;
-    typedef struct {
-        br_vector3 points[128];
-        int point_flags[64];
-        tU16 point_count;
-        tU16 edge_count;
-        tPolyhedron_edge_indexes* edges;
-    } tEdge_face_polyhedron;
     extern int C2_HOOK_FASTCALL CheckTwoEdges(br_vector3* pPoint, br_vector3* pDiff, const br_vector3* pVertices, br_vector3* pDelta, br_vector3* pDirection, br_vector3* pNormal, br_scalar* pT, void* pUnused, tPhysics_object* pObject1, tPhysics_object* pObject2);
     br_matrix34* matrix;
     tEdge_face_polyhedron* polyhedron;
@@ -10125,9 +10110,9 @@ extern tQueued_smash gQueued_smashes[20];
 extern int gCount_queued_smashes;
 extern br_matrix34 gShrapnel_shower_matrix;
 extern br_vector3 gVector3_006a4688;
-extern tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, br_vector3* pOptional_position, br_actor* pActor, undefined4 pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, undefined4 pArg9, undefined4 pArg10);
+extern tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, br_vector3* pOptional_position, br_actor* pActor, tSmashable_item_spec* pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, undefined4 pArg9, undefined4 pArg10);
 // FUNCTION: CARMA2_HW 0x004ee250
-void C2_HOOK_FASTCALL QueueSmashIfNecessary2(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, void* pArg4, br_actor* pActor, int pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, int pArg9) {
+void C2_HOOK_FASTCALL QueueSmashIfNecessary2(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, void* pArg4, br_actor* pActor, tSmashable_item_spec* pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, int pArg9) {
     gINT_006a3334 = 0;
     QueueSmashIfNecessary3(pCar, pCollision_info, pPos, pArg4, pActor, pArg6, pSmashable, pDamage, pArg9, 0);
 }
@@ -10138,7 +10123,7 @@ void C2_HOOK_FASTCALL QueueSmashIfNecessary2(tCar_spec* pCar, tPhysics_object* p
 // and the x87 6.9 product are identical. Tried: local alias, decl order, initialisers, local count,
 // pointer search loop, dword field_0x3c store (all in), a symbol pad - the swap does not move.
 // FUNCTION: CARMA2_HW 0x004ee290
-tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, br_vector3* pOptional_position, br_actor* pActor, undefined4 pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, undefined4 pArg9, undefined4 pArg10) {
+tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhysics_object* pCollision_info, br_vector3* pPos, br_vector3* pOptional_position, br_actor* pActor, tSmashable_item_spec* pArg6, tCar_crush_smashable_part* pSmashable, float pDamage, undefined4 pArg9, undefined4 pArg10) {
     tSmashable_level* result;
     tQueued_smash* q;
     int level;
@@ -10161,24 +10146,24 @@ tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhys
         if (pDamage >= pSmashable->levels[level].trigger_threshold) {
             q = gQueued_smashes;
             for (i = 0; i < gCount_queued_smashes; i++, q++) {
-                if (q->field_0x10 == (undefined4)(uintptr_t)pSmashable) {
-                    if (level <= *(int*)&q->field_0x38) {
+                if (q->smashable == pSmashable) {
+                    if (level <= q->level) {
                         return NULL;
                     }
-                    *(int*)&q->field_0x38 = level;
+                    q->level = level;
                     result = &pSmashable->levels[level];
                     break;
                 }
             }
             if (result == NULL) {
                 gQueued_smashes[gCount_queued_smashes].car = pCar;
-                gQueued_smashes[gCount_queued_smashes].field_0x4 = (undefined4)(uintptr_t)pCollision_info;
+                gQueued_smashes[gCount_queued_smashes].collision_info = pCollision_info;
                 gQueued_smashes[gCount_queued_smashes].actor = pActor;
-                gQueued_smashes[gCount_queued_smashes].field_0x10 = (undefined4)(uintptr_t)pSmashable;
-                gQueued_smashes[gCount_queued_smashes].field_0x48 = pArg6;
-                *(int*)&gQueued_smashes[gCount_queued_smashes].field_0x38 = level;
-                *(br_vector3*)&gQueued_smashes[gCount_queued_smashes].field_0x2c = *pPos;
-                *(undefined4*)&gQueued_smashes[gCount_queued_smashes].field_0x3c = pArg10;
+                gQueued_smashes[gCount_queued_smashes].smashable = pSmashable;
+                gQueued_smashes[gCount_queued_smashes].spec = pArg6;
+                gQueued_smashes[gCount_queued_smashes].level = level;
+                gQueued_smashes[gCount_queued_smashes].field_0x2c = *pPos;
+                gQueued_smashes[gCount_queued_smashes].last_frame = (int)pArg10;
                 if (gINT_006a3334 != 0) {
                     gQueued_smashes[gCount_queued_smashes].field_0x40 = 1;
                     gQueued_smashes[gCount_queued_smashes].field_0x4c = gShrapnel_shower_matrix;
@@ -10193,13 +10178,13 @@ tSmashable_level* C2_HOOK_FASTCALL QueueSmashIfNecessary3(tCar_spec* pCar, tPhys
                 }
                 gQueued_smashes[gCount_queued_smashes].field_0x44 = pArg9;
                 if (pCollision_info != NULL && pCollision_info->owner != NULL && pCollision_info->flags_0x238 == 1) {
-                    ((br_vector3*)&gQueued_smashes[gCount_queued_smashes].field_0x14)->v[0] = ((float*)pCollision_info->field_0x1b4)[0] * 6.9;
-                    ((br_vector3*)&gQueued_smashes[gCount_queued_smashes].field_0x14)->v[1] = ((float*)pCollision_info->field_0x1b4)[1] * 6.9;
-                    ((br_vector3*)&gQueued_smashes[gCount_queued_smashes].field_0x14)->v[2] = ((float*)pCollision_info->field_0x1b4)[2] * 6.9;
+                    gQueued_smashes[gCount_queued_smashes].field_0x14.v[0] = ((float*)pCollision_info->field_0x1b4)[0] * 6.9;
+                    gQueued_smashes[gCount_queued_smashes].field_0x14.v[1] = ((float*)pCollision_info->field_0x1b4)[1] * 6.9;
+                    gQueued_smashes[gCount_queued_smashes].field_0x14.v[2] = ((float*)pCollision_info->field_0x1b4)[2] * 6.9;
                 } else {
-                    ((br_vector3*)&gQueued_smashes[gCount_queued_smashes].field_0x14)->v[0] = 0.f;
-                    ((br_vector3*)&gQueued_smashes[gCount_queued_smashes].field_0x14)->v[1] = 0.f;
-                    ((br_vector3*)&gQueued_smashes[gCount_queued_smashes].field_0x14)->v[2] = 0.f;
+                    gQueued_smashes[gCount_queued_smashes].field_0x14.v[0] = 0.f;
+                    gQueued_smashes[gCount_queued_smashes].field_0x14.v[1] = 0.f;
+                    gQueued_smashes[gCount_queued_smashes].field_0x14.v[2] = 0.f;
                 }
                 gCount_queued_smashes++;
                 result = &pSmashable->levels[level];

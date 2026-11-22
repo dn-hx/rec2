@@ -145,7 +145,7 @@ extern void C2_HOOK_FASTCALL CBLoadPersonality(tPed_personality* pPersonality, F
 
 extern void C2_HOOK_FASTCALL CBDisposePersonality(tPed_personality* pPersonality);
 
-extern void C2_HOOK_FASTCALL CBFillInObject(undefined4* pArg1, undefined4 pArg2);
+extern void C2_HOOK_FASTCALL CBFillInObject(tPhysics_object* pObject, undefined4 pArg2);
 
 extern void C2_HOOK_FASTCALL DoGibShower(volatile int pId, volatile int pTime, int pSeed, float pForce, int pSize_index, br_vector3* pArg6, br_vector3* pArg7, br_vector3* pArg8);
 // PedApplyGibShower

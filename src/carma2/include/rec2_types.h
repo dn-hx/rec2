@@ -58,6 +58,8 @@ typedef struct tPed_personality tPed_personality;
 typedef struct tCar_crush_vertex_data tCar_crush_vertex_data;
 typedef struct tPed_face_cache_0x34 tPed_face_cache_0x34;
 typedef struct tPed_anim_seq tPed_anim_seq;
+typedef struct tCar_crush_smashable_part tCar_crush_smashable_part;
+typedef struct tSmashable_item_spec tSmashable_item_spec;
 
 typedef char tPed_animal_name[50]; /* FIXME: should not really exist */
 
@@ -1974,49 +1976,18 @@ typedef struct {
 
 typedef struct {
     tCar_spec* car;
-    undefined4 field_0x4;
+    tPhysics_object* collision_info; /* 32-bit offset 0x4 */
     br_actor* actor;
-    undefined field_0xc;
-    undefined field_0xd;
-    undefined field_0xe;
-    undefined field_0xf;
-    undefined4 field_0x10;
-    undefined field_0x14;
-    undefined field_0x15;
-    undefined field_0x16;
-    undefined field_0x17;
-    undefined field_0x18;
-    undefined field_0x19;
-    undefined field_0x1a;
-    undefined field_0x1b;
-    undefined field_0x1c;
-    undefined field_0x1d;
-    undefined field_0x1e;
-    undefined field_0x1f;
+    undefined field_0xc[4];
+    tCar_crush_smashable_part* smashable; /* 32-bit offset 0x10 */
+    br_vector3 field_0x14;
     br_vector3 field_0x20;
-    undefined field_0x2c;
-    undefined field_0x2d;
-    undefined field_0x2e;
-    undefined field_0x2f;
-    undefined field_0x30;
-    undefined field_0x31;
-    undefined field_0x32;
-    undefined field_0x33;
-    undefined field_0x34;
-    undefined field_0x35;
-    undefined field_0x36;
-    undefined field_0x37;
-    undefined field_0x38;
-    undefined field_0x39;
-    undefined field_0x3a;
-    undefined field_0x3b;
-    undefined field_0x3c;
-    undefined field_0x3d;
-    undefined field_0x3e;
-    undefined field_0x3f;
-    undefined4 field_0x40;
-    undefined4 field_0x44;
-    undefined4 field_0x48;
+    br_vector3 field_0x2c;
+    int level; /* 32-bit offset 0x38 */
+    int last_frame; /* 32-bit offset 0x3c */
+    tU32 field_0x40;
+    tU32 field_0x44;
+    tSmashable_item_spec* spec; /* 32-bit offset 0x48 */
     br_matrix34 field_0x4c;
     br_vector3 field_0x7c;
 } tQueued_smash;
@@ -3419,7 +3390,7 @@ typedef struct {
     tSmokeFireChance smoke_fire_chance;
 } tSmashReplace;
 
-typedef struct {
+typedef struct tSmashable_item_spec {
     int flags;
     tSmashable_item_spec_trigger trigger_object;
     tSmashable_trigger_type trigger_type;
@@ -3643,7 +3614,7 @@ typedef struct {
     int (C2_HOOK_FASTCALL * active_halted)(undefined4*, undefined4*);
     void (C2_HOOK_FASTCALL * moved_by_physics)(undefined4*, undefined4*, undefined4);
     int (C2_HOOK_FASTCALL * move_completed)(undefined4*);
-    void (C2_HOOK_FASTCALL * fill_in_object)(undefined4*, undefined4);
+    void (C2_HOOK_FASTCALL * fill_in_object)(tPhysics_object*, undefined4);
     void (C2_HOOK_FASTCALL * load_form)(tPed_form* pPed_form, FILE* pF);
     void (C2_HOOK_FASTCALL * dispose_form)(tPed_form*);
     void (C2_HOOK_FASTCALL * load_personality)(tPed_personality*, FILE*);
@@ -3862,7 +3833,7 @@ typedef struct  {
     undefined field_0x78[16];
 } tCar_crush_detach_data;
 
-typedef struct {
+typedef struct tCar_crush_smashable_part {
     char material_name[16];
     undefined field_0x10[48];
     int funk;
