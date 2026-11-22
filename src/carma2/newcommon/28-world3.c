@@ -1416,7 +1416,7 @@ void C2_HOOK_FASTCALL MungeFaces(br_actor* pActor, br_model* pModel) {
                 }
             }
             if (i < pModel->nfaces - 1) {
-                memmove(&pModel->faces[i], &pModel->faces[i + 1], (pModel->nfaces - (i + 1)) * sizeof(br_vertex));
+                memmove(&pModel->faces[i], &pModel->faces[i + 1], (pModel->nfaces - (i + 1)) * sizeof(br_face));
             }
             pModel->nfaces -= 1;
             i -= 1;
