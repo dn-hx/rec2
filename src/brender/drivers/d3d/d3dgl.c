@@ -1290,24 +1290,27 @@ static GLenum blend_factor(DWORD d3d_value, GLenum fallback) {
 }
 
 static GLenum compare_function(DWORD d3d_value) {
+    /* The D3D driver assumes depth grows towards the viewer (near = large), but the
+     * Brender pipeline feeding it produces the opposite (near = small). Swap the
+     * directional comparisons so the original visual semantics are preserved. */
     switch (d3d_value) {
     case D3DCMP_NEVER:
         return GL_NEVER;
     case D3DCMP_LESS:
-        return GL_LESS;
+        return GL_GREATER;
     case D3DCMP_EQUAL:
         return GL_EQUAL;
     case D3DCMP_GREATER:
-        return GL_GREATER;
+        return GL_LESS;
     case D3DCMP_NOTEQUAL:
         return GL_NOTEQUAL;
     case D3DCMP_GREATEREQUAL:
-        return GL_GEQUAL;
+        return GL_LEQUAL;
     case D3DCMP_ALWAYS:
         return GL_ALWAYS;
     case D3DCMP_LESSEQUAL:
     default:
-        return GL_LEQUAL;
+        return GL_GEQUAL;
     }
 }
 
@@ -1579,9 +1582,9 @@ HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWO
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glDepthMask(GL_TRUE);
     p_glClearColor(G.clear_color[0], G.clear_color[1], G.clear_color[2], 1.0f);
-    /* The driver's depth values grow towards the viewer (it tests with D3DCMP_GREATEREQUAL), so an empty depth
-     * buffer holds the smallest value. */
-    p_glClearDepth(0.0);
+    /* Brender's screen z grows with distance (near = small), so an empty depth buffer
+     * holds the far value. compare_function inverts the D3D comparisons to match. */
+    p_glClearDepth(1.0);
     if (count == 0) {
         p_glDisable(GL_SCISSOR_TEST);
         p_glClear(mask);

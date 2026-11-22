@@ -187,7 +187,7 @@ void C2_HOOK_CDECL FUN_10005e30(br_primitive_state_d3d* self, br_uint_32 flags_c
         } else {
             gCOLOUR_100156e8 = 0xff000000;
             QUEUE_RENDER_STATE(0x1b, 0);
-            QUEUE_RENDER_STATE(0xe, 0);
+            QUEUE_RENDER_STATE(0xe, 1);
             gINT_1001bbf0 = 2;
         }
         return;
