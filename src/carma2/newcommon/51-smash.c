@@ -4124,68 +4124,58 @@ float gFloat_0058afb0 = 0.25f;
 // PARTIAL 99.99%: FindFaceWithPoint 0x004f4c70 - else-branch register allocation (zNode/iVar3/wNode in eax/ecx swapped vs original esi/eax/ecx)
 // FUNCTION: CARMA2_HW 0x004f4c70
 int C2_HOOK_FASTCALL FindFaceWithPoint(tFace_ref* pFace, br_vector3* pPoint, tFace_ref* pOut, int pFlag) {
-    tU8* p1;
-    tU8* yNode;
-    tU8* zNode;
-    tU8* wNode;
-    tU16* puVar7;
-    int iVar2;
-    int iVar5;
-    int iVar1;
-    int iVar9;
-    int iVar3;
+    br_model* model;
+    br_face* face;
+    br_vertex* vertex;
+    v11group* group;
+    v11face* pface;
+    fmt_vertex* pvertex;
+    int i;
+    int count;
 
-    p1 = (tU8*)pFace;
-    memcpy(pOut, p1, 0x50);
-    yNode = *(tU8**)(*(tU8**)(p1 + 0x48) + 0x18);
-    if (*(tS16*)(p1 + 0x4c) < 0) {
-        iVar2 = *(int*)(yNode + 8);
-        puVar7 = *(tU16**)(yNode + 0xc);
-        iVar1 = *(tU16*)(yNode + 0x12);
-        for (iVar5 = 0; iVar5 < iVar1; iVar5++, puVar7 += 0x14) {
-            if (pFlag == 0 && iVar5 == *(tU16*)(p1 + 0x4e)) {
+    memcpy(pOut, pFace, sizeof(tFace_ref));
+    model = pFace->a->model;
+    if (pFace->g < 0) {
+        vertex = model->vertices;
+        face = model->faces;
+        count = model->nfaces;
+        for (i = 0; i < count; i++, face++) {
+            if (pFlag == 0 && i == pFace->f) {
                 continue;
             }
-            if (PointInFace((const float*)pPoint, (const float*)((tU8*)puVar7 + 0x18), *(br_scalar*)((tU8*)puVar7 + 0x24),
-                             (const float*)(iVar2 + (tU32)puVar7[0] * 0x28),
-                             (const float*)(iVar2 + (tU32)puVar7[1] * 0x28),
-                             (const float*)(iVar2 + (tU32)puVar7[2] * 0x28)) != 0) {
-                goto found_triangle;
+            if (PointInFace((const float*)pPoint, (const float*)&face->n, face->d,
+                             (const float*)&vertex[face->vertices[0]].p,
+                             (const float*)&vertex[face->vertices[1]].p,
+                             (const float*)&vertex[face->vertices[2]].p) != 0) {
+                pOut->f = (tS16)i;
+                pOut->normal = *(br_vector3*)&face->n;
+                pOut->d = face->d;
+                pOut->material = face->material;
+                return 1;
             }
         }
         return 0;
-found_triangle:
-        pOut->f = (tS16)iVar5;
-        pOut->normal = *(br_vector3*)((tU8*)puVar7 + 0x18);
-        pOut->d = *(br_scalar*)((tU8*)puVar7 + 0x24);
-        pOut->material = *(br_material**)((tU8*)puVar7 + 8);
-        return 1;
     } else {
-        zNode = *(tU8**)(yNode + 0x4c);
-        iVar3 = (int)*(tS16*)(p1 + 0x4c);
-        wNode = *(tU8**)(zNode + 0x18);
-        iVar5 = *(tU16*)(wNode + 0x1c + iVar3 * 0x24);
-        iVar2 = *(int*)(wNode + 0x10 + iVar3 * 0x24);
-        puVar7 = *(tU16**)(wNode + 4 + iVar3 * 0x24);
-        for (iVar9 = 0; iVar9 < iVar5; iVar9++, puVar7 += 0xe) {
-            if (iVar9 == *(tU16*)(p1 + 0x4e)) {
+        group = &model->prepared->groups[pFace->g];
+        pface = group->faces;
+        pvertex = group->vertices;
+        count = group->nfaces;
+        for (i = 0; i < count; i++, pface++) {
+            if (i == pFace->f) {
                 continue;
             }
-            if (PointInFace((const float*)pPoint, (const float*)((tU8*)puVar7 + 0xc), *(br_scalar*)((tU8*)puVar7 + 0x18),
-                             (const float*)((tU32)puVar7[0] * 0x20 + iVar2),
-                             (const float*)((tU32)puVar7[1] * 0x20 + iVar2),
-                             (const float*)((tU32)puVar7[2] * 0x20 + iVar2)) != 0) {
-                goto found_polygon;
+            if (PointInFace((const float*)pPoint, &pface->eqn.v[0], pface->eqn.v[3],
+                             (const float*)&pvertex[pface->vertices[0]].p,
+                             (const float*)&pvertex[pface->vertices[1]].p,
+                             (const float*)&pvertex[pface->vertices[2]].p) != 0) {
+                pOut->f = (tS16)i;
+                pOut->normal = *(br_vector3*)&pface->eqn;
+                pOut->d = pface->eqn.v[3];
+                return 1;
             }
         }
         return 0;
-found_polygon:
-        pOut->f = (tS16)iVar9;
-        pOut->normal = *(br_vector3*)((tU8*)puVar7 + 0xc);
-        pOut->d = *(br_scalar*)((tU8*)puVar7 + 0x18);
-        return 1;
     }
-    return 0;
 }
 
 // FUNCTION: CARMA2_HW 0x004f4e20

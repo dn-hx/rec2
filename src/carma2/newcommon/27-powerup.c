@@ -2478,52 +2478,43 @@ void C2_HOOK_FASTCALL ResetPowerups(void) {
 
 // FUNCTION: CARMA2_HW 0x004da730
 void C2_HOOK_FASTCALL CloseDownPowerUps(void) {
-    int powerup_address;
-    int message_address;
     tU32 total_time;
-    int* picked_up_powerup;
-    int powerup_offset;
+    tPowerup* powerup;
+    tHeadup_icon* picked;
     int i;
     int j;
 
-    if (i = 0, 0 < gNumber_of_powerups) {
-        powerup_offset = 0;
-        do {
-            powerup_address = (int)((char*)gPowerup_array + powerup_offset);
-            if (((tPowerup*)powerup_address)->got_time != 0) {
-                if (((tPowerup*)powerup_address)->lose_proc != NULL) {
-                    ((tPowerup*)powerup_address)->lose_proc((tPowerup*)powerup_address, ((tPowerup*)powerup_address)->car);
-                }
-                if (((tPowerup*)powerup_address)->net_type & 0x80) {
-                    PipeSinglePowerupLose((tPowerup*)powerup_address, ((tPowerup*)powerup_address)->car);
-                }
-                if (gNet_mode != 0) {
-                    message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
-                    *(int*)(message_address + 0x28) = 2;
-                    *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
-                    *(int*)(message_address + 0x20) = (powerup_address - (int)gPowerup_array) / 0xac;
-                    NetGuaranteedSendMessageToAllPlayers(gCurrent_net_game, (tNet_message*)message_address, 0);
-                }
-                gProgram_state.current_car.powerups[(powerup_address - (int)gPowerup_array) / 0xac] = 0;
-                if (((tPowerup*)powerup_address)->initial_value == 0 && (j = 0, 0 < gNumber_of_icons)) {
-                    picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
-                    while (j < gNumber_of_icons) {
-                        if (powerup_address == *picked_up_powerup) {
-                            gPickedup_powerups[j].fizzle_stage = 3;
-                            gPickedup_powerups[j].fizzle_direction = -1;
-                            total_time = GetTotalTime();
-                            gPickedup_powerups[j].fizzle_start = total_time;
-                            break;
-                        }
-                        j++;
-                        picked_up_powerup += 5;
+    for (i = 0; i < gNumber_of_powerups; i++) {
+        powerup = &gPowerup_array[i];
+        if (powerup->got_time != 0) {
+            if (powerup->lose_proc != NULL) {
+                powerup->lose_proc(powerup, powerup->car);
+            }
+            if (powerup->net_type & 0x80) {
+                PipeSinglePowerupLose(powerup, powerup->car);
+            }
+            if (gNet_mode != 0) {
+                tNet_message* message = NetBuildGuaranteedMessage(0x16, 0);
+                *(int*)((tU8*)message + 0x28) = 2;
+                *(tPlayer_ID*)((tU8*)message + 0x1c) = gLocal_net_ID;
+                *(int*)((tU8*)message + 0x20) = i;
+                NetGuaranteedSendMessageToAllPlayers(gCurrent_net_game, message, 0);
+            }
+            gProgram_state.current_car.powerups[i] = 0;
+            if (powerup->initial_value == 0 && 0 < gNumber_of_icons) {
+                picked = &gPickedup_powerups[0];
+                for (j = 0; j < gNumber_of_icons; j++, picked++) {
+                    if (picked->powerup == powerup) {
+                        picked->fizzle_stage = 3;
+                        picked->fizzle_direction = -1;
+                        total_time = GetTotalTime();
+                        picked->fizzle_start = total_time;
+                        break;
                     }
                 }
-                ((tPowerup*)powerup_address)->got_time = 0;
             }
-            i++;
-            powerup_offset += 0xac;
-        } while (i < gNumber_of_powerups);
+            powerup->got_time = 0;
+        }
     }
 }
 
