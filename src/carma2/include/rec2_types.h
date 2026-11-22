@@ -3373,9 +3373,9 @@ typedef struct {
     float field_0x64;
     float field_0x68;
     undefined4 field_0x6c;
-    undefined4 field_0x70;
+    tU16* field_0x70; /* vertex index array */
     undefined4 field_0x74;
-    undefined4 field_0x78;
+    tU16* field_0x78; /* face/poly index array */
 } tSmashable_item_spec_texture_change;
 
 typedef struct {
@@ -4345,19 +4345,15 @@ typedef struct {
     undefined field_0x61[3];
 } tQueued_object_info;
 
-typedef struct {
-    undefined field_0x0[0x8];
-    tPhysics_object* collision_object;
-    undefined field_0xc[0xd0];
-    float field_0xdc;
-    float field_0xe0;
-    undefined field_0xe4[0x20];
-} tCrush_info;
+/* The crush-info slots are the same storage as tNon_car_spec (the actors' type_data is
+ * handed to the physics as tNon_car_spec); use the fully typed layout for both. */
+typedef struct tNon_car_spec tCrush_info;
 
 typedef struct {
     tCrush_info* crush_infos;
     int capacity;
     undefined4 field_0x8;
+    tDriver driver;
 } tCrush_info_buffer;
 
 typedef struct {
@@ -4691,7 +4687,7 @@ typedef struct tNon_car_spec {
     br_material* shrapnel_materials[3];
     undefined field_0x90[0xc4 - 0x90];
     float field_0xc4; /* split out of the former 60-byte blob: DoPullActorFromWorld writes -1.0f */
-    undefined4 field_0xc8; /* split out of the former 60-byte blob: DoPullActorFromWorld clears 32-bit 0xc8 */
+    tCar_spec* field_0xc8; /* owner car recorded by GetNonCar */
     float free_mass;
     float attached_mass;
     float min_torque_squared;

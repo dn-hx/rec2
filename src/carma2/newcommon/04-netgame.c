@@ -201,7 +201,7 @@ have_actor:
     if (crush_info == NULL) {
         return;
     }
-    object = crush_info->collision_object;
+    object = crush_info->collision_info;
     user = actor->user;
     if (user == NULL) {
         return;
@@ -229,14 +229,14 @@ have_actor:
         UpdateCollisionObject(object);
     }
     if ((pContents->flags & 2) == 0 && pContents->time != (tU32)-1) {
-        memcpy((tU8*)crush_info->collision_object + 0x294, pContents->object_hierarchy, GetNetworkDataSize(pContents->object_hierarchy));
-        crush_info->collision_object->message_time = pContents->time;
-        crush_info->collision_object->field_0x261 = 0x27;
-        crush_info->collision_object->disable_move_rotate = 0;
+        memcpy((tU8*)crush_info->collision_info + 0x294, pContents->object_hierarchy, GetNetworkDataSize(pContents->object_hierarchy));
+        crush_info->collision_info->message_time = pContents->time;
+        crush_info->collision_info->field_0x261 = 0x27;
+        crush_info->collision_info->disable_move_rotate = 0;
         return;
     }
-    WriteHierarchyNetworkStuff((undefined4*)pContents->object_hierarchy, crush_info->collision_object, 2);
-    crush_info->collision_object->disable_move_rotate = 1;
+    WriteHierarchyNetworkStuff((undefined4*)pContents->object_hierarchy, crush_info->collision_info, 2);
+    crush_info->collision_info->disable_move_rotate = 1;
 }
 
 #ifdef REC2_MATCHING
@@ -410,14 +410,14 @@ void C2_HOOK_FASTCALL ReceivedSHNonCar(tU8* pContents) {
         if (crush_info != NULL) {
             if ((pContents[0xc] & 2) == 0 && *(tU32*)(pContents + 8) != (tU32)-1) {
                 size = GetNetworkDataSize(pContents + 0x16);
-                memcpy((tU8*)crush_info->collision_object + 0x294, pContents + 0x16, size);
-                crush_info->collision_object->message_time = *(tU32*)(pContents + 8);
-                crush_info->collision_object->field_0x261 = 0x29;
-                crush_info->collision_object->disable_move_rotate = 0;
+                memcpy((tU8*)crush_info->collision_info + 0x294, pContents + 0x16, size);
+                crush_info->collision_info->message_time = *(tU32*)(pContents + 8);
+                crush_info->collision_info->field_0x261 = 0x29;
+                crush_info->collision_info->disable_move_rotate = 0;
                 return;
             }
-            WriteHierarchyNetworkStuff((undefined4*)(pContents + 0x16), crush_info->collision_object, 2);
-            crush_info->collision_object->disable_move_rotate = 1;
+            WriteHierarchyNetworkStuff((undefined4*)(pContents + 0x16), crush_info->collision_info, 2);
+            crush_info->collision_info->disable_move_rotate = 1;
         }
     }
 }

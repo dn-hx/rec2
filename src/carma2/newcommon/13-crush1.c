@@ -1141,12 +1141,13 @@ void C2_HOOK_FASTCALL InitCrushSystems(void) {
     memset(gCrush_array_0067a190, 0, sizeof(gCrush_array_0067a190));
     gDAT_00679440 = 0;
     gDetached_bit_crush_info_buffer.capacity = 16;
+    gDetached_bit_crush_info_buffer.driver = eDriver_detached_bit;
     gDetached_bit_crush_info_buffer.crush_infos = BrMemAllocate(gDetached_bit_crush_info_buffer.capacity * sizeof(tCrush_info), kMem_crush_data);
     gDetached_bit_collision_infos = BrMemAllocate(gDetached_bit_crush_info_buffer.capacity * sizeof(tPhysics_object), kMem_crush_data);
     for (i = 0; i < gDetached_bit_crush_info_buffer.capacity; i++) {
-        gDetached_bit_crush_info_buffer.crush_infos[i].field_0xdc = 1.f;
-        gDetached_bit_crush_info_buffer.crush_infos[i].field_0xe0 = 0.28985506f;
-        gDetached_bit_crush_info_buffer.crush_infos[i].collision_object = &gDetached_bit_collision_infos[i];
+        gDetached_bit_crush_info_buffer.crush_infos[i].tumble_factor = 1.f;
+        gDetached_bit_crush_info_buffer.crush_infos[i].tumble_threshold = 0.28985506f;
+        gDetached_bit_crush_info_buffer.crush_infos[i].collision_info = &gDetached_bit_collision_infos[i];
         gDetached_bit_collision_infos[i].shape = (tPhysics_shape*)AllocateShapePolyhedron(16, kMem_crush_data);
     }
     gDetached_bit_driver = eDriver_detached_bit;
@@ -1154,14 +1155,15 @@ void C2_HOOK_FASTCALL InitCrushSystems(void) {
         gTrack_crush_joints[i] = AllocatePhysicsJoint(3, kMem_crush_data);
     }
     gSplit_car_crush_info_buffer.capacity = 3;
+    gSplit_car_crush_info_buffer.driver = eDriver_split_car;
     gSplit_car_crush_info_buffer.crush_infos = BrMemAllocate(gSplit_car_crush_info_buffer.capacity * sizeof(tCrush_info), kMem_crush_data);
     gSplit_car_collision_infos = BrMemAllocate(gSplit_car_crush_info_buffer.capacity * sizeof(tPhysics_object), kMem_crush_data);
     for (i = 0; i < gSplit_car_crush_info_buffer.capacity; i++) {
         int j;
         tPhysics_shape* shape = NULL;
 
-        gSplit_car_crush_info_buffer.crush_infos[i].field_0xdc = 0.f;
-        gSplit_car_crush_info_buffer.crush_infos[i].collision_object = &gSplit_car_collision_infos[i];
+        gSplit_car_crush_info_buffer.crush_infos[i].tumble_factor = 0.f;
+        gSplit_car_crush_info_buffer.crush_infos[i].collision_info = &gSplit_car_collision_infos[i];
         for (j = 0; j < 4; j++) {
             tPhysics_shape* polyhedron = (tPhysics_shape*)AllocateShapePolyhedron(16, kMem_crush_data);
 
@@ -3120,8 +3122,8 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
             return;
         }
         LoseAllLocalPowerups(pCar);
-        while (split_car->collision_object->shape->common.type == kCollisionShapeType_Wireframe) {
-            split_car->collision_object->shape = split_car->collision_object->shape->common.next;
+        while (split_car->collision_info->shape->common.type == kCollisionShapeType_Wireframe) {
+            split_car->collision_info->shape = split_car->collision_info->shape->common.next;
         }
         i = 0;
         if (0 < pCar->count_detail_levels) {
@@ -3211,7 +3213,7 @@ on_non_car_half:
         *(br_scalar*)((tU8*)crush + 0x53c) = collision_info->omega.v[0];
         *(br_scalar*)((tU8*)crush + 0x540) = collision_info->omega.v[1];
         *(br_scalar*)((tU8*)crush + 0x544) = collision_info->omega.v[2];
-        split_collision_info = split_car->collision_object;
+        split_collision_info = split_car->collision_info;
         BrMatrix34Copy(&split_collision_info->transform_matrix, &collision_info->transform_matrix);
         split_collision_info->last_special_volume = collision_info->last_special_volume;
         split_collision_info->auto_special_volume = collision_info->auto_special_volume;
@@ -3308,7 +3310,7 @@ on_non_car_half:
         *(tU8*)((tU8*)collision_info + 0xec) = 0;
         *(tU8*)((tU8*)split_collision_info + 0xec) = 0;
         shape_info = crush->field_0x4;
-        shape = split_car->collision_object->shape;
+        shape = split_car->collision_info->shape;
         prev_shape = NULL;
         count = 0;
         if (0 < crush->count_shapes) {
@@ -3430,7 +3432,7 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
 
     count = pInfo_buffer->capacity;
     for (i = 0; i < count; i++) {
-        if (*(tDriver*)((tU8*)&pInfo_buffer->crush_infos[i] + 0xc) == 0) {
+        if (pInfo_buffer->crush_infos[i].driver == 0) {
             break;
         }
     }
@@ -3443,7 +3445,7 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
         start_index = (int)pInfo_buffer->field_0x8;
         for (i = 0; i < count; i++) {
             candidate = &pInfo_buffer->crush_infos[start_index];
-            if (*(tDriver*)((tU8*)candidate + 0xc) != 1) {
+            if (candidate->driver != 1) {
                 break;
             }
             start_index = (start_index + 1) % count;
@@ -3453,12 +3455,12 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
         }
         info = &pInfo_buffer->crush_infos[start_index];
         pInfo_buffer->field_0x8 = ((int)pInfo_buffer->field_0x8 + 1) % count;
-        (*(br_actor**)((tU8*)info + 0x10))->type_data = NULL;
-        PipeSingleNonCar(*(tU16*)((tU8*)info + 0x80), *(br_actor**)((tU8*)info + 0x10));
-        PipeSingleRelink(0, *(br_actor**)((tU8*)info + 0x10));
-        BrActorRemove(*(br_actor**)((tU8*)info + 0x10));
+        info->actor->type_data = NULL;
+        PipeSingleNonCar((tU16)info->car_ID, info->actor);
+        PipeSingleRelink(0, info->actor);
+        BrActorRemove(info->actor);
 
-        object = info->collision_object->child;
+        object = info->collision_info->child;
         while (object != NULL) {
             tPhysics_object* next;
             tCrush_info* child_info;
@@ -3476,7 +3478,7 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
                 ((br_actor**)((tU8*)child_car->car_crush_spec + 0x498))[*(int*)((tU8*)child_car->car_crush_spec + 0x494)] = child_actor;
                 (*(int*)((tU8*)child_car->car_crush_spec + 0x494))++;
             }
-            *(tDriver*)((tU8*)child_info + 0xc) = 0;
+            child_info->driver = 0;
             PhysicsRemoveObject(object);
             object = next;
         }
@@ -3494,18 +3496,18 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
                 }
             }
         }
-        *(tDriver*)((tU8*)info + 0xc) = 0;
-        (*(br_actor**)((tU8*)info + 0x10))->type_data = NULL;
-        PHILRemoveObject(info->collision_object);
+        info->driver = 0;
+        info->actor->type_data = NULL;
+        PHILRemoveObject(info->collision_info);
     } else {
         info = &pInfo_buffer->crush_infos[i];
     }
     pActor->type_data = info;
-    *(tDriver*)((tU8*)info + 0xc) = *(tDriver*)((tU8*)pInfo_buffer + 0xc);
-    info->collision_object->actor = pActor;
-    *(br_actor**)((tU8*)info + 0x10) = pActor;
-    *(undefined4*)((tU8*)info + 0x4) = 0;
-    *(float*)((tU8*)info + 0xc4) = -1.0f;
+    info->driver = pInfo_buffer->driver;
+    info->collision_info->actor = pActor;
+    info->actor = pActor;
+    *(undefined4*)info->field_0x4 = 0;
+    info->field_0xc4 = -1.0f;
     if (gNet_mode != eNet_mode_none) {
         id = pCar->car_ID;
     } else {
@@ -3514,12 +3516,12 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
         }
         id = gNext_crush_actor_id++;
     }
-    *(tU16*)((tU8*)info + 0x80) = id;
-    *(tCar_spec**)((tU8*)info + 0xc8) = pCar;
-    info->collision_object->owner = info;
-    info->collision_object->flags_0x238 = 1;
-    info->collision_object->field_0x1a0 = 0xffff;
-    info->collision_object->field_0x1a4 = 0;
+    info->car_ID = (tS16)id;
+    info->field_0xc8 = pCar;
+    info->collision_info->owner = info;
+    info->collision_info->flags_0x238 = 1;
+    info->collision_info->field_0x1a0 = 0xffff;
+    info->collision_info->field_0x1a4 = 0;
     return info;
 }
 
@@ -5366,7 +5368,7 @@ tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, b
             || (info = GetNonCar(&gDetached_bit_crush_info_buffer, pActor, pCar)) == NULL) {
         return NULL;
     }
-    bit_object = info->collision_object;
+    bit_object = info->collision_info;
     *(float*)((tU8*)detach_data + 0xc) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[0];
     *(float*)((tU8*)detach_data + 0x10) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[1];
     *(float*)((tU8*)detach_data + 0x14) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[2];
@@ -5390,10 +5392,10 @@ tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, b
     SetUpDetachedBitObject(bit_object, pActor, user->models[0], detach_data, pCar->car_crush_spec, pBounds, pCar->collision_info);
     bit_object->flags |= 0x100;
     if (gNum_active_non_cars != 99) {
-        *(tDriver*)&info->field_0xc = gDetached_bit_driver;
+        info->driver = gDetached_bit_driver;
         gActive_non_car_list[gNum_active_non_cars] = (tNon_car_spec*)info;
         gNum_active_non_cars++;
-        PHILAddActiveObjectImmediately(info->collision_object, NULL, NULL, NULL);
+        PHILAddActiveObjectImmediately(info->collision_info, NULL, NULL, NULL);
     }
     if (user->groove == NULL) {
         model = user->models[0];
@@ -7114,7 +7116,7 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
     }
     count = gDetached_bit_crush_info_buffer.capacity;
     for (index = 0; index < count; index++) {
-        if (*(tDriver*)&gDetached_bit_crush_info_buffer.crush_infos[index].field_0xc == eDriver_non_car_unused_slot) {
+        if (gDetached_bit_crush_info_buffer.crush_infos[index].driver == eDriver_non_car_unused_slot) {
             break;
         }
     }
@@ -7127,7 +7129,7 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
         start_index = (int)gDetached_bit_crush_info_buffer.field_0x8;
         for (j = 0; j < count; j++) {
             candidate = &gDetached_bit_crush_info_buffer.crush_infos[start_index];
-            if (*(tDriver*)&candidate->field_0xc != 1) {
+            if (candidate->driver != 1) {
                 break;
             }
             start_index = (start_index + 1) % count;
@@ -7138,11 +7140,11 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
         }
         info = &gDetached_bit_crush_info_buffer.crush_infos[start_index];
         gDetached_bit_crush_info_buffer.field_0x8 = ((int)gDetached_bit_crush_info_buffer.field_0x8 + 1) % count;
-        (*(br_actor**)((tU8*)info + 0x10))->type_data = NULL;
-        PipeSingleNonCar(*(tU16*)((tU8*)info + 0x80), *(br_actor**)((tU8*)info + 0x10));
-        PipeSingleRelink(0, *(br_actor**)((tU8*)info + 0x10));
-        BrActorRemove(*(br_actor**)((tU8*)info + 0x10));
-        object = info->collision_object->child;
+        info->actor->type_data = NULL;
+        PipeSingleNonCar((tU16)info->car_ID, info->actor);
+        PipeSingleRelink(0, info->actor);
+        BrActorRemove(info->actor);
+        object = info->collision_info->child;
         while (object != (tPhysics_object*)zero) {
             next = object->next;
             child_actor = object->actor;
@@ -7156,7 +7158,7 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
                 ((br_actor**)((tU8*)child_crush_spec + 0x498))[*(int*)((tU8*)child_crush_spec + 0x494)] = child_actor;
                 (*(int*)((tU8*)child_crush_spec + 0x494))++;
             }
-            *(tDriver*)&child_info->field_0xc = eDriver_non_car_unused_slot;
+            child_info->driver = eDriver_non_car_unused_slot;
             PhysicsRemoveObject(object);
             object = next;
         }
@@ -7179,32 +7181,32 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
                 }
             }
         }
-        *(tDriver*)&info->field_0xc = eDriver_non_car_unused_slot;
-        (*(br_actor**)((tU8*)info + 0x10))->type_data = (void*)zero;
-        PHILRemoveObject(info->collision_object);
+        info->driver = eDriver_non_car_unused_slot;
+        info->actor->type_data = (void*)zero;
+        PHILRemoveObject(info->collision_info);
     } else {
         info = &gDetached_bit_crush_info_buffer.crush_infos[index];
     }
     pActor->type_data = info;
-    *(tDriver*)&info->field_0xc = 1;
-    info->collision_object->actor = pActor;
-    *(br_actor**)((tU8*)info + 0x10) = pActor;
-    *(undefined4*)((tU8*)info + 0x4) = (undefined4)zero;
-    *(float*)((tU8*)info + 0xc4) = -1.0f;
+    info->driver = 1;
+    info->collision_info->actor = pActor;
+    info->actor = pActor;
+    *(undefined4*)info->field_0x4 = (undefined4)zero;
+    info->field_0xc4 = -1.0f;
     if (gNet_mode == eNet_mode_none) {
         if (gNext_crush_actor_id == 20000) {
             gNext_crush_actor_id = 10000;
         }
-        *(tU16*)((tU8*)info + 0x80) = gNext_crush_actor_id++;
+        info->car_ID = (tS16)gNext_crush_actor_id++;
     } else {
-        *(tU16*)((tU8*)info + 0x80) = pCar->car_ID;
+        info->car_ID = pCar->car_ID;
     }
-    *(tCar_spec**)((tU8*)info + 0xc8) = pCar;
-    info->collision_object->owner = info;
-    info->collision_object->flags_0x238 = 1;
-    info->collision_object->field_0x1a0 = 0xffff;
-    info->collision_object->field_0x1a4 = 0;
-    bit_object = info->collision_object;
+    info->field_0xc8 = pCar;
+    info->collision_info->owner = info;
+    info->collision_info->flags_0x238 = 1;
+    info->collision_info->field_0x1a0 = 0xffff;
+    info->collision_info->field_0x1a4 = 0;
+    bit_object = info->collision_info;
 bit_found:
     if (bit_object == NULL) {
         goto fail;

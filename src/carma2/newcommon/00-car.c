@@ -7239,7 +7239,6 @@ extern const float gFLOAT_0058af20;
 // FUNCTION: CARMA2_HW 0x004ed2b0
 void C2_HOOK_FASTCALL ActuallySmashPart(tCar_spec* pCar_spec, tCar_crush_smashable_part* pSmashable, int pLevel) {
     br_pixelmap* texture;
-    br_pixelmap** pixelmaps;
     int i;
     unsigned int flags;
     float fVar1;
@@ -7257,8 +7256,7 @@ void C2_HOOK_FASTCALL ActuallySmashPart(tCar_spec* pCar_spec, tCar_crush_smashab
     i = pSmashable->levels[pLevel].count_pixelmaps;
     if (i != 0) {
         i = IRandomBetween(0, i - 1);
-        pixelmaps = (br_pixelmap**)pSmashable->levels;
-        texture = pixelmaps[pLevel * 0xb1 + i];
+        texture = pSmashable->levels[pLevel].pixelmaps[i];
     }
     PipeSingleSmashTextureChange(pCar_spec, pSmashable->funk_material, texture);
     pSmashable->funk_material->user = texture;

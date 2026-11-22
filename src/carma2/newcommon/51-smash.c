@@ -3502,9 +3502,9 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
 
             gCount_track_smashable_environment_specs++;
             clone->mode_data.texture_change.field_0x74 = 2;
-            clone->mode_data.texture_change.field_0x78 = (undefined4)(uintptr_t)BrMemAllocate(12, kMem_smash_poly_array);
+            clone->mode_data.texture_change.field_0x78 = (tU16*)BrMemAllocate(12, kMem_smash_poly_array);
             clone->mode_data.texture_change.field_0x6c = 4;
-            clone->mode_data.texture_change.field_0x70 = (undefined4)(uintptr_t)BrMemAllocate(8, kMem_smash_vertex_array);
+            clone->mode_data.texture_change.field_0x70 = (tU16*)BrMemAllocate(8, kMem_smash_vertex_array);
             SMASH_SPEC_FACE_A(clone) = NULL;
             SMASH_SPEC_FACE_B(clone) = NULL;
             clone->field_0x2dc = 1;
@@ -3666,7 +3666,7 @@ void C2_HOOK_FASTCALL ExtrapolateGeometryCoordinates2(const int* pIndices, const
 // GLOBAL: CARMA2_HW 0x0058afb4
 float gFloat_0058afb4 = -10.0f;
 // FUNCTION: CARMA2_HW 0x004f3820
-br_actor* C2_HOOK_FASTCALL AddDecal(tFace_ref* pFace, br_vertex* pQuad, br_material* pMaterial, undefined4 pPoly_array, undefined4 pVertex_array) {
+br_actor* C2_HOOK_FASTCALL AddDecal(tFace_ref* pFace, br_vertex* pQuad, br_material* pMaterial, tU16* pPoly_array, tU16* pVertex_array) {
     br_model* model;
     tDecal* decal;
     tDecal* best_decal;
@@ -3744,7 +3744,7 @@ br_actor* C2_HOOK_FASTCALL AddDecal(tFace_ref* pFace, br_vertex* pQuad, br_mater
 }
 
 // FUNCTION: CARMA2_HW 0x004f39a0
-int C2_HOOK_FASTCALL InsertQuad(const void* pMap, br_actor* pActor, br_vertex* pQuad, tU8* pEdge_at_bounds, tU8** pCorner, br_material* pMaterial, undefined4 pPoly_array, undefined4 pVertex_array) {
+int C2_HOOK_FASTCALL InsertQuad(const void* pMap, br_actor* pActor, br_vertex* pQuad, tU8* pEdge_at_bounds, tU8** pCorner, br_material* pMaterial, tU16* pPoly_array, tU16* pVertex_array) {
     int max_faces;
     float u_center;
     float v_center;
