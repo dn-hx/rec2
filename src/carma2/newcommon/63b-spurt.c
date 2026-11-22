@@ -44,7 +44,7 @@ void C2_HOOK_FASTCALL DoSpurt(br_matrix34* pTransform, br_vector3* pPosition, br
         if (fragment == NULL) {
             break;
         }
-        scale = SetInitPosition(fragment->actor, &gPed_spurt_initial_position, 0, (int)&position, (int)&position, 0, NULL, 0);
+        scale = SetInitPosition(fragment->actor, &gPed_spurt_initial_position, 0, &position, &position, NULL, NULL, NULL);
         SetShrapnelFragment(fragment, &gPed_spurt_initial_speed, &vec, scale, gPed_spurt_min_max_time, time, &direction, 0, 0);
     }
     srand(saved_random_seed);

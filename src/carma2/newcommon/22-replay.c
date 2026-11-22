@@ -1516,7 +1516,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
     extern int gCount_shrapnel_shower_calls;
     extern int gMax_count_non_cars;
     extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, tU32 pId, int pPriority);
-    extern float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, int pArg3, int pArg4, int pArg5, br_vector3* pArg6, br_vector3* pArg7, int pArg8);
+    extern float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, br_actor* pArg3, br_vector3* pArg4, br_vector3* pArg5, br_actor* pArg6, br_vector3* pArg7, br_matrix34* pArg8);
     float fVar1;
     undefined4 uVar2;
     int iVar3;
@@ -1654,7 +1654,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
                     if (iVar7 == 0) {
                         break;
                     }
-                    fVar1 = SetInitPosition(((tSmash_vertex*)iVar7)->actor, (tSmashable_initial_position_spec*)(pShrapnel_spec + 10), local_c4, (int)pArg5, (int)pArg6, (br_vector3*)pActor, (br_vector3*)pFragment_owner, (int)local_c8);
+                    fVar1 = SetInitPosition(((tSmash_vertex*)iVar7)->actor, (tSmashable_initial_position_spec*)(pShrapnel_spec + 10), (br_actor*)local_c4, pArg5, pArg6, (br_actor*)pActor, pFragment_owner, (br_matrix34*)local_c8);
                     ApplyInitialMovement((undefined4*)(pShrapnel_spec + 1), pArg4, &((tSmash_vertex*)iVar7)->v, &((tSmash_vertex*)iVar7)->omega, fVar1, &gZero_vector__smash, pArg14, &((tSmash_vertex*)iVar7)->actor->t.t.translate.t);
                     ((tSmash_vertex*)iVar7)->field_0xc = pTime;
                     ((tSmash_vertex*)iVar7)->time_last_move = pTime;
@@ -1704,7 +1704,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
                     gProgram_state.track_spec.non_car_list[gProgram_state.track_spec.count_non_cars] = (br_actor*)iVar6;
                     gProgram_state.track_spec.count_non_cars++;
                     BrActorAdd(gDont_render_actor, (br_actor*)iVar6);
-                    fVar1 = SetInitPosition((br_actor*)iVar6, (tSmashable_initial_position_spec*)(pShrapnel_spec + 10), iVar6, (int)pArg5, (int)pArg6, (br_vector3*)pActor, (br_vector3*)pFragment_owner, local_a4);
+                    fVar1 = SetInitPosition((br_actor*)iVar6, (tSmashable_initial_position_spec*)(pShrapnel_spec + 10), (br_actor*)iVar6, pArg5, pArg6, (br_actor*)pActor, pFragment_owner, (br_matrix34*)local_a4);
                     if (*(int*)(iVar6 + 0x5c) != 0 || (iVar7 = (int)DoPullActorFromWorld((br_actor*)iVar6)) == 0) {
                         BrActorRemove((br_actor*)iVar6);
                         BrActorFree((br_actor*)iVar6);

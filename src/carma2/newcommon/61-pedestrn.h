@@ -533,7 +533,7 @@ extern void C2_HOOK_FASTCALL DisposeAllBonerData(void);
 extern void C2_HOOK_FASTCALL ReadPedGiblets(FILE* pF);
 extern void C2_HOOK_FASTCALL PipeSinglePedMove(tPedestrian* pPed, tS16 pArg2, tS16 pOriginal_move_id, tS16 pMove_id, float pArg5, float pArg6, int pArg7, int pArg8, br_vector3* pOriginal_pos, br_vector3* pPos, int pOriginal_action, int pAction, br_matrix34* pArg13);
 extern void C2_HOOK_FASTCALL RandomRotationMatrix(br_matrix34* pMatrix);
-extern float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, int pArg3, int pArg4, int pArg5, br_vector3* pArg6, br_vector3* pArg7, int pArg8);
+extern float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, br_actor* pArg3, br_vector3* pArg4, br_vector3* pArg5, br_actor* pArg6, br_vector3* pArg7, br_matrix34* pArg8);
 extern void C2_HOOK_FASTCALL DisposePersonality(tPed_personality* pPersonality);
 extern void C2_HOOK_FASTCALL DisposeCharacterForm(tPed_form* pForm);
 extern int C2_HOOK_FASTCALL SetCollisionObject(tPed_character_instance* pCharacter, tPhysics_object* pObject, br_actor* pActor, void* pFrame, br_vector3* pBonePos, int pKind, undefined4 pArg3, int pFlag, int pBoneIndex, br_vector3* pBoneVec, br_vector3* pBonePtr);

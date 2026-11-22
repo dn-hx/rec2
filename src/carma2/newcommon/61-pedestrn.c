@@ -4579,7 +4579,7 @@ void C2_HOOK_FASTCALL DoGibShower(volatile int pId, volatile int pTime, int pSee
             if (fragment == NULL) {
                 break;
             }
-            v = SetInitPosition(fragment->actor, &gGiblet_initial_position, 0, (int)pArg6, (int)pArg7, 0, 0, 0);
+            v = SetInitPosition(fragment->actor, &gGiblet_initial_position, 0, pArg6, pArg7, NULL, NULL, NULL);
             SetShrapnelFragment(fragment, &gGiblet_initial_speed, pArg8, v, gGiblet_min_max_time, pTime, &gZero_vector__smash, 0, 0);
         }
     }
@@ -4600,7 +4600,7 @@ void C2_HOOK_FASTCALL PedApplyBloodSpurt(uintptr_t pArg1, int pArg2, int pArg3, 
         if (fragment == NULL) {
             break;
         }
-        scale = SetInitPosition(fragment->actor, &gPed_spurt_initial_position, 0, (int)pArg4, (int)pArg4, 0, NULL, 0);
+        scale = SetInitPosition(fragment->actor, &gPed_spurt_initial_position, 0, pArg4, pArg4, NULL, NULL, NULL);
         SetShrapnelFragment(fragment, &gPed_spurt_initial_speed, pArg5, scale, gPed_spurt_min_max_time, pArg2, pArg6, 0, 0);
     }
     srand(saved_random_seed);
@@ -8036,7 +8036,7 @@ void C2_HOOK_FASTCALL SetGoreLevel(int pNewLevel) {
 // (`add edi,4` vs `fmul st,st(1)` order and the fld/fadd operand order of the translate add).
 // The box value needs the named `b` temporary to get `fld` + `fmul st,st(1)` instead of `fmul [edi]`.
 // FUNCTION: CARMA2_HW 0x004eb4a0
-float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, int pArg3, int pArg4, int pArg5, br_vector3* pArg6, br_vector3* pArg7, int pArg8) {
+float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, br_actor* pArg3, br_vector3* pArg4, br_vector3* pArg5, br_actor* pArg6, br_vector3* pArg7, br_matrix34* pArg8) {
     int i;
     float local_1c;
     br_vector3 local_c;
@@ -8052,9 +8052,9 @@ float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_posi
     switch (pPosition->type) {
     case kInitialSmashablePosition_SphereClumped:
         RandomRotationMatrix(&pActor->t.t.mat);
-        pPos = (br_vector3*)pArg5;
+        pPos = pArg5;
         if (pPosition->position.sphere.where != 0) {
-            pPos = (br_vector3*)pArg4;
+            pPos = pArg4;
         }
         pActor->t.t.translate.t = *pPos;
         f1 = FRandomPosNeg(1.f);
@@ -8081,18 +8081,18 @@ float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_posi
             b = pPosition->position.box.v[i];
             local_c.v[i] = b * r;
         }
-        BrMatrix34ApplyV(&transformed_vector, &local_c, &((br_actor*)pArg6)->t.t.mat);
-        pActor->t.t.translate.t.v[0] = transformed_vector.v[0] + ((br_vector3*)pArg4)->v[0];
-        pActor->t.t.translate.t.v[1] = transformed_vector.v[1] + ((br_vector3*)pArg4)->v[1];
-        pActor->t.t.translate.t.v[2] = transformed_vector.v[2] + ((br_vector3*)pArg4)->v[2];
+        BrMatrix34ApplyV(&transformed_vector, &local_c, &pArg6->t.t.mat);
+        pActor->t.t.translate.t.v[0] = transformed_vector.v[0] + pArg4->v[0];
+        pActor->t.t.translate.t.v[1] = transformed_vector.v[1] + pArg4->v[1];
+        pActor->t.t.translate.t.v[2] = transformed_vector.v[2] + pArg4->v[2];
         break;
     case kInitialSmashablePosition_ActorBased:
         if (pArg8 != 0) {
-            pActor->t.t.mat = ((br_actor*)pArg3)->t.t.mat;
-            BrMatrix34Post(&pActor->t.t.mat, (br_matrix34*)pArg8);
+            pActor->t.t.mat = pArg3->t.t.mat;
+            BrMatrix34Post(&pActor->t.t.mat, pArg8);
         } else {
-            pActor->t.t.mat = ((br_actor*)pArg3)->t.t.mat;
-            BrMatrix34Post(&pActor->t.t.mat, &((br_actor*)pArg6)->t.t.mat);
+            pActor->t.t.mat = pArg3->t.t.mat;
+            BrMatrix34Post(&pActor->t.t.mat, &pArg6->t.t.mat);
         }
         break;
     }

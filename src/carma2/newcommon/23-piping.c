@@ -3764,7 +3764,7 @@ void C2_HOOK_FASTCALL PedUndoBloodSpurt(int pCurrent_time, uintptr_t pOwner, int
         if (fragment == NULL) {
             break;
         }
-        scale = SetInitPosition(fragment->actor, &gPed_spurt_initial_position, 0, (int)pPosition, (int)pPosition, 0, NULL, 0);
+        scale = SetInitPosition(fragment->actor, &gPed_spurt_initial_position, 0, pPosition, pPosition, NULL, NULL, NULL);
         SetShrapnelFragment(fragment, &gPed_spurt_initial_speed, pDirection, scale, gPed_spurt_min_max_time, pSpurt_time, pRandom_direction, 0, 0);
     }
     srand(saved_random_seed);
