@@ -448,8 +448,8 @@ extern unsigned char gSmoke_part_table[12];
 void C2_HOOK_FASTCALL SortOutSmoke(tCar_spec* pCar) {
     int iVar8;
     unsigned int uVar6;
-    int* piVar7;
-    int* piVar5;
+    tDamage_unit* piVar7;
+    tDamage_unit* piVar5;
     int iVar4;
     int bVar3;
     int iVar2;
@@ -458,31 +458,31 @@ void C2_HOOK_FASTCALL SortOutSmoke(tCar_spec* pCar) {
     iVar8 = 0;
     bVar3 = 0;
     if (pCar != NULL && pCar->driver > 5) {
-        piVar5 = &pCar->damage_units[0].smoke_last_level;
+        piVar5 = &pCar->damage_units[0];
         piVar7 = piVar5;
         do {
             uVar6 = gSmoke_part_table[iVar8];
             if (uVar6 != 0) {
-                iVar1 = piVar7[-2];
+                iVar1 = piVar7->damage_level;
                 iVar4 = (99 - iVar1) / (int)uVar6;
                 if (iVar4 < 3) {
                     bVar3 = 1;
                 }
-                iVar2 = *piVar7;
+                iVar2 = piVar7->smoke_last_level;
                 if (iVar1 != iVar2 && uVar6 != 0 && iVar2 < iVar1 && uVar6 != 0 && iVar4 != (99 - iVar2) / (int)uVar6 && iVar4 < 3) {
                     ConditionalSmokeColumn(pCar, iVar8, iVar4);
                 }
             }
             iVar8 = iVar8 + 1;
-            piVar7 = piVar7 + 0xb;
+            piVar7 = piVar7 + 1;
         } while (iVar8 < 0xc);
         if (!bVar3 && (iVar8 = IsCarSmoking(pCar), iVar8 != 0)) {
             StopCarSmoking(pCar);
         }
         iVar8 = 0xc;
         do {
-            *piVar5 = piVar5[-2];
-            piVar5 = piVar5 + 0xb;
+            piVar5->smoke_last_level = piVar5->damage_level;
+            piVar5 = piVar5 + 1;
             iVar8 = iVar8 - 1;
         } while (iVar8 != 0);
     }
@@ -641,8 +641,6 @@ int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
     int bVar9;
     int bVar10;
     int uVar18;
-    int* piVar17;
-    int* piVar19;
     int iVar_k;
     int loop_n;
     float fVar1;
@@ -903,29 +901,23 @@ LAB_00440d1a:
 LAB_00440db7:
     if (local_5c != NULL && local_58 != NULL) {
         RecordOpponentTwattageOccurrence(local_58, local_5c);
-        piVar17 = (int*)((char*)local_5c + 0x4e4);
-        piVar19 = (int*)((char*)local_58 + 0x4e0);
         iVar20 = (int)((char*)local_5c - (char*)local_58);
-        loop_n = 0xc;
-        do {
-            if (piVar19[1] < piVar19[0]) {
-                iVar15 = (int)piVar19[1];
-                piVar19[0] = iVar15;
+        for (loop_n = 0; loop_n < 0xc; loop_n++) {
+            if (local_58->damage_units[loop_n].last_level < local_58->damage_units[loop_n].damage_level) {
+                iVar15 = local_58->damage_units[loop_n].last_level;
+                local_58->damage_units[loop_n].damage_level = iVar15;
                 if (iVar15 > 0x62) {
-                    piVar19[0] = 99;
+                    local_58->damage_units[loop_n].damage_level = 99;
                 }
             }
-            if (piVar17[0] < *(int*)((char*)piVar19 + iVar20)) {
-                iVar15 = (int)piVar17[0];
-                *(int*)((char*)piVar19 + iVar20) = iVar15;
+            if (local_5c->damage_units[loop_n].last_level < local_5c->damage_units[loop_n].damage_level) {
+                iVar15 = local_5c->damage_units[loop_n].last_level;
+                local_5c->damage_units[loop_n].damage_level = iVar15;
                 if (iVar15 < 0) {
-                    *(int*)((char*)piVar19 + iVar20) = 0;
+                    local_5c->damage_units[loop_n].damage_level = 0;
                 }
             }
-            piVar19 = piVar19 + 0xb;
-            piVar17 = piVar17 + 0xb;
-            loop_n = loop_n - 1;
-        } while (loop_n != 0);
+        }
     }
     local_34 = 0;
     do {
@@ -979,13 +971,9 @@ LAB_00440db7:
                         DoFancyHeadup(0);
                     }
                 }
-                piVar19 = (int*)((char*)local_58 + 0x4e4);
-                loop_n = 0xc;
-                do {
-                    piVar19[0] = piVar19[-1];
-                    piVar19 = piVar19 + 0xb;
-                    loop_n = loop_n - 1;
-                } while (loop_n != 0);
+                for (loop_n = 0; loop_n < 0xc; loop_n++) {
+                    local_58->damage_units[loop_n].last_level = local_58->damage_units[loop_n].damage_level;
+                }
             }
         }
         local_34 = local_34 + 1;
