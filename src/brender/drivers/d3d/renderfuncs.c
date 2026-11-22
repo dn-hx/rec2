@@ -3,16 +3,6 @@
 #include "backend.h"
 #include "match.h"
 
-// STUB: D3D 0x100080e0
-void C2_HOOK_CDECL PointRender_d3d_RGB_555(brp_block* block, brp_vertex* vertex) {
-    NOT_IMPLEMENTED();
-}
-
-// STUB: D3D 0x10007f80
-void C2_HOOK_CDECL LineRender_d3d(brp_block* block, brp_vertex* vertex) {
-    NOT_IMPLEMENTED();
-}
-
 // FUNCTION: D3D 0x10007030
 void C2_HOOK_CDECL FUN_10007030(brp_block_d3d* block) {
     QUEUE_RENDER_STATE(1, gDWORD_1001bbb4);
@@ -166,6 +156,43 @@ void C2_HOOK_CDECL FUN_10007da0(brp_block* block, brp_vertex* v0, brp_vertex* v1
     QueueColouredVertex(v1, colour);
     QueueColouredVertex(v2, colour);
     gPrimitive_type = D3DPT_TRIANGLELIST;
+    if (gCount_queued_vertices > 100) {
+        FUN_10007140();
+    }
+}
+
+/* The l15/p15 primitive blocks share one terminal renderer per primitive type.
+ * The textured variants convert U/V (convert_mask_f bits 8/9); the non-textured
+ * ones do not, matching the split between QueueTexturedVertex/QueueColouredVertex. */
+static br_boolean BlockIsTextured(const brp_block* block) {
+    return (block->convert_mask_f & 0x300) == 0x300;
+}
+
+// FUNCTION: D3D 0x10007f80
+void C2_HOOK_CDECL LineRender_d3d(brp_block* block, brp_vertex* v0, brp_vertex* v1) {
+    gINT_1001bbc4 += 1;
+    if (BlockIsTextured(block)) {
+        QueueTexturedVertex(v0, PACK_VERTEX_COLOUR(v0) | gCOLOUR_100156e8);
+        QueueTexturedVertex(v1, PACK_VERTEX_COLOUR(v1) | gCOLOUR_100156e8);
+    } else {
+        QueueColouredVertex(v0, PACK_VERTEX_COLOUR(v0) | gCOLOUR_100156e8);
+        QueueColouredVertex(v1, PACK_VERTEX_COLOUR(v1) | gCOLOUR_100156e8);
+    }
+    gPrimitive_type = D3DPT_LINELIST;
+    if (gCount_queued_vertices > 100) {
+        FUN_10007140();
+    }
+}
+
+// FUNCTION: D3D 0x100080e0
+void C2_HOOK_CDECL PointRender_d3d_RGB_555(brp_block* block, brp_vertex* vertex) {
+    gINT_1001bbc4 += 1;
+    if (BlockIsTextured(block)) {
+        QueueTexturedVertex(vertex, PACK_VERTEX_COLOUR(vertex) | gCOLOUR_100156e8);
+    } else {
+        QueueColouredVertex(vertex, PACK_VERTEX_COLOUR(vertex) | gCOLOUR_100156e8);
+    }
+    gPrimitive_type = D3DPT_POINTLIST;
     if (gCount_queued_vertices > 100) {
         FUN_10007140();
     }
