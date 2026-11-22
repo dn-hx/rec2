@@ -202,24 +202,20 @@ typedef struct {
 } tReplay_actor_trans_effect;
 
 typedef struct {
-    tU32 field_0x0;
-    tU32 field_0x4;
-    br_vector3 field_0x8;
-    br_vector3 field_0x14;
-    br_vector3 field_0x20;
-    br_vector3 field_0x2c;
-    br_vector3 field_0x38;
-    tU32 field_0x44;
-    tU32 field_0x48;
-    tU32 field_0x4c;
-    tU32 field_0x50;
-    br_vector3 field_0x54;
-    tU8 field_0x60[0x24];
-    tU32 field_0x84;
-    br_vector3 field_0x88;
-    tU8 field_0x94[0xc];
-    tU32 field_0xa0;
-    br_matrix34 field_0xa4;
+    tU32 owner;                 /* 0x00 PipeHandle(tCar_crush_smashable_part*) */
+    br_vector3 arg4;            /* 0x04 */
+    br_vector3 position;        /* 0x10 */
+    br_vector3 arg5;            /* 0x1c */
+    br_vector3 arg6;            /* 0x28 */
+    br_vector3 arg14;           /* 0x34 */
+    tU32 seed;                  /* 0x40 */
+    tU32 time;                  /* 0x44 */
+    tU32 actor;                 /* 0x4c PipeHandle(br_actor*) */
+    br_matrix34 transform;      /* 0x50 */
+    tU32 shrapnel;              /* 0x80 PipeHandle(tShrapnel_spec*) */
+    tU8 fragment_owner[0x18];   /* 0x84 br_bounds3 */
+    float distance;             /* 0x9c */
+    br_matrix34 shower_matrix;  /* 0xa0 */
 } tPipe_chunk_shrapnel_shower;
 
 typedef struct {

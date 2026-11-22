@@ -3406,6 +3406,10 @@ typedef struct tSmashable_item_spec {
     undefined4 field_0x2d8;
     undefined field_0x2dc;
     undefined field_0x2dd[3];
+    /* Decal/texture-change bookkeeping; on 32-bit these aliased the unused
+     * tSmashReplace tail (0x98/0x9c), which breaks once pointers widen. */
+    br_face* face_a;
+    br_face* face_b;
 } tSmashable_item_spec;
 
 typedef struct {

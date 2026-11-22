@@ -7168,14 +7168,14 @@ void C2_HOOK_FASTCALL FlushSmashQueue(int pFlush_powerups) {
                         count = max_level - j + 1;
                         do {
                             if ((*local_70 & 1) == 0 || max_level - level == 1) {
-                                DoConnotations(object, (void*)spec, (int)part,
-                                        (void*)&levels[max_level].count_sounds, (tU32)xored,
-                                        (int)((char*)q + 0x14), (void*)((char*)q + 0x2c), (void*)((char*)q + 0x2c),
-                                        actor, (int)time, shrapnel_calls, (void*)&local_30, 0, 0,
+                                DoConnotations(object, spec, part,
+                                        (tConnotations*)&levels[max_level].count_sounds, (tU32)xored,
+                                        (br_vector3*)((char*)q + 0x14), (br_vector3*)((char*)q + 0x2c), (br_vector3*)((char*)q + 0x2c),
+                                        actor, (int)time, shrapnel_calls, (br_matrix34*)&local_30, NULL, NULL,
                                         (float)sqrt((float)q->field_0x20.v[0] * (float)q->field_0x20.v[0]
                                                 + (float)q->field_0x20.v[2] * (float)q->field_0x20.v[2]
                                                 + (float)q->field_0x20.v[1] * (float)q->field_0x20.v[1]),
-                                        (undefined4)((char*)q + 0x20), last_frame);
+                                        (br_vector3*)((char*)q + 0x20), last_frame);
                             }
                             local_70 = local_70 + 0x2c4;
                             count = count - 1;

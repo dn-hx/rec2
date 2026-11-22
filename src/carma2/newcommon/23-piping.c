@@ -3017,13 +3017,18 @@ br_matrix34 gShrapnel_shower_matrix;
 void C2_HOOK_FASTCALL ApplyShrapnelShower(tPipe_chunk** pChunk) {
     tPipe_chunk_shrapnel_shower* chunk = (tPipe_chunk_shrapnel_shower*)*pChunk;
 
-    if (chunk->field_0x84 == 0) {
+    if (chunk->shrapnel == 0) {
         return;
     }
 
-    memcpy(&gShrapnel_shower_matrix, &chunk->field_0xa4, sizeof(chunk->field_0xa4));
+    memcpy(&gShrapnel_shower_matrix, &chunk->shower_matrix, sizeof(chunk->shower_matrix));
 
-    return DoShrapnel(((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x4, ((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x84, ((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x44, &((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x8, &((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x20, &((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x2c, ((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x50, ((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x48, ((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x0, &((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x54, &((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x88, &((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x14, ((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0xa0, &((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x38, 0);
+    DoShrapnel((tCar_crush_smashable_part*)PipeHandleValue(chunk->owner),
+        (tShrapnel_spec*)PipeHandleValue(chunk->shrapnel), chunk->seed,
+        &chunk->arg4, &chunk->arg5, &chunk->arg6,
+        (br_actor*)PipeHandleValue(chunk->actor), chunk->time, 0,
+        &chunk->transform, (br_vector3*)chunk->fragment_owner,
+        &chunk->position, chunk->distance, &chunk->arg14, 0);
 }
 
 // FUNCTION: CARMA2_HW 0x004c99d0
@@ -3473,15 +3478,16 @@ void C2_HOOK_FASTCALL UndoUnBend(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk)
 
 // FUNCTION: CARMA2_HW 0x004ca070
 void C2_HOOK_FASTCALL UndoShrapnelShower(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
+    tPipe_chunk_shrapnel_shower* chunk = (tPipe_chunk_shrapnel_shower*)*pChunk;
     tPipe_chunk_shrapnel_shower* prev = (tPipe_chunk_shrapnel_shower*)pPrev_chunk;
 
-    if (((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x84 != 0 || prev == NULL || prev->field_0x4 == 0 || prev->field_0x84 == 0) {
+    if (chunk->shrapnel != 0 || prev == NULL || prev->owner == 0 || prev->shrapnel == 0) {
         return;
     }
 
-    memcpy(&gShrapnel_shower_matrix, &prev->field_0xa4, sizeof(prev->field_0xa4));
+    memcpy(&gShrapnel_shower_matrix, &prev->shower_matrix, sizeof(prev->shower_matrix));
 
-    return DoBackwardShrapnel(((tPipe_chunk_shrapnel_shower*)*pChunk)->field_0x48, prev->field_0x4, prev->field_0x84, prev->field_0x44, &prev->field_0x8, &prev->field_0x20, &prev->field_0x2c, prev->field_0x50, prev->field_0x48, prev->field_0x0, &prev->field_0x54, &prev->field_0x88, &prev->field_0x14, prev->field_0xa0, &prev->field_0x38);
+    return DoBackwardShrapnel(chunk->time, prev);
 }
 
 // FUNCTION: CARMA2_HW 0x004ca100

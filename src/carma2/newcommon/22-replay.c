@@ -1506,7 +1506,7 @@ void C2_HOOK_FASTCALL DisplayMovieStatusPanel(int pReplay_only) {
 #pragma auto_inline(on)
 #endif
 // FUNCTION: CARMA2_HW 0x004eb8f0
-void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vector3* pArg4, br_vector3* pArg5, br_vector3* pArg6, tU32 pActor, tU32 pTime, tU32 pArg9, br_vector3* pTransform, br_vector3* pFragment_owner, br_vector3* pPosition, tU32 pDistance, br_vector3* pArg14, tU32 pArg15) {
+void C2_HOOK_FASTCALL DoShrapnel(tCar_crush_smashable_part* pOwner, tShrapnel_spec* pShrapnel, tU32 pSeed, br_vector3* pArg4, br_vector3* pArg5, br_vector3* pArg6, br_actor* pActor, tU32 pTime, tU32 pArg9, br_matrix34* pTransform, br_vector3* pFragment_owner, br_vector3* pPosition, float pDistance, br_vector3* pArg14, tU32 pArg15) {
     extern int gINT_006a3334;
     extern br_matrix34 gShrapnel_shower_matrix;
     extern br_vector3 gVector3_006a4688;
@@ -1518,22 +1518,26 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
     extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, tU32 pId, int pPriority);
     extern float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, br_actor* pArg3, br_vector3* pArg4, br_vector3* pArg5, br_actor* pArg6, br_vector3* pArg7, br_matrix34* pArg8);
     float fVar1;
-    undefined4 uVar2;
     int iVar3;
     int iVar4;
     tU32 uVar5;
     int iVar6;
     int iVar7;
     int iVar8;
-    undefined4 uVar9;
-    undefined4 uVar10;
-    undefined4 uVar11;
-    int* pShrapnel_spec;
-    tU8* local_c8;
+    int smoke_vertex;
     int local_c4;
     int local_c0;
-    int local_a4;
+    br_matrix34* local_a4;
     tU32 local_70;
+    tU8* local_c8;
+    br_actor* ghost_actor;
+    br_actor* clone_actor;
+    tNon_car_spec* non_car;
+    tSmash_vertex* fragment;
+    int face_count;
+    int vertex_count;
+    const tU16* source_faces;
+    const tU16* source_vertices;
     br_matrix34 basis;
     br_matrix34 scale_matrix;
     br_matrix34 emission_transform;
@@ -1542,10 +1546,9 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
     float width;
     float height;
 
-    pShrapnel_spec = (int*)pShrapnel;
     if (gAction_replay_mode != 0) {
-        BrMatrix34Copy(&basis, (br_matrix34*)pTransform);
-    } else if (((*pShrapnel_spec == 2) || (*pShrapnel_spec == 3)) && (pShrapnel_spec[10] == 2) && (gINT_006a3334 != 0)) {
+        BrMatrix34Copy(&basis, pTransform);
+    } else if (((pShrapnel->type == 2) || (pShrapnel->type == 3)) && (pShrapnel->initial_pos.type == 2) && (gINT_006a3334 != 0)) {
         basis.m[0][0] = gShrapnel_shower_matrix.m[1][0] - gShrapnel_shower_matrix.m[0][0];
         basis.m[0][1] = gShrapnel_shower_matrix.m[1][1] - gShrapnel_shower_matrix.m[0][1];
         fVar1 = gShrapnel_shower_matrix.m[1][2] - gShrapnel_shower_matrix.m[0][2];
@@ -1591,29 +1594,34 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
         basis.m[3][1] = gShrapnel_shower_matrix.m[1][1];
         basis.m[3][2] = gShrapnel_shower_matrix.m[1][2];
     }
-    switch (*pShrapnel_spec) {
+    switch (pShrapnel->type) {
     case 0:
         if (gAction_replay_mode != 0 || PointOutOfSight(pArg6, gYon_squared) == 0) {
             if (pPosition == NULL) {
                 pPosition = &gVector3_00661678;
             }
-            CreateShrapnelShowerWorld(pArg6, &gZero_vector__smash, pPosition, (float)sqrt(*(float*)&pDistance) * 10.0f, pShrapnel_spec[0xe], (br_material**)(pShrapnel_spec + 0xf));
+            CreateShrapnelShowerWorld(pArg6, &gZero_vector__smash, pPosition, (float)sqrt(pDistance) * 10.0f, pShrapnel->type_info.abstract.count_materials, pShrapnel->type_info.abstract.materials);
         }
         break;
     case 1:
         if (gAction_replay_mode != 0 || PointOutOfSight(pArg6, gYon_squared) == 0) {
-            if (pOwner == 0) {
-                uVar9 = 0;
-                uVar10 = 0;
-                uVar11 = 0;
-                uVar2 = 0;
+            if (pOwner == NULL) {
+                face_count = 0;
+                vertex_count = 0;
+                source_faces = NULL;
+                source_vertices = NULL;
             } else {
-                uVar9 = *(undefined4*)(pOwner + 0x70);
-                uVar11 = *(undefined4*)(pOwner + 0x6c);
-                uVar10 = *(undefined4*)(pOwner + 0x78);
-                uVar2 = *(undefined4*)(pOwner + 0x74);
+                face_count = pOwner->field_0x74;
+                vertex_count = pOwner->field_0x6c;
+                source_faces = (const tU16*)pOwner->field_0x78;
+                source_vertices = (const tU16*)pOwner->field_0x70;
             }
-            ShatterObject(pSeed, pArg4, (br_actor*)pActor, pTime, (int)uVar2, (const tU16*)uVar10, (int)uVar11, (const tU16*)uVar9, pShrapnel_spec[0xe], pShrapnel_spec[0x10], *(float*)(pShrapnel_spec + 0xf), (tSmashable_initial_speed_spec*)(pShrapnel_spec + 1), (const int*)(pShrapnel_spec + 8), pArg9, (br_matrix34*)pTransform);
+            ShatterObject(pSeed, pArg4, pActor, pTime, face_count, source_faces, vertex_count, source_vertices,
+                pShrapnel->type_info.material.material,
+                (tU32)pShrapnel->type_info.material.field_0x8,
+                pShrapnel->type_info.material.field_0x4,
+                (tSmashable_initial_speed_spec*)&pShrapnel->min_speed_towards_you,
+                &pShrapnel->min_time_ms, pArg9, pTransform);
         }
         break;
     case 2:
@@ -1621,13 +1629,13 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
             local_c8 = gINT_006a3334 != 0 ? (tU8*)&basis : NULL;
             uVar5 = rand();
             srand(pSeed);
-            iVar3 = pShrapnel_spec[0xe];
+            iVar3 = pShrapnel->type_info.ghost.field_0x0;
             if (iVar3 >= 0) {
-                iVar4 = IRandomBetween(iVar3, pShrapnel_spec[0xf]);
+                iVar4 = IRandomBetween(iVar3, pShrapnel->type_info.ghost.field_0x4);
             } else {
-                iVar4 = pShrapnel_spec[0x10];
+                iVar4 = pShrapnel->type_info.ghost.count_actors;
             }
-            if (local_c8 != NULL && *(float*)&pShrapnel_spec[0x11] != 0.0f && *(float*)&pShrapnel_spec[0x12] != 0.0f) {
+            if (local_c8 != NULL && pShrapnel->type_info.ghost.bounds_dx != 0.0f && pShrapnel->type_info.ghost.bounds_dy != 0.0f) {
                 width = (float)sqrt((gShrapnel_shower_matrix.m[1][0] - gShrapnel_shower_matrix.m[0][0]) * (gShrapnel_shower_matrix.m[1][0] - gShrapnel_shower_matrix.m[0][0])
                         + (gShrapnel_shower_matrix.m[1][1] - gShrapnel_shower_matrix.m[0][1]) * (gShrapnel_shower_matrix.m[1][1] - gShrapnel_shower_matrix.m[0][1])
                         + (gShrapnel_shower_matrix.m[1][2] - gShrapnel_shower_matrix.m[0][2]) * (gShrapnel_shower_matrix.m[1][2] - gShrapnel_shower_matrix.m[0][2]));
@@ -1637,7 +1645,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
                 if (width < 0.001 || height < 0.001) {
                     break;
                 }
-                BrMatrix34Scale(&scale_matrix, width / *(float*)&pShrapnel_spec[0x11], height / *(float*)&pShrapnel_spec[0x12], 1.0f);
+                BrMatrix34Scale(&scale_matrix, width / pShrapnel->type_info.ghost.bounds_dx, height / pShrapnel->type_info.ghost.bounds_dy, 1.0f);
                 BrMatrix34Mul(&emission_transform, &scale_matrix, &basis);
                 local_c8 = (tU8*)&emission_transform;
             }
@@ -1645,37 +1653,37 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
             if (iVar4 > 0) {
                 do {
                     if (iVar3 >= 0) {
-                        iVar7 = IRandomBetween(0, pShrapnel_spec[0x10] - 1);
-                        local_c4 = *(int*)((tU8*)pShrapnel_spec[0x13] + iVar7 * 4);
+                        iVar7 = IRandomBetween(0, pShrapnel->type_info.ghost.count_actors - 1);
+                        ghost_actor = pShrapnel->type_info.ghost.actors[iVar7];
                     } else {
-                        local_c4 = *(int*)((tU8*)pShrapnel_spec[0x13] + iVar6 * 4);
+                        ghost_actor = pShrapnel->type_info.ghost.actors[iVar6];
                     }
-                    iVar7 = (int)FindShrapnelFragment(((br_actor*)local_c4)->model, pArg9, 4);
-                    if (iVar7 == 0) {
+                    fragment = FindShrapnelFragment(ghost_actor->model, pArg9, 4);
+                    if (fragment == NULL) {
                         break;
                     }
-                    fVar1 = SetInitPosition(((tSmash_vertex*)iVar7)->actor, (tSmashable_initial_position_spec*)(pShrapnel_spec + 10), (br_actor*)local_c4, pArg5, pArg6, (br_actor*)pActor, pFragment_owner, (br_matrix34*)local_c8);
-                    ApplyInitialMovement((undefined4*)(pShrapnel_spec + 1), pArg4, &((tSmash_vertex*)iVar7)->v, &((tSmash_vertex*)iVar7)->omega, fVar1, &gZero_vector__smash, pArg14, &((tSmash_vertex*)iVar7)->actor->t.t.translate.t);
-                    ((tSmash_vertex*)iVar7)->field_0xc = pTime;
-                    ((tSmash_vertex*)iVar7)->time_last_move = pTime;
-                    ((tSmash_vertex*)iVar7)->end_time = pTime + pShrapnel_spec[9];
-                    iVar8 = IRandomBetween(pShrapnel_spec[8], pShrapnel_spec[9]);
+                    fVar1 = SetInitPosition(fragment->actor, &pShrapnel->initial_pos, ghost_actor, pArg5, pArg6, pActor, pFragment_owner, (br_matrix34*)local_c8);
+                    ApplyInitialMovement((undefined4*)&pShrapnel->min_speed_towards_you, pArg4, &fragment->v, &fragment->omega, fVar1, &gZero_vector__smash, pArg14, &fragment->actor->t.t.translate.t);
+                    fragment->field_0xc = pTime;
+                    fragment->time_last_move = pTime;
+                    fragment->end_time = pTime + pShrapnel->max_time_ms;
+                    iVar8 = IRandomBetween(pShrapnel->min_time_ms, pShrapnel->max_time_ms);
                     iVar6++;
-                    ((tSmash_vertex*)iVar7)->field_0x10 = iVar8 + pTime;
+                    fragment->field_0x10 = iVar8 + pTime;
                 } while (iVar6 < iVar4);
             }
             srand(uVar5);
         }
         break;
     case 3:
-        local_a4 = gINT_006a3334 != 0 ? (int)&basis : 0;
+        local_a4 = gINT_006a3334 != 0 ? &basis : NULL;
         local_c0 = 0;
         if (gNet_mode != 3 || gINT_006a8294 != 0) {
-            iVar3 = pShrapnel_spec[0xe];
+            iVar3 = pShrapnel->type_info.noncar.amount_min;
             if (iVar3 >= 0) {
-                iVar4 = IRandomBetween(iVar3, pShrapnel_spec[0xf]);
+                iVar4 = IRandomBetween(iVar3, pShrapnel->type_info.noncar.amount_max);
             } else {
-                iVar4 = pShrapnel_spec[0x10];
+                iVar4 = pShrapnel->type_info.noncar.count_actors;
             }
             local_c4 = 0;
             if (iVar4 > 0) {
@@ -1691,57 +1699,57 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
                         *(tU16*)(local_c0 + 0x20) = (tU16)gProgram_state.track_spec.count_non_cars;
                     }
                     if (iVar3 >= 0) {
-                        iVar6 = IRandomBetween(0, pShrapnel_spec[0x10] - 1);
-                        iVar6 = *(int*)((tU8*)pShrapnel_spec[0x11] + iVar6 * 4);
+                        iVar6 = IRandomBetween(0, pShrapnel->type_info.noncar.count_actors - 1);
+                        clone_actor = pShrapnel->type_info.noncar.actors[iVar6];
                     } else {
-                        iVar6 = *(int*)((tU8*)pShrapnel_spec[0x11] + local_c4 * 4);
+                        clone_actor = pShrapnel->type_info.noncar.actors[local_c4];
                     }
                     if (gNet_mode == 2) {
-                        *(tU16*)(local_c0 + 0x22) = *(tU16*)(*(int*)(iVar6 + 0x14) + 1);
+                        *(tU16*)(local_c0 + 0x22) = *(tU16*)(clone_actor->identifier + 1);
                     }
-                    iVar6 = (int)CloneActor((br_actor*)iVar6);
-                    sprintf((char*)(*(int*)(iVar6 + 0x14) + 4), "%04d.ACT", gProgram_state.track_spec.count_non_cars);
-                    gProgram_state.track_spec.non_car_list[gProgram_state.track_spec.count_non_cars] = (br_actor*)iVar6;
+                    clone_actor = CloneActor(clone_actor);
+                    sprintf(clone_actor->identifier + 4, "%04d.ACT", gProgram_state.track_spec.count_non_cars);
+                    gProgram_state.track_spec.non_car_list[gProgram_state.track_spec.count_non_cars] = clone_actor;
                     gProgram_state.track_spec.count_non_cars++;
-                    BrActorAdd(gDont_render_actor, (br_actor*)iVar6);
-                    fVar1 = SetInitPosition((br_actor*)iVar6, (tSmashable_initial_position_spec*)(pShrapnel_spec + 10), (br_actor*)iVar6, pArg5, pArg6, (br_actor*)pActor, pFragment_owner, (br_matrix34*)local_a4);
-                    if (*(int*)(iVar6 + 0x5c) != 0 || (iVar7 = (int)DoPullActorFromWorld((br_actor*)iVar6)) == 0) {
-                        BrActorRemove((br_actor*)iVar6);
-                        BrActorFree((br_actor*)iVar6);
+                    BrActorAdd(gDont_render_actor, clone_actor);
+                    fVar1 = SetInitPosition(clone_actor, &pShrapnel->initial_pos, clone_actor, pArg5, pArg6, pActor, pFragment_owner, local_a4);
+                    if (clone_actor->type_data != NULL || (non_car = DoPullActorFromWorld(clone_actor)) == NULL) {
+                        BrActorRemove(clone_actor);
+                        BrActorFree(clone_actor);
                         gProgram_state.track_spec.count_non_cars--;
                         break;
                     }
                     uVar5 = rand();
-                    ApplyInitialMovement((undefined4*)(pShrapnel_spec + 1), pArg4, &initial_velocity, &initial_omega, fVar1, &gZero_vector__smash, pArg14, &((br_actor*)iVar6)->t.t.translate.t);
-                    *(float*)(*(int*)(iVar7 + 8) + 0x68) = initial_velocity.v[0] * 0.14492753;
-                    *(float*)(*(int*)(iVar7 + 8) + 0x6c) = initial_velocity.v[1] * 0.14492753;
-                    *(float*)(*(int*)(iVar7 + 8) + 0x70) = initial_velocity.v[2] * 0.14492753;
-                    *(float*)(*(int*)(iVar7 + 8) + 0x74) = initial_omega.v[0] * 6.2831855;
-                    *(float*)(*(int*)(iVar7 + 8) + 0x78) = initial_omega.v[1] * 6.2831855;
-                    *(float*)(*(int*)(iVar7 + 8) + 0x7c) = initial_omega.v[2] * 6.2831855;
-                    *(tU8*)(*(int*)(iVar7 + 8) + 0xec) = 0;
+                    ApplyInitialMovement((undefined4*)&pShrapnel->min_speed_towards_you, pArg4, &initial_velocity, &initial_omega, fVar1, &gZero_vector__smash, pArg14, &clone_actor->t.t.translate.t);
+                    non_car->collision_info->v.v[0] = initial_velocity.v[0] * 0.14492753;
+                    non_car->collision_info->v.v[1] = initial_velocity.v[1] * 0.14492753;
+                    non_car->collision_info->v.v[2] = initial_velocity.v[2] * 0.14492753;
+                    non_car->collision_info->omega.v[0] = initial_omega.v[0] * 6.2831855;
+                    non_car->collision_info->omega.v[1] = initial_omega.v[1] * 6.2831855;
+                    non_car->collision_info->omega.v[2] = initial_omega.v[2] * 6.2831855;
+                    non_car->collision_info->disable_move_rotate = 0;
                     srand(local_70);
-                    iVar8 = PercentageChance(pShrapnel_spec[0x12]);
-                    if (iVar8 != 0 && pShrapnel_spec[0x13] > 0) {
+                    iVar8 = PercentageChance(pShrapnel->type_info.noncar.probability_fire);
+                    if (iVar8 != 0 && pShrapnel->type_info.noncar.count_fire_columns > 0) {
                         iVar8 = 0;
                         do {
-                            uVar9 = IRandomBetween(0, *(tU16*)(*(int*)(*(int*)(*(int*)(iVar6 + 0x18) + 0x4c) + 0x18) + 0x1e));
-                            CreateSmokeColumn2(2, (br_actor*)iVar6, (tCar_spec*)iVar7, NULL, IRandomBetween(pShrapnel_spec[0x14], pShrapnel_spec[0x15]), (int)uVar9, 10000000);
+                            smoke_vertex = IRandomBetween(0, clone_actor->model->prepared->groups->nvertices);
+                            CreateSmokeColumn2(2, clone_actor, (tCar_spec*)non_car, NULL, IRandomBetween(pShrapnel->type_info.noncar.min_smokiness, pShrapnel->type_info.noncar.max_smokiness), smoke_vertex, 10000000);
                             iVar8++;
-                        } while (iVar8 < pShrapnel_spec[0x13]);
+                        } while (iVar8 < pShrapnel->type_info.noncar.count_fire_columns);
                     }
                     if (gNet_mode == 2) {
                         BrMatrix34Copy(&basis, &gShrapnel_shower_matrix);
-                        *(undefined4*)(local_c0 + 0x24) = *(undefined4*)(*(int*)(iVar7 + 8) + 0x68);
-                        *(undefined4*)(local_c0 + 0x28) = *(undefined4*)(*(int*)(iVar7 + 8) + 0x6c);
-                        *(undefined4*)(local_c0 + 0x2c) = *(undefined4*)(*(int*)(iVar7 + 8) + 0x70);
-                        *(undefined4*)(local_c0 + 0x30) = *(undefined4*)(*(int*)(iVar7 + 8) + 0x74);
-                        *(undefined4*)(local_c0 + 0x34) = *(undefined4*)(*(int*)(iVar7 + 8) + 0x78);
-                        *(undefined4*)(local_c0 + 0x38) = *(undefined4*)(*(int*)(iVar7 + 8) + 0x7c);
-                        *(int*)(local_c0 + 0x6c) = pShrapnel_spec[0x12];
-                        *(int*)(local_c0 + 0x70) = pShrapnel_spec[0x13];
-                        *(int*)(local_c0 + 0x74) = pShrapnel_spec[0x14];
-                        *(int*)(local_c0 + 0x78) = pShrapnel_spec[0x15];
+                        *(undefined4*)(local_c0 + 0x24) = *(undefined4*)&non_car->collision_info->v.v[0];
+                        *(undefined4*)(local_c0 + 0x28) = *(undefined4*)&non_car->collision_info->v.v[1];
+                        *(undefined4*)(local_c0 + 0x2c) = *(undefined4*)&non_car->collision_info->v.v[2];
+                        *(undefined4*)(local_c0 + 0x30) = *(undefined4*)&non_car->collision_info->omega.v[0];
+                        *(undefined4*)(local_c0 + 0x34) = *(undefined4*)&non_car->collision_info->omega.v[1];
+                        *(undefined4*)(local_c0 + 0x38) = *(undefined4*)&non_car->collision_info->omega.v[2];
+                        *(int*)(local_c0 + 0x6c) = pShrapnel->type_info.noncar.probability_fire;
+                        *(int*)(local_c0 + 0x70) = pShrapnel->type_info.noncar.count_fire_columns;
+                        *(int*)(local_c0 + 0x74) = pShrapnel->type_info.noncar.min_smokiness;
+                        *(int*)(local_c0 + 0x78) = pShrapnel->type_info.noncar.max_smokiness;
                     }
                     PipeSingleNonCarCreation(gProgram_state.track_spec.count_non_cars - 1);
                     if (gNet_mode == 2) {
@@ -1754,12 +1762,12 @@ void C2_HOOK_FASTCALL DoShrapnel(tU32 pOwner, tU32 pShrapnel, tU32 pSeed, br_vec
         }
         break;
     }
-    if (*pShrapnel_spec == 2) {
-        pTransform = (br_vector3*)&basis;
-    } else if (*pShrapnel_spec != 1) {
+    if (pShrapnel->type == 2) {
+        pTransform = &basis;
+    } else if (pShrapnel->type != 1) {
         return;
     }
-    PipeSingleShrapnelShower(pArg9, pTime, pSeed, pOwner, pArg4, pPosition, *(float*)&pDistance, pArg5, pArg6, pShrapnel, (br_bounds3*)pFragment_owner, pActor, (br_matrix34*)pTransform, pArg14, &gShrapnel_shower_matrix);
+    PipeSingleShrapnelShower(pArg9, pTime, pSeed, (uintptr_t)pOwner, pArg4, pPosition, pDistance, pArg5, pArg6, (uintptr_t)pShrapnel, (br_bounds3*)pFragment_owner, (uintptr_t)pActor, pTransform, pArg14, &gShrapnel_shower_matrix);
     gCount_shrapnel_shower_calls++;
 }
 
@@ -1781,7 +1789,7 @@ br_vector3 gVector3_00661678 = { { 0.0f, 1.0f, 0.0f } };
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004ec370
-void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor* pSource_actor, tU32 pTime, int pFace_count, const tU16* pSource_faces, int pVertex_count, const tU16* pSource_vertices, tU32 pOwner, tU32 pFlags, float pLongest_edge_squared, tSmashable_initial_speed_spec* pInitial_speed, const int* pLifetime_range, tU32 pFragment_owner, br_matrix34* pSource_transform) {
+void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor* pSource_actor, tU32 pTime, int pFace_count, const tU16* pSource_faces, int pVertex_count, const tU16* pSource_vertices, br_material* pOwner, tU32 pFlags, float pLongest_edge_squared, tSmashable_initial_speed_spec* pInitial_speed, const int* pLifetime_range, tU32 pFragment_owner, br_matrix34* pSource_transform) {
     extern int gSplit_triangle_vertex_orders[6][3];
     extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, tU32 pId, int pPriority);
     float vertex_data[2000];
@@ -1830,7 +1838,7 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
     for (i = 0; i < pFace_count; i++) {
         *(tU32*)&face_data[i * 20 + 0] = *(const tU32*)&pSource_faces[i * 3 + 0];
         face_data[i * 20 + 2] = pSource_faces[i * 3 + 2];
-        *(tU32*)&face_data[i * 20 + 4] = pOwner;
+        *(tU32*)&face_data[i * 20 + 4] = (tU32)(uintptr_t)pOwner;
         *(tU8*)&face_data[i * 20 + 8] = 0;
     }
     face_count = pFace_count;
@@ -1883,12 +1891,12 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
             for (j = 0; j < 2; j++) {
                 midpoint1[j + 3] = (edge1[j + 3] - edge0[j + 3]) * fraction + edge0[j + 3];
             }
-            *(tU32*)&face_out[4] = pOwner;
+            *(tU32*)&face_out[4] = (tU32)(uintptr_t)pOwner;
             *(tU8*)&face_out[8] = 0;
             face_out[0] = face_in[order[1]];
             face_out[1] = (tU16)(vertex_count - 2);
             face_out[2] = (tU16)(vertex_count - 1);
-            *(tU32*)&face_out[24] = pOwner;
+            *(tU32*)&face_out[24] = (tU32)(uintptr_t)pOwner;
             *(tU8*)&face_out[28] = 0;
             face_out[20] = face_in[order[1]];
             face_out[21] = face_in[order[2]];
@@ -1930,7 +1938,7 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
         fragment->actor->model->vertices[0].p.v[2] = vertex_data[index * 10 + 2];
         fragment->actor->model->vertices[0].map.v[0] = vertex_data[index * 10 + 3];
         fragment->actor->model->vertices[0].map.v[1] = vertex_data[index * 10 + 4];
-        fragment->actor->model->faces[0].material = (br_material*)pOwner;
+        fragment->actor->model->faces[0].material = pOwner;
         index = face_data[face_index * 20 + 1];
         fragment->actor->model->vertices[1].p.v[0] = vertex_data[index * 10 + 0];
         fragment->actor->model->vertices[1].p.v[1] = vertex_data[index * 10 + 1];
@@ -1984,15 +1992,20 @@ void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor
 #endif
 
 // FUNCTION: CARMA2_HW 0x004f0380
-void C2_HOOK_FASTCALL DoBackwardShrapnel(tU32 chunk_0x48, tU32 prev_0x4, tU32 prev_0x84, tU32 prev_0x44, br_vector3* prev_0x8, br_vector3* prev_0x20, br_vector3* prev_0x2c, tU32 prev_0x50, tU32 prev_0x48, tU32 prev_0x0, br_vector3* prev_0x54, br_vector3* prev_0x88, br_vector3* prev_0x14, tU32 prev_0xa0, br_vector3* prev_0x38) {
+void C2_HOOK_FASTCALL DoBackwardShrapnel(tU32 chunk_time, tPipe_chunk_shrapnel_shower* prev) {
     int i;
     tSmash_vertex* fragment;
     float delta_time;
 
-    DoShrapnel(prev_0x4, prev_0x84, prev_0x44, prev_0x8, prev_0x20, prev_0x2c, prev_0x50, prev_0x48, prev_0x0, prev_0x54, prev_0x88, prev_0x14, prev_0xa0, prev_0x38, 0);
-    delta_time = (float)(chunk_0x48 - prev_0x48);
+    DoShrapnel((tCar_crush_smashable_part*)PipeHandleValue(prev->owner),
+        (tShrapnel_spec*)PipeHandleValue(prev->shrapnel), prev->seed,
+        &prev->arg4, &prev->arg5, &prev->arg6,
+        (br_actor*)PipeHandleValue(prev->actor), prev->time, 0,
+        &prev->transform, (br_vector3*)prev->fragment_owner,
+        &prev->position, prev->distance, &prev->arg14, 0);
+    delta_time = (float)(chunk_time - prev->time);
     for (i = 0, fragment = gSmash_glass_fragments; i < 200; i++, fragment++) {
-        if (fragment->end_time != 0 && fragment->field_0x18 == prev_0x0) {
+        if (fragment->end_time != 0 && fragment->field_0x18 == prev->owner) {
             fragment->field_0x34 = 0;
             DoFragMovement(fragment, GetTotalTime(), delta_time);
             fragment->field_0x34 = 1;

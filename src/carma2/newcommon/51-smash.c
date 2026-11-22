@@ -21,6 +21,7 @@
 #include "09-funks.h"
 #include "17-world2.h"
 #include "23-piping.h"
+#include "22-replay.h"
 #include "27-powerup.h"
 #include "30-opponent.h"
 #include "32-spark.h"
@@ -183,20 +184,20 @@ int gSize_powerup_queue;
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004c8870
-void C2_HOOK_FASTCALL PipeSingleShrapnelShower(uintptr_t pId, undefined4 pArg2, undefined4 pArg3, undefined4 pArg4, br_vector3* pArg5, br_vector3* pArg6, float pArg7, br_vector3* pArg8, br_vector3* pArg9, undefined4 pArg10, br_bounds3* pArg11, undefined4 pArg12, br_matrix34* pArg13, br_vector3* pArg14, void* pArg15) {
+void C2_HOOK_FASTCALL PipeSingleShrapnelShower(uintptr_t pId, undefined4 pArg2, undefined4 pArg3, uintptr_t pArg4, br_vector3* pArg5, br_vector3* pArg6, float pArg7, br_vector3* pArg8, br_vector3* pArg9, uintptr_t pArg10, br_bounds3* pArg11, uintptr_t pArg12, br_matrix34* pArg13, br_vector3* pArg14, void* pArg15) {
 
     ARDoSingleVariedSession(0x1e, pId, 14,
         4, 0x40, pArg3,
-        4, 0, pArg4,
-        0xc, 4, pArg5,
+        4, 0x00, PipeHandle(pArg4),
+        0xc, 0x04, pArg5,
         0xc, 0x10, pArg6,
-        4, 0x9c, (int)pArg7,
+        4, 0x9c, *(tU32*)&pArg7,
         0xc, 0x1c, pArg8,
         0xc, 0x28, pArg9,
         4, 0x44, pArg2,
         0x30, 0x50, pArg13,
-        4, 0x4c, pArg12,
-        4, 0x80, pArg10,
+        4, 0x4c, PipeHandle(pArg12),
+        4, 0x80, PipeHandle(pArg10),
         0x18, 0x84, pArg11,
         0xc, 0x34, pArg14,
         0x30, 0xa0, pArg15);
@@ -967,14 +968,13 @@ void C2_HOOK_FASTCALL InitSmashQueue(void) {
 
 // DoConnotationsMultiLevel
 
-extern void C2_HOOK_FASTCALL DoShrapnel(int pArg3, tShrapnel_spec* pShrapnel, tU32 pSeed, undefined4 pArg6, const br_vector3* pPoint, const br_vector3* pSound_position, br_actor* pActor, tU32 pTime, undefined4 pArg11, br_matrix34* pTransform, br_bounds3* pBounds, br_vector3* pPosition, float pDistance, const br_vector3* pOffset, int pFlag);
 extern tS3_outlet* gCar_outlet;
 extern float gYon_squared;
 
 // (reference only)
 // PARTIAL 99.99%: one x87 delay-slot residual - the original schedules the flag store (0x4ed67c) between fcomp and fnstsw, our VC5 build places it between fld and fcomp; same instruction set, volatile-store A/B also 99.99, not source-controllable.
 // FUNCTION: CARMA2_HW 0x004ed490
-void C2_HOOK_FASTCALL DoConnotations(tPhysics_object* pObject, tSmashable_item_spec* pSpec, undefined4 pArg3, tConnotations* pConnotations, tU32 pSeed, undefined4 pArg6, const br_vector3* pPoint, const br_vector3* pSound_position, br_actor* pActor, tU32 pTime, undefined4 pArg11, br_matrix34* pTransform, br_bounds3* pBounds, br_vector3* pPosition, float pDistance, undefined4 pArg16, int pFlag) {
+void C2_HOOK_FASTCALL DoConnotations(tPhysics_object* pObject, tSmashable_item_spec* pSpec, tCar_crush_smashable_part* pArg3, tConnotations* pConnotations, tU32 pSeed, br_vector3* pArg6, const br_vector3* pPoint, const br_vector3* pSound_position, br_actor* pActor, tU32 pTime, undefined4 pArg11, br_matrix34* pTransform, br_bounds3* pBounds, br_vector3* pPosition, float pDistance, br_vector3* pArg16, int pFlag) {
     int i;
     tCar_spec* owner;
     tSide_effects* side_effects;
@@ -1005,7 +1005,7 @@ void C2_HOOK_FASTCALL DoConnotations(tPhysics_object* pObject, tSmashable_item_s
         }
     }
     for (i = 0; i < pConnotations->count_shrapnel; i++) {
-        DoShrapnel(pArg3, &pConnotations->shrapnel[i], pSeed, pArg6, pPoint, pSound_position, pActor, pTime, pArg11, pTransform, pBounds, pPosition, pDistance, (br_vector3*)&pObject->transform_matrix.m[3], pFlag);
+        DoShrapnel(pArg3, &pConnotations->shrapnel[i], pSeed, pArg6, (br_vector3*)pPoint, (br_vector3*)pSound_position, pActor, pTime, pArg11, pTransform, (br_vector3*)pBounds, pPosition, pDistance, (br_vector3*)&pObject->transform_matrix.m[3], pFlag);
     }
     if (pFlag == 0) {
         owner = (pObject != NULL && pObject->owner != NULL && pObject->flags_0x238 == 1) ? (tCar_spec*)pObject->owner : NULL;
@@ -1240,7 +1240,7 @@ extern float gFloat_0058af38;
 extern int gUnknown_006b9c60[];
 
 // FUNCTION: CARMA2_HW 0x004edbe0
-void C2_HOOK_FASTCALL ActivateSmashSideEffects(tSmashable_item_spec* pSpec, void* pObject, tShrapnel_side_effects* pSide_effects, undefined4 pArg16, float pDistance) {
+void C2_HOOK_FASTCALL ActivateSmashSideEffects(tSmashable_item_spec* pSpec, void* pObject, tShrapnel_side_effects* pSide_effects, br_vector3* pArg16, float pDistance) {
     tSmash_record record;
     tBounds bounds;
     tFace_ref face_list[400];
@@ -2883,7 +2883,7 @@ float C2_HOOK_FASTCALL SmashEnvironment(tPhysics_object* pObject, undefined4* pA
         }
         result = pSpec->mode_data.shrapnel.removal_threshold;
         BrActorToActorMatrix34_2(&matrix, pFace->a, gUniverse_actor);
-        DoConnotations(object, pSpec, 0, &pSpec->mode_data.shrapnel.connotations, seed, (undefined4)&v, pPosition, pPosition, pFace->a, time, gCount_shrapnel_shower_calls, &matrix, NULL, &pFace->normal, pMagnitude, (undefined4)pForce, pNetwork);
+        DoConnotations(object, pSpec, NULL, &pSpec->mode_data.shrapnel.connotations, seed, &v, pPosition, pPosition, pFace->a, time, gCount_shrapnel_shower_calls, &matrix, NULL, &pFace->normal, pMagnitude, pForce, pNetwork);
         if (pNetwork == 0) {
             SendNetSmash(object, pFace, pMagnitude, pPosition, pNormal, pForce, pSnap);
         }
@@ -2937,8 +2937,8 @@ typedef struct {
 } tSmash_uv_map;
 
 /* Fields of the smashable environment spec that are not named in tSmashable_item_spec. */
-#define SMASH_SPEC_FACE_A(pSpec)    (*(br_face**)((tU8*)(pSpec) + 0x98))
-#define SMASH_SPEC_FACE_B(pSpec)    (*(br_face**)((tU8*)(pSpec) + 0x9c))
+#define SMASH_SPEC_FACE_A(pSpec)    (((tSmashable_item_spec*)(pSpec))->face_a)
+#define SMASH_SPEC_FACE_B(pSpec)    (((tSmashable_item_spec*)(pSpec))->face_b)
 #define SMASH_SPEC_FLAGS_A(pSpec)   (*((tU8*)(pSpec) + 0xa0))
 #define SMASH_SPEC_FLAGS_B(pSpec)   (*((tU8*)(pSpec) + 0xa1))
 
@@ -4267,7 +4267,7 @@ float C2_HOOK_FASTCALL BashModel(tSmashable_item_spec* pSpec, tPhysics_object* p
         result = pSpec->mode_data.shrapnel.removal_threshold;
         *pFlag = 1;
         BrActorToActorMatrix34_2(&matrix, pActor, gUniverse_actor);
-        DoConnotations(object, pSpec, 0, &pSpec->mode_data.shrapnel.connotations, seed, (undefined4)&v, &pActor->t.t.translate.t, pPosition, pActor, time, gCount_shrapnel_shower_calls, &matrix, &bounds, &gZero_vector__smash, pMagnitude, (undefined4)pForce, pNetwork);
+        DoConnotations(object, pSpec, NULL, &pSpec->mode_data.shrapnel.connotations, seed, &v, &pActor->t.t.translate.t, pPosition, pActor, time, gCount_shrapnel_shower_calls, &matrix, &bounds, &gZero_vector__smash, pMagnitude, pForce, pNetwork);
     }
     return result;
 }
