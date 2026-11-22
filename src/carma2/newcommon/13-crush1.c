@@ -218,7 +218,7 @@ int gCollision_face_mask__raycast;
 int gSensible_place_collect_active;
 extern tPolyhedron_edge_indexes gBox_edge_indexes[12];
 // FUNCTION: CARMA2_HW 0x004228b0
-int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_place_contact* pContacts, int pArg) {
+int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_joint_force* pContacts, int pArg) {
     tEdge_face_polyhedron data;
     br_matrix34 object_to_actor_matrix;
     br_matrix34 inverse_actor_matrix;
@@ -243,9 +243,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
     br_scalar neg_radius;
     tFace_ref* pFace;
     int face_index;
-    tU32 three;
 
-    three = 3;
     collision_count = 0;
     has_any_collision = 0;
     pShape = pObject->shape;
@@ -355,9 +353,9 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
                 normal.v[2] = pShape->sphere.sphere.center.v[2] + actor_point.v[2] * neg_radius;
                 /* pPoint is the sphere surface point pulled towards the wall (our "normal"),
                  * pNormal is the face normal returned by SphereFaceCollide (our "closest_point"). */
-                tmp_count = AddObjectWallForce((float*)&pContacts[pArg], &normal, closest_distance, &closest_point, 0, collision_count, pObject, *(float*)&three, *(float*)&pClosest_face, NULL);
+                tmp_count = AddObjectWallForce(&pContacts[pArg], &normal, closest_distance, &closest_point, 0, collision_count, pObject, 3, pClosest_face, NULL);
             }
-            i = GetSphereToEdgePoints(pObject, &pShape->sphere.sphere.radius, (float*)&pContacts[pArg], tmp_count, 0x28 - pArg, &data.points[0], &data.points[64], &object_to_actor_matrix);
+            i = GetSphereToEdgePoints(pObject, &pShape->sphere.sphere.radius, &pContacts[pArg], tmp_count, 0x28 - pArg, &data.points[0], &data.points[64], &object_to_actor_matrix);
             collision_count += (collision_count < i);
         } else {
             has_collision = 0;
@@ -365,9 +363,9 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
                 collision_count = GetFaceEdgeIntersection(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, &data, &object_to_actor_matrix, &has_collision);
             }
             has_any_collision |= has_collision;
-            collision_count = GetCornerToFacePoints(pObject, pShape, (float*)&pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], 0);
+            collision_count = GetCornerToFacePoints(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], 0);
             if (has_collision == 0) {
-                collision_count = GetEdgeToEdgePoints(pObject, pShape, (float*)&pContacts[pArg], collision_count, 0x28 - pArg, (tU8*)&data.points[0], &object_to_actor_matrix);
+                collision_count = GetEdgeToEdgePoints(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, (tU8*)&data.points[0], &object_to_actor_matrix);
             }
         }
     }
@@ -376,9 +374,9 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
         return 0;
     }
     for (; result_index < collision_count; result_index++) {
-        if (pContacts[pArg].normal.v[0] * pContacts[pArg + result_index].normal.v[0]
-                + pContacts[pArg].normal.v[1] * pContacts[pArg + result_index].normal.v[1]
-                + pContacts[pArg].normal.v[2] * pContacts[pArg + result_index].normal.v[2] <= 0.95) {
+        if (pContacts[pArg].direction_a.v[0] * pContacts[pArg + result_index].direction_a.v[0]
+                + pContacts[pArg].direction_a.v[1] * pContacts[pArg + result_index].direction_a.v[1]
+                + pContacts[pArg].direction_a.v[2] * pContacts[pArg + result_index].direction_a.v[2] <= 0.95) {
             break;
         }
     }
@@ -395,7 +393,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
 // FUNCTION: CARMA2_HW 0x004236a0
-int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tSensible_place_contact* pContacts, int pCount, int pMax, tEdge_face_polyhedron* pPoints, br_matrix34* pScratch, int* pHas_collision) {
+int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pContacts, int pCount, int pMax, tEdge_face_polyhedron* pPoints, br_matrix34* pScratch, int* pHas_collision) {
     float local_90;
     float local_8c;
     float local_88;
@@ -564,7 +562,7 @@ LAB_00423aa6:
                                      (local_8c - local_20) * local_80 + (local_90 - local_24) * local_84;
                             if (0.0f < local_60) {
                                 BrMatrix34TApplyV((br_vector3*)&local_5c, (br_vector3*)&local_84, (br_matrix34*)((char*)pObject + 0x8c));
-                                pCount = AddObjectWallForce(0, (br_vector3*)&local_5c, local_60, (br_vector3*)((char*)pObject + 0xbc), 0, pCount, pObject, 0.0f, 0.0f, NULL);
+                                pCount = AddObjectWallForce(NULL, (br_vector3*)&local_5c, local_60, (br_vector3*)((char*)pObject + 0xbc), 0, pCount, pObject, 0, NULL, NULL);
                             }
                             *pHas_collision = 1;
                         }
@@ -580,7 +578,7 @@ LAB_00423aa6:
 #pragma GCC diagnostic pop
 #endif
 // FUNCTION: CARMA2_HW 0x00424140
-int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shape* pBounds_shape, float* pRay_shape, int pCollision_count, int pArg5, tU8* pPolyhedron_data, br_matrix34* pArg7) {
+int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shape* pBounds_shape, tPhysics_joint_force* pRay_shape, int pCollision_count, int pArg5, tU8* pPolyhedron_data, br_matrix34* pArg7) {
     br_vector3 actor_translation;
     int face_index;
     tFace_ref* face;
@@ -622,11 +620,11 @@ int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shap
     return pCollision_count;
 }
 
-typedef int (C2_HOOK_FASTCALL * tEdge_face_wall_force_fn)(float* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const float* pVector);
+typedef int (C2_HOOK_FASTCALL * tEdge_face_wall_force_fn)(tPhysics_joint_force* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const br_vector3* pVector);
 
 // Sweeps one end point of the edge from the object's transform_matrix frame to its actor frame against pShape
 // and adds a wall contact (type 2) for the hit. Inlined twice into CheckSingleEdgeWithObjectEdges.
-static __inline int EdgeFaceSweepPoint(float* pPoint, tPhysics_object* pObject, tPhysics_shape* pShape, float* pWalls, int pCount, tFace_ref* pFace) {
+static __inline int EdgeFaceSweepPoint(float* pPoint, tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pWalls, int pCount, tFace_ref* pFace) {
     br_vector3 tmp_object;
     br_vector3 tmp_actor;
     br_vector3 object_point;
@@ -637,7 +635,7 @@ static __inline int EdgeFaceSweepPoint(float* pPoint, tPhysics_object* pObject, 
     int hit_count;
     tEdge_face_wall_force_fn add_wall_force;
 
-    add_wall_force = (tEdge_face_wall_force_fn)(void (*)(void))AddObjectWallForce;
+    add_wall_force = AddObjectWallForce;
     tmp_object.v[0] = pPoint[0] - pObject->transform_matrix.m[3][0];
     tmp_object.v[1] = pPoint[1] - pObject->transform_matrix.m[3][1];
     tmp_object.v[2] = pPoint[2] - pObject->transform_matrix.m[3][2];
@@ -660,7 +658,7 @@ static __inline int EdgeFaceSweepPoint(float* pPoint, tPhysics_object* pObject, 
 // Edge (pStart -> pEnd) of a car face against the bounds shape: sweeps both end points from the object's
 // transform_matrix frame to the actor frame, then tests the edge against every edge of the swept polyhedron.
 // FUNCTION: CARMA2_HW 0x00424270
-int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, tPhysics_object* pObject, tPhysics_shape* pBounds_shape, float* pRay_shape, int pCollision_count, tFace_ref* pFace, tU8* pPolyhedron_data) {
+int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, tPhysics_object* pObject, tPhysics_shape* pBounds_shape, tPhysics_joint_force* pRay_shape, int pCollision_count, tFace_ref* pFace, tU8* pPolyhedron_data) {
     typedef struct {
         br_scalar t;
         tPhysics_object* object;
@@ -700,7 +698,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
     tEdge_face_hit hits[2];
     tEdge_face_wall_force_fn add_wall_force;
 
-    add_wall_force = (tEdge_face_wall_force_fn)(void (*)(void))AddObjectWallForce;
+    add_wall_force = AddObjectWallForce;
     start_flag = 1;
     end_flag = 1;
     matrix = &((tPhysics_object*)pObject)->actor->t.t.mat;
@@ -722,10 +720,10 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
     }
     if (((tPhysics_object*)pObject)->field_0xed == 0) {
         if (start_flag) {
-            pCollision_count = EdgeFaceSweepPoint(pStart, (tPhysics_object*)pObject, (tPhysics_shape*)pBounds_shape, (float*)pRay_shape, pCollision_count, (tFace_ref*)pFace);
+            pCollision_count = EdgeFaceSweepPoint(pStart, (tPhysics_object*)pObject, (tPhysics_shape*)pBounds_shape, pRay_shape, pCollision_count, (tFace_ref*)pFace);
         }
         if (end_flag) {
-            pCollision_count = EdgeFaceSweepPoint(pEnd, (tPhysics_object*)pObject, (tPhysics_shape*)pBounds_shape, (float*)pRay_shape, pCollision_count, (tFace_ref*)pFace);
+            pCollision_count = EdgeFaceSweepPoint(pEnd, (tPhysics_object*)pObject, (tPhysics_shape*)pBounds_shape, pRay_shape, pCollision_count, (tFace_ref*)pFace);
         }
     }
     edge.v[0] = pEnd[0] - pStart[0];
@@ -777,9 +775,9 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
         }
     }
     gCollision_face_mask__raycast |= 1 << best_edge;
-    pCollision_count = add_wall_force((float*)pRay_shape, &hits[0].point, hits[0].t, &hits[0].normal, 0, pCollision_count, (tPhysics_object*)pObject, 0, (tFace_ref*)pFace, hits[0].vector.v);
+    pCollision_count = add_wall_force(pRay_shape, &hits[0].point, hits[0].t, &hits[0].normal, 0, pCollision_count, (tPhysics_object*)pObject, 0, (tFace_ref*)pFace, &hits[0].vector);
     if (hits[1].t < 2.0f) {
-        pCollision_count = add_wall_force((float*)pRay_shape, &hits[1].point, hits[1].t, &hits[1].normal, 0, pCollision_count, (tPhysics_object*)pObject, 0, (tFace_ref*)pFace, hits[1].vector.v);
+        pCollision_count = add_wall_force(pRay_shape, &hits[1].point, hits[1].t, &hits[1].normal, 0, pCollision_count, (tPhysics_object*)pObject, 0, (tFace_ref*)pFace, &hits[1].vector);
     }
     return pCollision_count;
 }
@@ -808,7 +806,7 @@ extern int gSensible_place_collect_active;
 #endif
 // FUNCTION: CARMA2_HW 0x00429070
 int C2_HOOK_FASTCALL TestForObjectInSensiblePlace(tPhysics_object* pCollision_info_1, tPhysics_object* pCollision_info_2, br_vector3* pVec3, tWorld_callbacks* pCar_callbacks) {
-    tSensible_place_contact contacts[8];
+    tPhysics_joint_force contacts[8];
     tPhysics_object* p1;
     tPhysics_object* p2;
     tPhysics_object* child;
@@ -829,14 +827,14 @@ int C2_HOOK_FASTCALL TestForObjectInSensiblePlace(tPhysics_object* pCollision_in
     count = GetObjectWallForceInfo(p1, contacts, 0);
     gSensible_place_collect_active = 0;
     if (count != 0) {
-        dir.v[0] = contacts[0].normal.v[0];
-        dir.v[1] = contacts[0].normal.v[1];
-        dir.v[2] = contacts[0].normal.v[2];
+        dir.v[0] = contacts[0].direction_a.v[0];
+        dir.v[1] = contacts[0].direction_a.v[1];
+        dir.v[2] = contacts[0].direction_a.v[2];
         if (count > 1) {
             for (i = 1; i < count; i++) {
-                dir.v[0] += contacts[i].normal.v[0];
-                dir.v[1] += contacts[i].normal.v[1];
-                dir.v[2] += contacts[i].normal.v[2];
+                dir.v[0] += contacts[i].direction_a.v[0];
+                dir.v[1] += contacts[i].direction_a.v[1];
+                dir.v[2] += contacts[i].direction_a.v[2];
             }
             len = (float)sqrt(dir.v[0] * dir.v[0] + dir.v[1] * dir.v[1] + dir.v[2] * dir.v[2]);
             if (len > 2.3841858e-07f) {

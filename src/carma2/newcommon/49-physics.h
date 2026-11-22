@@ -19,7 +19,7 @@ extern int gActorBoxPick_StopGroovidelics;
 
 void C2_HOOK_FASTCALL DrMatrix34ApplyLPInverse(br_vector3* dest, const br_vector3* source, const br_matrix34* matrix);
 
-extern int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, float pT, float pRadius, const float* pVector);
+extern int C2_HOOK_FASTCALL AddObjectWallForce(tPhysics_joint_force* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const br_vector3* pVector);
 extern int C2_HOOK_FASTCALL AddObjectObjectForce(tPhysics_joint_force* pForces, const br_vector3* pPoint_a, br_scalar pT, const br_vector3* pPoint_b, const br_vector3* pNormal, int pCount, tPhysics_object* pObject_a, tPhysics_object* pObject_b, int pType, void* pUnused, br_scalar pValue);
 
 extern tFace_ref* C2_HOOK_FASTCALL RayCastThruFaceList(br_vector3* pPosition, br_vector3* pDirection, br_vector3* pNormal, br_scalar* pT, br_vector3* pCollision_position, tFace_ref* pFaces, int pCount);
@@ -41,9 +41,9 @@ extern void C2_HOOK_FASTCALL GetShapePoint(br_vector3* pPoint, tPhysics_shape* p
 
 // GetSphereToFacePoints
 
-extern int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector3* pEdgeEnd, tPhysics_object* pObject, float* pSphere, float* pWalls, int pCount, br_vector3* pStart, br_vector3* pEnd, tFace_ref* pFace);
-extern int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSphere, float* pWalls, int pCount, int pUnused, br_vector3* pStart, br_vector3* pEnd, br_matrix34* pUnused2);
-extern int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_shape* pEdx, float* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5);
+extern int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector3* pEdgeEnd, tPhysics_object* pObject, float* pSphere, tPhysics_joint_force* pWalls, int pCount, br_vector3* pStart, br_vector3* pEnd, tFace_ref* pFace);
+extern int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSphere, tPhysics_joint_force* pWalls, int pCount, int pUnused, br_vector3* pStart, br_vector3* pEnd, br_matrix34* pUnused2);
+extern int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_shape* pEdx, tPhysics_joint_force* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5);
 // CylinderCheck
 
 // CheckTwoEdges

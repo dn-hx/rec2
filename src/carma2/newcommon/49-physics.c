@@ -378,7 +378,7 @@ tFace_ref* C2_HOOK_FASTCALL RayCastThruFaceList(br_vector3* pPosition, br_vector
 #define ABS(a) (((a) < 0) ? -(a) : (a))
 #endif
 // FUNCTION: CARMA2_HW 0x00422fe0
-int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, float pT, float pRadius, const float* pVector) {
+int C2_HOOK_FASTCALL AddObjectWallForce(tPhysics_joint_force* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const br_vector3* pVector) {
     float fAccum;
     float fVar2;
     float fVar3;
@@ -387,10 +387,7 @@ int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint,
     int iVar6;
     int iVar8;
     int iVar9;
-    float* pfVar7;
-    float* pfVar10;
-    float* pfVar11;
-    float* pfVar12;
+    int j;
     float local_18[6];
 
     pObj = pObject;
@@ -424,14 +421,13 @@ int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint,
     }
     iVar8 = 0;
     if (0 < pCount) {
-        pfVar7 = pWalls + 6;
         do {
-            fVar4 = pfVar7[-1] - (pPoint->v[0] - pObj->cmpos.v[0]);
-            fVar2 = *pfVar7 - (pPoint->v[1] - pObj->cmpos.v[1]);
-            fVar3 = pfVar7[1] - (pPoint->v[2] - pObj->cmpos.v[2]);
+            fVar4 = pWalls[iVar8].point_a.v[0] - (pPoint->v[0] - pObj->cmpos.v[0]);
+            fVar2 = pWalls[iVar8].point_a.v[1] - (pPoint->v[1] - pObj->cmpos.v[1]);
+            fVar3 = pWalls[iVar8].point_a.v[2] - (pPoint->v[2] - pObj->cmpos.v[2]);
             fVar2 = fVar3 * fVar3 + fVar2 * fVar2 + fVar4 * fVar4;
             if (fVar2 < 0.0045) {
-                fVar3 = pfVar7[5] * pNormal->v[0] + pNormal->v[1] * pfVar7[6] + pfVar7[7] * pNormal->v[2];
+                fVar3 = pWalls[iVar8].direction_a.v[0] * pNormal->v[0] + pNormal->v[1] * pWalls[iVar8].direction_a.v[1] + pWalls[iVar8].direction_a.v[2] * pNormal->v[2];
                 if ((0.95 < fVar3) && (fVar2 < 0.0005)) {
                     return pCount;
                 }
@@ -440,20 +436,17 @@ int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint,
                 }
             }
             iVar8 = iVar8 + 1;
-            pfVar7 = pfVar7 + 0x18;
         } while (iVar8 < pCount);
     }
     iVar8 = pCount;
     if (pCount < 4) {
         iVar8 = pCount + 1;
-        pWalls[pCount * 0x18] = 2.0;
+        pWalls[pCount].field_0x0 = 2.0f;
     }
     iVar9 = 0;
-    pfVar7 = pWalls;
     if (0 < iVar8) {
-        while (*pfVar7 <= pDistance) {
+        while (pWalls[iVar9].field_0x0 <= pDistance) {
             iVar9 = iVar9 + 1;
-            pfVar7 = pfVar7 + 0x18;
             if (iVar8 <= iVar9) {
                 return iVar8;
             }
@@ -463,36 +456,26 @@ int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint,
             iVar6 = iVar8;
         }
         if (iVar9 <= iVar6) {
-            pCount = (iVar6 - iVar9) + 1;
-            pfVar11 = pWalls + iVar6 * 0x18;
-            do {
-                pfVar10 = pfVar11 + -0x18;
-                pfVar12 = pfVar11;
-                for (iVar9 = 0x18; iVar9 != 0; iVar9 = iVar9 + -1) {
-                    *pfVar12 = *pfVar10;
-                    pfVar10 = pfVar10 + 1;
-                    pfVar12 = pfVar12 + 1;
-                }
-                pCount = pCount + -1;
-                pfVar11 = pfVar11 + -0x18;
-            } while (pCount != 0);
+            for (j = iVar6; j > iVar9; j--) {
+                pWalls[j] = pWalls[j - 1];
+            }
         }
-        *pfVar7 = pDistance;
-        *(tPhysics_object**)(pfVar7 + 1) = pObj;
-        pfVar7[2] = 0.0;
-        pfVar7[3] = pRadius;
-        pfVar7[0xb] = pNormal->v[0];
-        pfVar7[0xc] = pNormal->v[1];
-        pfVar7[0xd] = pNormal->v[2];
-        pfVar7[5] = pPoint->v[0] - pObj->cmpos.v[0];
-        pfVar7[6] = pPoint->v[1] - pObj->cmpos.v[1];
-        pfVar7[7] = pPoint->v[2] - pObj->cmpos.v[2];
+        pWalls[iVar9].field_0x0 = pDistance;
+        pWalls[iVar9].object_a = pObj;
+        pWalls[iVar9].object_b = NULL;
+        pWalls[iVar9].field_0xc = pFace;
+        pWalls[iVar9].direction_a.v[0] = pNormal->v[0];
+        pWalls[iVar9].direction_a.v[1] = pNormal->v[1];
+        pWalls[iVar9].direction_a.v[2] = pNormal->v[2];
+        pWalls[iVar9].point_a.v[0] = pPoint->v[0] - pObj->cmpos.v[0];
+        pWalls[iVar9].point_a.v[1] = pPoint->v[1] - pObj->cmpos.v[1];
+        pWalls[iVar9].point_a.v[2] = pPoint->v[2] - pObj->cmpos.v[2];
         if (pVector != NULL) {
-            pfVar7[8] = pVector[0];
-            pfVar7[9] = pVector[1];
-            pfVar7[10] = pVector[2];
+            pWalls[iVar9].point_b.v[0] = pVector->v[0];
+            pWalls[iVar9].point_b.v[1] = pVector->v[1];
+            pWalls[iVar9].point_b.v[2] = pVector->v[2];
         }
-        pfVar7[0x17] = pT;
+        pWalls[iVar9].type = pType;
     }
     return iVar8;
 }
@@ -595,7 +578,7 @@ int C2_HOOK_FASTCALL EliminateFaces(tPhysics_object* pObject, int* pCtx, br_matr
 }
 
 // FUNCTION: CARMA2_HW 0x00423c00
-int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSphere, float* pWalls, int pCount, int pUnused, br_vector3* pStart, br_vector3* pEnd, br_matrix34* pUnused2) {
+int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSphere, tPhysics_joint_force* pWalls, int pCount, int pUnused, br_vector3* pStart, br_vector3* pEnd, br_matrix34* pUnused2) {
     int local_4;
     char* puVar1;
 
@@ -629,7 +612,7 @@ int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSph
 
 
 // FUNCTION: CARMA2_HW 0x00423ce0
-int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector3* pEdgeEnd, tPhysics_object* pObject, float* pSphere, float* pWalls, int pCount, br_vector3* pStart, br_vector3* pEnd, tFace_ref* pFace) {
+int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector3* pEdgeEnd, tPhysics_object* pObject, float* pSphere, tPhysics_joint_force* pWalls, int pCount, br_vector3* pStart, br_vector3* pEnd, tFace_ref* pFace) {
     float local_48[3];
     float local_3c[3];
     float local_30[3];
@@ -641,7 +624,6 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector
     float fVar3;
     float* pfVar4;
     int uVar5;
-    tU32 four;
 
     pfVar4 = pSphere;
     SphereEdgeCollide(pEdgeStart, pEdgeEnd, pStart, pEnd, (tCollision_shape_sphere_data*)pSphere, (br_vector3*)local_c, (br_vector3*)local_24, (br_scalar*)&pSphere, 0, 0);
@@ -672,8 +654,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector
         local_48[0] = -local_48[0];
         local_48[1] = -local_48[1];
         local_48[2] = -local_48[2];
-        four = 4;
-        uVar5 = AddObjectWallForce(pWalls, (br_vector3*)local_30, *(float*)&pSphere, (br_vector3*)local_48, 0, pCount, pObject, *(float*)&four, *(float*)&pFace, NULL);
+        uVar5 = AddObjectWallForce(pWalls, (br_vector3*)local_30, *(float*)&pSphere, (br_vector3*)local_48, 0, pCount, pObject, 4, pFace, NULL);
         return uVar5;
     }
     return pCount;
@@ -683,7 +664,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector
 int gINT_00679434;
 
 // FUNCTION: CARMA2_HW 0x00423ed0
-int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_shape* pEdx, float* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5) {
+int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_shape* pEdx, tPhysics_joint_force* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5) {
     int local_54;
     float dot;
     float t;
@@ -699,7 +680,6 @@ int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_sh
     br_vector3* corner;
     br_matrix34* mat;
     tFace_ref* face;
-    tU32 one;
 
     mat = &pObject->transform_matrix;
     if (pParam3 < 4) {
@@ -742,8 +722,7 @@ int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_sh
                         rel[1] = pfVar5[-0xc0] - mat->m[3][1];
                         rel[2] = pfVar5[-0xbf] - mat->m[3][2];
                         BrMatrix34TApplyV((br_vector3*)point, (br_vector3*)rel, mat);
-                        one = 1;
-                        pParam2 = AddObjectWallForce(pParam1, (br_vector3*)point, t, (br_vector3*)n, *(tU32*)&dot, pParam2, pObject, *(float*)&one, *(float*)&face, NULL);
+                        pParam2 = AddObjectWallForce(pParam1, (br_vector3*)point, t, (br_vector3*)n, *(tU32*)&dot, pParam2, pObject, 1, face, NULL);
                     }
                 }
                 pFlags = pFlags + 1;
