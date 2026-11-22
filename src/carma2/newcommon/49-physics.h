@@ -43,7 +43,7 @@ extern void C2_HOOK_FASTCALL GetShapePoint(br_vector3* pPoint, tPhysics_shape* p
 
 extern int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector3* pEdgeEnd, tPhysics_object* pObject, float* pSphere, float* pWalls, int pCount, br_vector3* pStart, br_vector3* pEnd, tFace_ref* pFace);
 extern int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSphere, float* pWalls, int pCount, int pUnused, br_vector3* pStart, br_vector3* pEnd, br_matrix34* pUnused2);
-extern int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, int pEdx, float* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5);
+extern int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_shape* pEdx, float* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5);
 // CylinderCheck
 
 // CheckTwoEdges

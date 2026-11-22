@@ -683,7 +683,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector
 int gINT_00679434;
 
 // FUNCTION: CARMA2_HW 0x00423ed0
-int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, int pEdx, float* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5) {
+int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_shape* pEdx, float* pParam1, int pParam2, int pParam3, char* pParam4, tU32 pParam5) {
     int local_54;
     float dot;
     float t;
@@ -8043,7 +8043,8 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
     br_scalar* mrow;
     br_scalar* col;
     br_scalar* prow;
-    int end;
+    ptrdiff_t end;
+    ptrdiff_t l_minus_inv;
     br_scalar* qrow;
     br_scalar* dcol;
     int i;
@@ -8110,12 +8111,14 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
         r = pInv + pIndex;
         i = pIndex;
         s = p;
+        /* byte distance between the two buffers; the original expressed it with (int) casts */
+        l_minus_inv = (const tU8*)pL - (const tU8*)pInv;
         do {
             mrow = pMatrix + pOrder[i] * 100;
             q = p;
             n = pIndex;
             do {
-                *(br_scalar*)((int)pL + (-4 - (int)pInv) + (int)(q + 1)) = mrow[pOrder[n]];
+                *(br_scalar*)((tU8*)(q + 1) + l_minus_inv - 4) = mrow[pOrder[n]];
                 *q = 0.0f;
                 q++;
                 n++;
@@ -8141,7 +8144,7 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
     }
     col = (br_scalar*)0x0;
     if (pIndex > 0) {
-        end = (int)pInv - (int)pL;
+        end = (const tU8*)pInv - (const tU8*)pL;
         dcol = pL + pIndex + 100;
         qrow = (br_scalar*)0x64;
         p = pL;
@@ -8188,7 +8191,7 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
                 div = a * c;
                 i = 0;
                 if (pCount > 0) {
-                    r = (br_scalar*)(end + (int)p);
+                    r = (br_scalar*)((tU8*)p + end);
                     do {
                         d = a * *r;
                         if (pIndex < pCount) {
@@ -8400,7 +8403,7 @@ void C2_HOOK_FASTCALL RQSingleExpand(br_scalar* pL, br_scalar* pMatrix, int pInd
     br_scalar* l_diag;
     int i;
     int cnt;
-    int diff;
+    ptrdiff_t diff;
     int step;
     int j;
     int cnt2;
@@ -8459,7 +8462,7 @@ void C2_HOOK_FASTCALL RQSingleExpand(br_scalar* pL, br_scalar* pMatrix, int pInd
         } while (cnt != 0);
         if (pIndex > 0) {
             inv_col = pInv;
-            diff = (int)(pInv + pIndex * 100) - (int)pInv;
+            diff = (const tU8*)(pInv + pIndex * 100) - (const tU8*)pInv;
             l_row = pL + pIndex;
             p = vec;
             step = 400;
@@ -8488,16 +8491,16 @@ void C2_HOOK_FASTCALL RQSingleExpand(br_scalar* pL, br_scalar* pMatrix, int pInd
                     cnt = cnt2;
                     if (cnt2 > 0) {
                         do {
-                            g = b * *(br_scalar*)(diff + (int)q) + c * *q;
+                            g = b * *(br_scalar*)((tU8*)q + diff) + c * *q;
                             cnt--;
-                            *(br_scalar*)(diff - 4 + (int)(q + 1)) = *(br_scalar*)(diff + (int)q) - e * g;
+                            *(br_scalar*)((tU8*)(q + 1) + diff - 4) = *(br_scalar*)((tU8*)q + diff) - e * g;
                             *q = *q - f * g;
                             q++;
                         } while (cnt != 0);
                     }
                     if (i < cnt2) {
                         cnt2 = cnt2 - i;
-                        r = (br_scalar*)((int)pL + (step - (int)vec) + (int)p);
+                        r = (br_scalar*)((tU8*)p + ((const tU8*)pL - (const tU8*)vec) + step);
                         q = p;
                         do {
                             q++;
@@ -8542,7 +8545,7 @@ void C2_HOOK_FASTCALL MakeMatrixFromIndices(br_scalar* pL, br_scalar* pInv, br_s
     int rows;
     int cols;
     int src;
-    int diff;
+    ptrdiff_t diff;
     int k;
     int groups_left;
     br_scalar* dst;
@@ -8563,15 +8566,15 @@ void C2_HOOK_FASTCALL MakeMatrixFromIndices(br_scalar* pL, br_scalar* pInv, br_s
                 dst = pInv + offset * 101;
                 rows = n;
                 do {
-                    diff = (int)pL - (int)pInv;
+                    diff = (const tU8*)pL - (const tU8*)pInv;
                     cols = n;
                     k = src;
                     p = dst;
                     do {
                         k += 4;
                         cols--;
-                        *(br_scalar*)(diff - 4 + (int)(p + 1)) = *(br_scalar*)((int)(*pGroups)->matrix - 4 + k);
-                        *p = *(br_scalar*)((int)(*pGroups)->orthogonal - 4 + k);
+                        *(br_scalar*)((tU8*)(p + 1) + diff - 4) = *(br_scalar*)((const tU8*)(*pGroups)->matrix - 4 + k);
+                        *p = *(br_scalar*)((const tU8*)(*pGroups)->orthogonal - 4 + k);
                         p++;
                     } while (cols != 0);
                     cols = offset;
@@ -8579,8 +8582,8 @@ void C2_HOOK_FASTCALL MakeMatrixFromIndices(br_scalar* pL, br_scalar* pInv, br_s
                     q = col;
                     if (cols > 0) {
                         do {
-                            *(br_scalar*)((int)q + diff) = 0.0f;
-                            *(br_scalar*)((int)p + diff) = 0.0f;
+                            *(br_scalar*)((tU8*)q + diff) = 0.0f;
+                            *(br_scalar*)((tU8*)p + diff) = 0.0f;
                             *q = 0.0f;
                             *p = 0.0f;
                             cols--;

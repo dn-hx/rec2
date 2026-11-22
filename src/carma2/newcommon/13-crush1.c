@@ -371,9 +371,9 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tSensible_
                 collision_count = GetFaceEdgeIntersection(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, &data.points[0], &object_to_actor_matrix, &has_collision);
             }
             has_any_collision |= has_collision;
-            collision_count = GetCornerToFacePoints(pObject, (int)pShape, (float*)&pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], 0);
+            collision_count = GetCornerToFacePoints(pObject, pShape, (float*)&pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], 0);
             if (has_collision == 0) {
-                collision_count = GetEdgeToEdgePoints(pObject, pShape, (tPhysics_shape*)&pContacts[pArg], collision_count, 0x28 - pArg, (tU8*)&data.points[0], (undefined4)&object_to_actor_matrix);
+                collision_count = GetEdgeToEdgePoints(pObject, pShape, (float*)&pContacts[pArg], collision_count, 0x28 - pArg, (tU8*)&data.points[0], &object_to_actor_matrix);
             }
         }
     }
@@ -588,7 +588,7 @@ LAB_00423aa6:
 #pragma GCC diagnostic pop
 #endif
 // FUNCTION: CARMA2_HW 0x00424140
-int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shape* pBounds_shape, tPhysics_shape* pRay_shape, int pCollision_count, undefined4 pArg5, tU8* pPolyhedron_data, undefined4 pArg7) {
+int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shape* pBounds_shape, float* pRay_shape, int pCollision_count, int pArg5, tU8* pPolyhedron_data, br_matrix34* pArg7) {
     br_vector3 actor_translation;
     int face_index;
     tFace_ref* face;
@@ -611,16 +611,16 @@ int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shap
         do {
             if ((face->flags & 0x80) == 0) {
                 if ((face->flags & 1) == 0) {
-                    pCollision_count = CheckSingleEdgeWithObjectEdges((float*)&face->v[0], (float*)&face->v[1], (int*)pObject, (int)pBounds_shape,
-                            (undefined4)pRay_shape, pCollision_count, (int)face, (int)pPolyhedron_data);
+                    pCollision_count = CheckSingleEdgeWithObjectEdges((float*)&face->v[0], (float*)&face->v[1], pObject, pBounds_shape,
+                            pRay_shape, pCollision_count, face, pPolyhedron_data);
                 }
                 if ((face->flags & 2) == 0) {
-                    pCollision_count = CheckSingleEdgeWithObjectEdges((float*)&face->v[1], (float*)&face->v[2], (int*)pObject, (int)pBounds_shape,
-                            (undefined4)pRay_shape, pCollision_count, (int)face, (int)pPolyhedron_data);
+                    pCollision_count = CheckSingleEdgeWithObjectEdges((float*)&face->v[1], (float*)&face->v[2], pObject, pBounds_shape,
+                            pRay_shape, pCollision_count, face, pPolyhedron_data);
                 }
                 if ((face->flags & 4) == 0) {
-                    pCollision_count = CheckSingleEdgeWithObjectEdges((float*)&face->v[2], (float*)&face->v[0], (int*)pObject, (int)pBounds_shape,
-                            (undefined4)pRay_shape, pCollision_count, (int)face, (int)pPolyhedron_data);
+                    pCollision_count = CheckSingleEdgeWithObjectEdges((float*)&face->v[2], (float*)&face->v[0], pObject, pBounds_shape,
+                            pRay_shape, pCollision_count, face, pPolyhedron_data);
                 }
             }
             face_index++;
@@ -668,7 +668,7 @@ static __inline int EdgeFaceSweepPoint(float* pPoint, tPhysics_object* pObject, 
 // Edge (pStart -> pEnd) of a car face against the bounds shape: sweeps both end points from the object's
 // transform_matrix frame to the actor frame, then tests the edge against every edge of the swept polyhedron.
 // FUNCTION: CARMA2_HW 0x00424270
-int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, int* pObject, int pBounds_shape, undefined4 pRay_shape, int pCollision_count, int pFace, int pPolyhedron_data) {
+int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, tPhysics_object* pObject, tPhysics_shape* pBounds_shape, float* pRay_shape, int pCollision_count, tFace_ref* pFace, tU8* pPolyhedron_data) {
     typedef struct {
         br_scalar t;
         tPhysics_object* object;
