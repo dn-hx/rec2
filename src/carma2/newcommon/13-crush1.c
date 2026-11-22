@@ -462,17 +462,17 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                 local_2c = pPoints->points[uVar8].v[1] - pPoints->points[local_50].v[1];
                 local_28 = pPoints->points[uVar8].v[2] - pPoints->points[local_50].v[2];
                 local_64 = (int)RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
-                            (br_scalar*)local_40, &ray_hit, &gFace_list__car[*(unsigned short*)((char*)pObject + 0x174)],
-                            (unsigned int)*(unsigned short*)((char*)pObject + 0x176) -
-                            (unsigned int)*(unsigned short*)((char*)pObject + 0x174));
+                            (br_scalar*)local_40, &ray_hit, &gFace_list__car[pObject->box_face_start],
+                            (unsigned int)pObject->box_face_end -
+                            (unsigned int)pObject->box_face_start);
                 local_3c = pPoints->points[local_50].v[0] - pPoints->points[uVar8].v[0];
                 local_38 = pPoints->points[local_50].v[1] - pPoints->points[uVar8].v[1];
                 local_34 = pPoints->points[local_50].v[2] - pPoints->points[uVar8].v[2];
                 if (local_64 == 0) {
                     local_64 = (int)RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
-                                (br_scalar*)local_40, &ray_hit, &gFace_list__car[*(unsigned short*)((char*)pObject + 0x174)],
-                                (unsigned int)*(unsigned short*)((char*)pObject + 0x176) -
-                                (unsigned int)*(unsigned short*)((char*)pObject + 0x174));
+                                (br_scalar*)local_40, &ray_hit, &gFace_list__car[pObject->box_face_start],
+                                (unsigned int)pObject->box_face_end -
+                                (unsigned int)pObject->box_face_start);
                     if (local_64 != 0) {
                         fVar5 = local_70 - local_90;
                         fVar3 = local_6c - local_8c;
@@ -513,9 +513,9 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                     }
                     local_78 = fVar4 * local_7c + fVar3 * local_80 + fVar5 * local_84;
                     iVar7 = (int)RayCastThruFaceList((br_vector3*)&local_5c, (br_vector3*)&local_60, (br_vector3*)&local_4c,
-                              (br_scalar*)local_40, &ray_hit, &gFace_list__car[*(unsigned short*)((char*)pObject + 0x174)],
-                              (unsigned int)*(unsigned short*)((char*)pObject + 0x176) -
-                              (unsigned int)*(unsigned short*)((char*)pObject + 0x174));
+                              (br_scalar*)local_40, &ray_hit, &gFace_list__car[pObject->box_face_start],
+                              (unsigned int)pObject->box_face_end -
+                              (unsigned int)pObject->box_face_start);
                     if (iVar7 == 0) {
                         if (0.01f < local_78) {
                             pPoints->point_flags[uVar8] = 1;
