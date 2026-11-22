@@ -4853,17 +4853,19 @@ tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
     non_car->collision_info->box_face_ref = gFace_num__car - 2;
     non_car->collision_info->disable_move_rotate = 1;
     non_car->collision_info->actor = non_car->actor;
-    *(int*)((tU8*)non_car + 0x4) = 0;
+    /* 32-bit 0x4 is the 4-byte field_0x4 blob; write all four bytes as the original int did. */
+    *(undefined4*)non_car->field_0x4 = 0;
     BrVector3SetFloat(&non_car->collision_info->v, 0.0f, 0.0f, 0.0f);
     BrVector3SetFloat(&non_car->collision_info->omega, 0.0f, 0.0f, 0.0f);
     BrVector3SetFloat(&non_car->collision_info->rotate_omega, 0.0f, 0.0f, 0.0f);
-    *(int*)((tU8*)non_car + 0x68) = 0;
-    *(int*)((tU8*)non_car + 0xc8) = 0;
+    non_car->field_0x68 = 0;
+    non_car->field_0xc8 = 0;
     if (actor->identifier[3] == '!' || non_car->snap_off_cosine >= 1.0f) {
         actor->identifier[3] = '!';
         non_car->collision_info->field_0xed = 1;
         non_car->collision_info->M = non_car->free_mass;
-        *(float*)((tU8*)non_car + 0x14) = 0.0f;
+        /* 32-bit 0x14 is the start of the 4-byte field_0x14 blob; the original wrote a float. */
+        *(br_scalar*)non_car->field_0x14 = 0.0f;
         if (non_car->snap_off_cosine < 1.0f) {
             non_car->collision_info->physics_joint2 = NULL;
         }
@@ -4879,7 +4881,7 @@ tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
         }
     } else {
         non_car->collision_info->M = non_car->attached_mass;
-        *(float*)((tU8*)non_car + 0x14) = non_car->min_torque_squared;
+        *(br_scalar*)non_car->field_0x14 = non_car->min_torque_squared;
         non_car->collision_info->field_0xed = 0;
         non_car->collision_info->physics_joint2 = non_car->field_0xf0;
 #if defined(__LP64__) || defined(_WIN64)
@@ -4897,7 +4899,7 @@ tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
     non_car->collision_info->water_d = 10000.0f;
     non_car->collision_info->field_0x261 = 0;
     non_car->collision_info->message_time = 0;
-    *(float*)((tU8*)non_car + 0xc4) = -1.0f;
+    non_car->field_0xc4 = -1.0f;
     non_car->collision_info->field_0x49c = 1;
     *(int*)non_car->field_0xf8 = 0;
     non_car->flags &= 0xffef0000;
@@ -4975,7 +4977,9 @@ int C2_HOOK_FASTCALL TestNonCarSnapOff(tPhysics_object* pObject) {
     tNon_car_spec* non_car;
 
     non_car = (tNon_car_spec*)pObject->owner;
-    if (*(br_scalar*)((tU8*)pObject->actor + 0x3c) < non_car->snap_off_cosine) {
+    /* 32-bit br_actor+0x3c = br_transform at 0x28 + mat.m[1][1] at 0x14 (proved with the
+       DWARF offset probe); m[1][0] would be 0x38. */
+    if (pObject->actor->t.t.mat.m[1][1] < non_car->snap_off_cosine) {
         pObject->field_0xed = 1;
 #if defined(__LP64__) || defined(_WIN64)
         pObject->field_0x194 = eNonCarSnapCb_None;
@@ -5816,7 +5820,7 @@ void C2_HOOK_FASTCALL DoQueuedNetDetaching(void) {
 // FUNCTION: CARMA2_HW 0x0043d900
 int C2_HOOK_FASTCALL GetNetShapeDataLengthFromShape(tCar_spec* pCar) {
     tCar_crush_spec* crush;
-    int* node;
+    tPhysics_shape* shape;
     int i;
     int total;
     int result;
@@ -5824,14 +5828,22 @@ int C2_HOOK_FASTCALL GetNetShapeDataLengthFromShape(tCar_spec* pCar) {
     crush = pCar->car_crush_spec;
     if (crush->field_0x4b8 != 0) {
         result = 1;
-        node = *(int**)(*(int*)((tU8*)pCar + 8) + 0x20);
-        if (node != NULL) {
-            do {
-                if (node[0] == 1 || node[0] == 3) {
-                    result = result + 1 + node[0xe] * 6;
-                }
-                node = (int*)node[0xd];
-            } while (node != NULL);
+        /* The original walks a list of collision shapes through common.next (32-bit offset
+           0x34) and reads the point count at 0x38.  Both the next pointer and the stride are
+           32-bit there, so the walk has to be typed for LP64. */
+        shape = pCar->collision_info->shape;
+        while (shape != NULL) {
+            switch (shape->common.type) {
+            case kCollisionShapeType_Polyhedron:
+                result = result + 1 + ((tCollision_shape_polyhedron*)shape)->polyhedron.count_points * 6;
+                break;
+            case kCollisionShapeType_Wireframe_Polyhedron:
+                result = result + 1 + ((tCollision_shape_wireframe*)shape)->wireframe.count_points * 6;
+                break;
+            default:
+                break;
+            }
+            shape = shape->common.next;
         }
         return result;
     }

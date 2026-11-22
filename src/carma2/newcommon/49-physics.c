@@ -379,7 +379,6 @@ tFace_ref* C2_HOOK_FASTCALL RayCastThruFaceList(br_vector3* pPosition, br_vector
 #endif
 // FUNCTION: CARMA2_HW 0x00422fe0
 int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, float pT, float pRadius, const float* pVector) {
-    float* piVar1;
     float fAccum;
     float fVar2;
     float fVar3;
@@ -395,15 +394,15 @@ int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint,
     float local_18[6];
 
     pObj = pObject;
-    if ((*(int*)((char*)pObj + 0x228) == 0) &&
-        (piVar1 = *(float**)((char*)pObj + 0x18c), piVar1 != NULL) && (*(int*)piVar1 != 0)) {
+    if ((pObj->parent == NULL) &&
+        (pObj->physics_joint2 != NULL) && (pObj->physics_joint2->type != 0)) {
         iVar8 = 0;
-        local_18[3] = pObj->bb1.max.v[0] - (float)piVar1[2];
-        local_18[4] = pObj->bb1.max.v[1] - (float)piVar1[3];
-        local_18[5] = pObj->bb1.max.v[2] - (float)piVar1[4];
-        local_18[0] = pObj->bb1.min.v[0] - (float)piVar1[2];
-        local_18[1] = pObj->bb1.min.v[1] - (float)piVar1[3];
-        local_18[2] = pObj->bb1.min.v[2] - (float)piVar1[4];
+        local_18[3] = pObj->bb1.max.v[0] - pObj->physics_joint2->field_0x08.v[0];
+        local_18[4] = pObj->bb1.max.v[1] - pObj->physics_joint2->field_0x08.v[1];
+        local_18[5] = pObj->bb1.max.v[2] - pObj->physics_joint2->field_0x08.v[2];
+        local_18[0] = pObj->bb1.min.v[0] - pObj->physics_joint2->field_0x08.v[0];
+        local_18[1] = pObj->bb1.min.v[1] - pObj->physics_joint2->field_0x08.v[1];
+        local_18[2] = pObj->bb1.min.v[2] - pObj->physics_joint2->field_0x08.v[2];
         fAccum = 0.0;
         do {
             fVar2 = ABS(*(float*)((char*)local_18 + iVar8 + 0xc));
@@ -416,10 +415,10 @@ int C2_HOOK_FASTCALL AddObjectWallForce(float* pWalls, const br_vector3* pPoint,
             iVar8 = iVar8 + 4;
         } while (iVar8 < 0xc);
         fAccum = fAccum - -0.01;
-        if (((ABS(pPoint->v[0] - (float)piVar1[2]) < fAccum) &&
-            (fVar2 = ABS(pPoint->v[1] - (float)piVar1[3]), fVar2 < fAccum)) &&
+        if (((ABS(pPoint->v[0] - pObj->physics_joint2->field_0x08.v[0]) < fAccum) &&
+            (fVar2 = ABS(pPoint->v[1] - pObj->physics_joint2->field_0x08.v[1]), fVar2 < fAccum)) &&
            ((fVar2 + fVar2 < pObj->bb1.max.v[1] - pObj->bb1.min.v[1]) &&
-            (ABS(pPoint->v[2] - (float)piVar1[4]) < fAccum))) {
+            (ABS(pPoint->v[2] - pObj->physics_joint2->field_0x08.v[2]) < fAccum))) {
             return pCount;
         }
     }
@@ -600,9 +599,9 @@ int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSph
     int local_4;
     char* puVar1;
 
-    local_4 = (int)*(tU16*)((char*)pObject + 0x174);
+    local_4 = (int)pObject->box_face_start;
     puVar1 = (char*)gFace_list__car + local_4 * 0x50;
-    if (local_4 < (int)*(tU16*)((char*)pObject + 0x176)) {
+    if (local_4 < (int)pObject->box_face_end) {
         do {
             if ((*(tU32*)(puVar1 + 0x40) & 0x80) == 0) {
                 if ((*(tU32*)(puVar1 + 0x40) & 1) == 0) {
@@ -617,7 +616,7 @@ int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSph
             }
             local_4 = local_4 + 1;
             puVar1 = puVar1 + 0x50;
-        } while ((int)local_4 < (int)(tU32)*(tU16*)((char*)pObject + 0x176));
+        } while (local_4 < (int)pObject->box_face_end);
     }
     return pCount;
 }
@@ -647,7 +646,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector
     pfVar4 = pSphere;
     SphereEdgeCollide(pEdgeStart, pEdgeEnd, pStart, pEnd, (tCollision_shape_sphere_data*)pSphere, (br_vector3*)local_c, (br_vector3*)local_24, (br_scalar*)&pSphere, 0, 0);
     if (*(float*)&pSphere <= 1.0f) {
-        BrMatrix34TApplyV((br_vector3*)local_48, (br_vector3*)local_24, (br_matrix34*)((char*)pObject + 0x8c));
+        BrMatrix34TApplyV((br_vector3*)local_48, (br_vector3*)local_24, &pObject->transform_matrix);
         BrMatrix34TApplyV((br_vector3*)local_3c, (br_vector3*)local_24, (br_matrix34*)(*(char**)pObject + 0x2c));
         fVar1 = 1.0f - *(float*)&pSphere;
         local_3c[0] = *(float*)&pSphere * local_3c[0];
@@ -702,7 +701,7 @@ int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, int pEdx, f
     tFace_ref* face;
     tU32 one;
 
-    mat = (br_matrix34*)((char*)pObject + 0x8c);
+    mat = &pObject->transform_matrix;
     if (pParam3 < 4) {
         return 0;
     }
@@ -735,7 +734,7 @@ int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, int pEdx, f
                     dir[0] = n[0] + dir[0];
                     dir[1] = n[1] + dir[1];
                     dir[2] = n[2] + dir[2];
-                    face = RayCastThruFaceList(corner, (br_vector3*)dir, (br_vector3*)normal, &t, (br_vector3*)coll, &gFace_list__car[*(tU16*)((char*)pObject + 0x174)], (int)*(tU16*)((char*)pObject + 0x176) - (int)*(tU16*)((char*)pObject + 0x174));
+                    face = RayCastThruFaceList(corner, (br_vector3*)dir, (br_vector3*)normal, &t, (br_vector3*)coll, &gFace_list__car[pObject->box_face_start], pObject->box_face_end - pObject->box_face_start);
                     if (face != NULL) {
                         BrMatrix34TApplyV((br_vector3*)n, (br_vector3*)normal, mat);
                         dot = normal[0] * dir[0] + normal[1] * dir[1] + normal[2] * dir[2];
@@ -2397,20 +2396,22 @@ void C2_HOOK_FASTCALL FUN_0045e4e0(float* pOffset, tCollision_shape_common* pSha
     int iVar6;
     int iVar8;
     int iVar9;
+    ptrdiff_t delta1;
+    ptrdiff_t delta2;
 
     *pParam5 = 100.0f;
     fVar3 = *pOffset;
     iVar8 = 0;
     pfVar5 = pParam2;
     pfVar10 = (float*)pShape;
-    iVar6 = (int)pParam1 - (int)pParam2;
+    delta1 = (const tU8*)pParam1 - (const tU8*)pParam2;
     do {
         fVar1 = (pfVar10[4] + fVar3) - -0.002;
-        if ((fVar1 < *(float*)(iVar6 + (int)pfVar5)) && (fVar1 < *pfVar5)) {
+        if ((fVar1 < *(float*)((const tU8*)pfVar5 + delta1)) && (fVar1 < *pfVar5)) {
             return;
         }
         fVar1 = (pfVar10[1] - fVar3) - 0.002;
-        if ((*(float*)(iVar6 + (int)pfVar5) < fVar1) && (*pfVar5 < fVar1)) {
+        if ((*(float*)((const tU8*)pfVar5 + delta1) < fVar1) && (*pfVar5 < fVar1)) {
             return;
         }
         iVar8 = iVar8 + 1;
@@ -2419,14 +2420,14 @@ void C2_HOOK_FASTCALL FUN_0045e4e0(float* pOffset, tCollision_shape_common* pSha
     } while (iVar8 < 3);
     iVar9 = 0;
     pfVar5 = (float*)((tU8*)pShape + 0x10);
-    iVar8 = (int)pParam2 - (int)pParam1;
+    delta2 = (const tU8*)pParam2 - (const tU8*)pParam1;
     pfVar10 = pParam1;
     local_18 = pfVar5;
     do {
         fVar1 = local_18[-3] - fVar3;
-        if ((*pfVar10 < fVar1) && (fVar1 - 0.002 < *(float*)(iVar8 + (int)pfVar10))) {
-            if (fVar1 < *(float*)(iVar8 + (int)pfVar10)) {
-                fVar4 = (fVar1 - *pfVar10) / (*(float*)(iVar8 + (int)pfVar10) - *pfVar10);
+        if ((*pfVar10 < fVar1) && (fVar1 - 0.002 < *(float*)((const tU8*)pfVar10 + delta2))) {
+            if (fVar1 < *(float*)((const tU8*)pfVar10 + delta2)) {
+                fVar4 = (fVar1 - *pfVar10) / (*(float*)((const tU8*)pfVar10 + delta2) - *pfVar10);
                 fVar1 = 1.0f - fVar4;
                 *pParam3 = *pParam1 * fVar1;
                 pParam3[1] = pParam1[1] * fVar1;
@@ -2462,9 +2463,9 @@ void C2_HOOK_FASTCALL FUN_0045e4e0(float* pOffset, tCollision_shape_common* pSha
             }
         }
         fVar1 = fVar3 + *local_18;
-        if ((fVar1 < *pfVar10) && (*(float*)(iVar8 + (int)pfVar10) < fVar1 - -0.002)) {
-            if (*(float*)(iVar8 + (int)pfVar10) < fVar1) {
-                fVar4 = (fVar1 - *pfVar10) / (*(float*)(iVar8 + (int)pfVar10) - *pfVar10);
+        if ((fVar1 < *pfVar10) && (*(float*)((const tU8*)pfVar10 + delta2) < fVar1 - -0.002)) {
+            if (*(float*)((const tU8*)pfVar10 + delta2) < fVar1) {
+                fVar4 = (fVar1 - *pfVar10) / (*(float*)((const tU8*)pfVar10 + delta2) - *pfVar10);
                 fVar1 = 1.0f - fVar4;
                 *pParam3 = *pParam1 * fVar1;
                 pParam3[1] = pParam1[1] * fVar1;
@@ -3534,9 +3535,9 @@ void C2_HOOK_FASTCALL RedoQuickHingeVelocities(tPhysics_object* pObject) {
         pObject2 = pObject;
         pObject = pOther;
     }
-    CreateJointForce(pObject, pObject2, &rows[0], (br_vector3*)((char*)pObject->physics_joint1 + 0x38));
-    CreateJointTorque(pObject, pObject2, &rows[1], (br_vector3*)((char*)pObject->physics_joint1 + 0x20));
-    CreateJointTorque(pObject, pObject2, &rows[2], (br_vector3*)((char*)pObject->physics_joint1 + 0x2c));
+    CreateJointForce(pObject, pObject2, &rows[0], &pObject->physics_joint1->hinge_axis);
+    CreateJointTorque(pObject, pObject2, &rows[1], &pObject->physics_joint1->hinge_axis2);
+    CreateJointTorque(pObject, pObject2, &rows[2], &pObject->physics_joint1->hinge_axis3);
     for (i = 0; i < 3; i++) {
         local_174[i] = &rows[i];
     }

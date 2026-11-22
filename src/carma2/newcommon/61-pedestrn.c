@@ -1554,16 +1554,13 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
     tPed_personality* personality;
     tPed_form* form;
     char* pcVar4;
-    char* pcVar9;
     int iVar5;
     int iVar8;
-    int iVar10;
-    int iVar12;
+    void* iVar10;
+    br_vector3* iVar12;
     int iVar13;
     int uVar6;
     int uVar11;
-    int param_2;
-    int local_14;
     int local_10;
     br_vector3* local_8;
     float local_4;
@@ -1628,56 +1625,49 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
             local_10 = 1;
             bVar3 = 0;
             if (form->count_bones != 0) {
-                param_2 = 0;
-                local_14 = 0;
                 do {
                     obj = ((tPed_form_boned_phys*)pcVar4)->collision_infos[iVar13];
                     if (obj->shape != NULL) {
-                        *(tU32*)((char*)obj + 0x19c) = *(tU32*)((char*)obj + 0x19c) & 0xfffffbff;
-                        if (personality->bones[param_2 / 0x3c].hinge == NULL) {
+                        obj->flags = obj->flags & 0xfffffbff;
+                        if (personality->bones[iVar13].hinge == NULL) {
                             uVar7 = NULL;
                         } else {
-                            uVar7 = ClonePhysicsJoint(personality->bones[param_2 / 0x3c].hinge, 0xdb);
+                            uVar7 = ClonePhysicsJoint(personality->bones[iVar13].hinge, 0xdb);
                         }
                         obj->physics_joint1 = uVar7;
                         iVar8 = 0;
                         if (form->count_bones != 0) {
-                            pcVar9 = (char*)&form->bones[0].indices[0];
                             do {
-                                if (*pcVar9 == iVar13) {
-                                    local_8 = (br_vector3*)((char*)personality->bones + 0x2c + iVar8 * 0x3c);
+                                if (form->bones[iVar8].indices[0] == iVar13) {
+                                    local_8 = &personality->bones[iVar8].field_0x2c;
                                     break;
                                 }
                                 iVar8 = iVar8 + 1;
-                                pcVar9 = pcVar9 + 0x34;
                             } while (iVar8 < form->count_bones);
                         }
                         actor = form->actor_sets[pCharacter->field_0x4].actors[iVar13];
-                        iVar10 = *(int*)((char*)actor + 0x18);
-                        if (*(char*)((char*)form->bones + 0x28 + local_14) < 0) {
-                            iVar12 = 0;
+                        if (form->bones[iVar13].indices[0] < 0) {
+                            iVar12 = NULL;
                         } else {
-                            iVar12 = (int)((char*)personality->bones + 0x20 + param_2);
+                            iVar12 = &personality->bones[iVar13].field_0x20;
                         }
-                        if (iVar10 == 0) {
-                            iVar10 = 0;
+                        if (actor->model == NULL) {
+                            iVar10 = NULL;
                         } else {
-                            iVar10 = iVar10 + 0x34;
+                            iVar10 = (void*)&actor->model->bounds;
                         }
-                        SetCollisionObject(pCharacter, obj, actor, (void*)iVar10, NULL, (iVar13 > 1) + 1, pArg3, local_10, iVar13, (br_vector3*)iVar12, local_8);
+                        SetCollisionObject(pCharacter, obj, actor, iVar10, NULL, (iVar13 > 1) + 1, pArg3, local_10, iVar13, iVar12, local_8);
                         local_10 = 0;
                         if (bVar3) {
                             if (obj->physics_joint1 != NULL) {
-                                *(float*)((char*)obj->physics_joint1 + 4) = local_4;
+                                obj->physics_joint1->friction = local_4;
                             }
                         } else {
                             bVar3 = 1;
                             local_4 = obj->I.v[0] * 25.0;
                         }
                     }
-                    param_2 = param_2 + 0x3c;
                     iVar13 = iVar13 + 1;
-                    local_14 = local_14 + 0x34;
                 } while (iVar13 < form->count_bones);
             }
             PHILSetObjectProperty(((tPed_form_boned_phys*)pcVar4)->collision_infos[0], 1, 1);
@@ -1741,7 +1731,7 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
                     cVar1 = pCharacter->field_0x6;
                     actor = form->actor_sets[pCharacter->field_0x4].actors[iVar5];
                     obj = ((tPed_form_boned_phys*)((char*)form->boned_physicing + cVar1 * sizeof(tPed_form_boned_phys)))->collision_infos[iVar5];
-                    iVar8 = SetCollisionObject(pCharacter, obj, actor, (void*)(*(int*)((char*)actor + 0x18) + 0x34), NULL, 3, pArg3, 1, 0, NULL, NULL);
+                    iVar8 = SetCollisionObject(pCharacter, obj, actor, (void*)&actor->model->bounds, NULL, 3, pArg3, 1, 0, NULL, NULL);
                     if (iVar8 == 0) {
                         obj = NULL;
                     }
@@ -3325,7 +3315,7 @@ int C2_HOOK_FASTCALL DismemberCharacter(tPed_character_instance* pCharacter, int
         boned_physicing = &form->boned_physicing[(tS8)pCharacter->field_0x6];
         actor_set = &form->actor_sets[(tS8)pCharacter->field_0x4];
         actor = actor_set->actors[pBone_index];
-        if (SetCollisionObject(pCharacter, boned_physicing->collision_infos[pBone_index], actor, (tU8*)actor->model + 0x34, NULL, 3, 1, 1, 0, NULL, NULL) != 0) {
+        if (SetCollisionObject(pCharacter, boned_physicing->collision_infos[pBone_index], actor, &actor->model->bounds, NULL, 3, 1, 1, 0, NULL, NULL) != 0) {
             obj = boned_physicing->collision_infos[pBone_index];
         } else {
             obj = NULL;

@@ -4711,13 +4711,16 @@ typedef struct tNon_car_spec {
     br_actor* actor;
     undefined field_0x14[4];
     br_scalar break_off_radians_squared;
-    undefined field_0x1c[80];
+    undefined field_0x1c[0x68 - 0x1c];
+    undefined4 field_0x68; /* split out of the former 80-byte blob: DoPullActorFromWorld clears 32-bit 0x68 */
     int count_shrapnel_materials;
     undefined field_0x70[16];
     tS16 car_ID;
     undefined field_0x82[2];
     br_material* shrapnel_materials[3];
-    undefined field_0x90[60];
+    undefined field_0x90[0xc4 - 0x90];
+    float field_0xc4; /* split out of the former 60-byte blob: DoPullActorFromWorld writes -1.0f */
+    undefined4 field_0xc8; /* split out of the former 60-byte blob: DoPullActorFromWorld clears 32-bit 0xc8 */
     float free_mass;
     float attached_mass;
     float min_torque_squared;
