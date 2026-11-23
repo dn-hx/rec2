@@ -4624,18 +4624,14 @@ void C2_HOOK_FASTCALL SmashRemoveSomeFaces(br_model* pModel, int pCount) {
 }
 
 // FUNCTION: CARMA2_HW 0x004f5fa0
-void C2_HOOK_FASTCALL SmashRestoreSomeFaces(int field_0x0, int field_0x8, void* pField_0xc, int field_0x4) {
-    br_model* pModel;
-    br_material* pMaterial;
+void C2_HOOK_FASTCALL SmashRestoreSomeFaces(br_model* pModel, int pCount, const void* pFaces, br_material* pMaterial) {
     const br_uint_16* source;
     br_face* face;
     int i;
 
-    pModel = (br_model*)field_0x0;
-    source = pField_0xc;
-    pMaterial = (br_material*)field_0x4;
+    source = pFaces;
     face = pModel->faces + pModel->nfaces;
-    for (i = 0; i < field_0x8; i++) {
+    for (i = 0; i < pCount; i++) {
         face->material = pMaterial;
         face->vertices[0] = source[0];
         face->vertices[1] = source[1];
@@ -4645,7 +4641,7 @@ void C2_HOOK_FASTCALL SmashRestoreSomeFaces(int field_0x0, int field_0x8, void* 
         face++;
         source += 4;
     }
-    pModel->nfaces += field_0x8;
+    pModel->nfaces += pCount;
     DRModelUpdateAndKevificateMaterials(pModel, BR_MODU_ALL);
 }
 

@@ -2286,7 +2286,7 @@ void C2_HOOK_FASTCALL PipeSingleSmashRemoveFaces(br_model* pModel, int pCount, c
     }
     size = (tU32)pCount * 8u;
     crush_space[1] = pCount;
-    *(br_material**)&crush_space[0] = pMaterial;
+    crush_space[0] = PipeHandle((uintptr_t)pMaterial);
     memcpy(crush_space + 2, pFaces, size);
     size += 8;
     if (size > CRUSH_SPACE_SIZE) {
@@ -3516,7 +3516,7 @@ void C2_HOOK_FASTCALL UndoSmashModelChange(tPipe_chunk** pChunk, tPipe_chunk* pP
 void C2_HOOK_FASTCALL UndoSmashRemoveFaces(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
     tPipe_chunk_remove_faces_replay* chunk = (tPipe_chunk_remove_faces_replay*)*pChunk;
 
-    return SmashRestoreSomeFaces(chunk->field_0x0, chunk->field_0x8, &chunk->field_0xc, chunk->field_0x4);
+    return SmashRestoreSomeFaces((br_model*)PipeHandleValue(chunk->field_0x0), chunk->field_0x8, &chunk->field_0xc, (br_material*)PipeHandleValue(chunk->field_0x4));
 }
 
 // FUNCTION: CARMA2_HW 0x004ca150
