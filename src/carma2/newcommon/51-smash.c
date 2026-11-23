@@ -2164,7 +2164,7 @@ void C2_HOOK_FASTCALL RepairSmash(tCar_spec* pCar_spec, tCar_crush_buffer_entry*
             if (index >= 0) {
                 gRepair_animations[j].field_0x0 = (void*)smashable;
                 gRepair_animations[j].field_0x4 = GetTotalTime();
-                gRepair_animations[j].field_0x8 = (undefined4)(uintptr_t)pCar_spec;
+                gRepair_animations[j].field_0x8 = pCar_spec;
             }
         }
     }
@@ -2388,7 +2388,7 @@ void C2_HOOK_FASTCALL MungeGlassFragments(void) {
         if (animation->field_0x0 != NULL && the_time - animation->field_0x4 >= 150) {
             smashable = (tCar_crush_smashable_part*)animation->field_0x0;
             if (smashable->field_0x4c != 0) {
-                ActuallyRepairSmash((tCar_spec*)animation->field_0x8, smashable, smashable->field_0x4c - 1);
+                ActuallyRepairSmash(animation->field_0x8, smashable, smashable->field_0x4c - 1);
                 animation->field_0x4 += 150;
             }
             if (smashable->field_0x4c == 0) {
@@ -3457,8 +3457,8 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
     level_actor = pActor;
     if (pSpec2->field_0x2dc == 0) {
         found = 0;
-        for (candidate = (tSmashable_item_spec*)pSpec->field_0x2d8; candidate != NULL && !found; candidate = (tSmashable_item_spec*)candidate->field_0x2d8) {
-            child_actor = (br_actor*)candidate->field_0x2d4;
+        for (candidate = pSpec->field_0x2d8; candidate != NULL && !found; candidate = candidate->field_0x2d8) {
+            child_actor = candidate->field_0x2d4;
             if (child_actor != NULL) {
                 child_vertices = child_actor->model->vertices;
                 for (k = 0; k < 4; k++) {
@@ -3512,7 +3512,7 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
 
             if (clone->mode == kSmashableMode_Decal) {
                 level_actor = AddDecal(face_ref, quad, clone->trigger_object.material, clone->mode_data.texture_change.field_0x78, clone->mode_data.texture_change.field_0x70);
-                clone->field_0x2d4 = (undefined4)(uintptr_t)level_actor;
+                clone->field_0x2d4 = level_actor;
             } else {
                 if (!InsertQuad(&mapinfo, face_ref->a, quad, edge_at_bounds, (tU8**)corner, clone->trigger_object.material, clone->mode_data.texture_change.field_0x78, clone->mode_data.texture_change.field_0x70)) {
                     FreeEnvSmash(clone);
@@ -3524,7 +3524,7 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
                 pObject->box_face_end = 0;
             }
             clone->field_0x2d8 = spec->field_0x2d8;
-            spec->field_0x2d8 = (undefined4)(uintptr_t)clone;
+            spec->field_0x2d8 = clone;
             spec = clone;
         }
     }

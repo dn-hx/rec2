@@ -2661,7 +2661,7 @@ void C2_HOOK_FASTCALL DisposeSplash(void) {
         BrActorFree(splash->actor);
         splash++;
         i++;
-    } while ((int)splash < (int)((tU8*)gSplash + sizeof(gSplash)));
+    } while (splash < gSplash + REC2_ASIZE(gSplash));
     BrModelRemove(gSplash_model);
     BrModelFree(gSplash_model);
 }
@@ -3688,7 +3688,7 @@ void C2_HOOK_FASTCALL InitReplaySplashes(void) {
                     splash_type = object->flags_0x238;
                 }
                 if (replay_object != NULL) {
-                    AdjustSplashReplay((int)replay_object, splash_type, *(int*)&object->water_d, (br_vector3*)&object->water_normal, (br_vector3*)&object->bb1);
+                    AdjustSplashReplay(replay_object, splash_type, *(int*)&object->water_d, (br_vector3*)&object->water_normal, (br_vector3*)&object->bb1);
                 }
             }
             object = object->next;

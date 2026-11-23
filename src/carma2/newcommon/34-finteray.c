@@ -544,11 +544,11 @@ void C2_HOOK_FASTCALL SphereEdgeCollide(br_vector3* pEdge_start, br_vector3* pEd
     edge_parameter = (along.v[0] * edge.v[0] + along.v[1] * edge.v[1] + along.v[2] * edge.v[2]) / edge_squared;
     if (edge_parameter < 0.0f) {
         if ((pFlags_a & 0x80) == 0) {
-            SpherePolyFaceCollide(pEdge_start, pStart, (int)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
+            SpherePolyFaceCollide(pEdge_start, pStart, (int)(uintptr_t)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
         }
     } else if (edge_parameter > 1.0f) {
         if ((pFlags_b & 0x80) == 0) {
-            SpherePolyFaceCollide(pEdge_end, pStart, (int)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
+            SpherePolyFaceCollide(pEdge_end, pStart, (int)(uintptr_t)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
         }
     } else {
         if (time >= 0.0f && time <= 1.0f) {

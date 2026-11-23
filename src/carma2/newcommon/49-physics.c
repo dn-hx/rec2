@@ -1865,7 +1865,7 @@ int C2_HOOK_FASTCALL FUN_00427fd0(tPhysics_object* pObject1, tPhysics_object* pO
             BrMatrix34ApplyV(&tmp, &normal, &pObject2->transform_matrix);
             BrMatrix34TApplyV(&point_a, &tmp, &pObject1->transform_matrix);
             if (fDot - (normal_a.v[0] * point_a.v[0] + normal_a.v[1] * point_a.v[1] + normal_a.v[2] * point_a.v[2]) > 0.0f) {
-                pRecord_count = AddObjectObjectForce(pRecords, &point, 0.f, &hit, &tmp, pRecord_count, pObject1, pObject2, 6, (void*)i, 0.f);
+                pRecord_count = AddObjectObjectForce(pRecords, &point, 0.f, &hit, &tmp, pRecord_count, pObject1, pObject2, 6, (void*)(uintptr_t)i, 0.f);
             }
         }
     }
@@ -3749,10 +3749,10 @@ int C2_HOOK_FASTCALL CountJointForces(tPhysics_object* pObject, tPhysics_object*
     tPhysics_joint* joint;
     tPhysics_object* child;
     tPhysics_object* child_parent_context;
-    volatile int pObject_value;
+    volatile uintptr_t pObject_value;
     int result;
 
-    pObject_value = (int)pObject;
+    pObject_value = (uintptr_t)pObject;
     result = 0;
     joint = pObject->physics_joint1;
     pObject->field_0x230 = pParent_context;
@@ -3781,7 +3781,7 @@ int C2_HOOK_FASTCALL CountJointForces(tPhysics_object* pObject, tPhysics_object*
             break;
         default:
             PhysicsError((tPhysicsError)8, "");
-            result = pObject_value;
+            result = (int)pObject_value;
             break;
         }
     }

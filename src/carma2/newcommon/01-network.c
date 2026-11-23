@@ -2064,14 +2064,14 @@ void C2_HOOK_FASTCALL AddToGuaranteeList(tNet_message* pMessage, void* pAddress,
     if (gNext_guarantee >= 200) {
         p = &gGuarantee_list[0];
         n = 10;
-        while ((int)p < (int)&gGuarantee_list[10]) {
+        while (p < &gGuarantee_list[10]) {
             p->message->contents.raw.header.type = eNetMsg_none;
             p++;
         }
         if (gGuarantee_list[9].message == gGuarantee_list[10].message) {
             p = &gGuarantee_list[10];
             while (1) {
-                if ((int)p >= (int)&gGuarantee_list[200]) {
+                if (p >= &gGuarantee_list[200]) {
                     break;
                 }
                 ca = p[0].message;

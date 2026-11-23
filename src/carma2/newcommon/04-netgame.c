@@ -1095,7 +1095,7 @@ void C2_HOOK_FASTCALL DoNetScores2(int pOnly_sort_scores) {
                         }
                         (*box_actor_ptr)->render_style = 4;
                         box_actor_ptr++;
-                    } while ((int)box_actor_ptr < (int)(gNet_score_actors + 12));
+                    } while (box_actor_ptr < gNet_score_actors + 12);
 
                     gNet_score_model = BrModelAllocate("NetScore Model", 4, 2);
                     gNet_score_model->faces[0].vertices[0] = 0;
@@ -1146,7 +1146,7 @@ void C2_HOOK_FASTCALL DoNetScores2(int pOnly_sort_scores) {
                         BrMaterialAdd(material);
                         *box_material_ptr = material;
                         box_material_ptr++;
-                    } while ((int)box_material_ptr < (int)(gNet_score_materials + 4));
+                    } while (box_material_ptr < gNet_score_materials + 4);
 
                     gNet_score_camera = BrActorAllocate(3, NULL);
                     gNet_score_camera->identifier = "Net HUD Camera";
@@ -1331,7 +1331,7 @@ void C2_HOOK_FASTCALL CreateBoxes(void) {
         }
         (*actor_ptr)->render_style = 4;
         actor_ptr++;
-    } while ((int)actor_ptr < (int)(gNet_score_actors + 12));
+    } while (actor_ptr < gNet_score_actors + 12);
 
     gNet_score_model = BrModelAllocate("NetScore Model", 4, 2);
     gNet_score_model->faces[0].vertices[0] = 0;
@@ -1382,7 +1382,7 @@ void C2_HOOK_FASTCALL CreateBoxes(void) {
         BrMaterialAdd(material);
         *material_ptr = material;
         material_ptr++;
-    } while ((int)material_ptr < (int)(gNet_score_materials + 4));
+    } while (material_ptr < gNet_score_materials + 4);
 
     gNet_score_camera = BrActorAllocate(3, NULL);
     gNet_score_camera->identifier = "Net HUD Camera";
@@ -2060,9 +2060,9 @@ void C2_HOOK_FASTCALL CheckForNeedyEnvironmentRecipients(void) {
 void C2_HOOK_FAKE_THISCALL ReceivedGameplay(void* pThis) {
     int iVar1;
     int iVar2;
-    int in_ECX;
+    char* in_ECX;
 
-    in_ECX = (int)pThis;
+    in_ECX = (char*)pThis;
     iVar1 = *(int*)(in_ECX + 4);
     if (iVar1 == 4) {
         if (gNet_fullscreen_active == 0) {
@@ -2075,7 +2075,7 @@ void C2_HOOK_FAKE_THISCALL ReceivedGameplay(void* pThis) {
                 if (iVar2 != 0) {
                     NetFullScreenMessage(0xe4, 1);
                 }
-            } while ((gWaiting_for_unpause != 0 && *(int*)((char*)&gProgram_state + 164) != 2) &&
+            } while ((gWaiting_for_unpause != 0 && (int)gProgram_state.prog_status != 2) &&
                 (gRace_finished == 0 || gRace_over_reason != 4));
             if (iVar1 != 0) {
                 HaltNetServiceReentrancy();
@@ -2096,7 +2096,7 @@ void C2_HOOK_FAKE_THISCALL ReceivedGameplay(void* pThis) {
             KnackerThisCar(NetCarFromPlayerID(*(tPlayer_ID*)(in_ECX + 8)));
             return;
         }
-        if ((2 < *(int*)((char*)gCurrent_net_game + 0x74)) && (*(int*)((char*)gCurrent_net_game + 0x74) < 6)) {
+        if ((2 < (int)gCurrent_net_game->type) && ((int)gCurrent_net_game->type < 6)) {
             if (iVar1 == 0) {
                 Checkpoint(*(int*)(in_ECX + 8), 1);
             } else {

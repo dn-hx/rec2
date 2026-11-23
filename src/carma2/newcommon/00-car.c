@@ -1433,7 +1433,7 @@ int C2_HOOK_FASTCALL APTCActiveHalted(tPhysics_object* pObject) {
 }
 
 // FUNCTION: CARMA2_HW 0x004162b0
-int C2_HOOK_FASTCALL APTCPassiveActivated(tPhysics_object* pObject, undefined4 pArg2) {
+int C2_HOOK_FASTCALL APTCPassiveActivated(tPhysics_object* pObject, void* pArg2) {
 
     if (pObject != NULL && pObject->owner != NULL && pObject->flags_0x238 >= 2 && pObject->flags_0x238 <= 4) {
         return BonerPassiveCollision((tPed_character_instance*)pObject->owner, pArg2);
@@ -2669,7 +2669,7 @@ void C2_HOOK_FASTCALL CalcForce(tCar_spec* pCar, br_scalar pDt) {
         if (objs[i] == NULL || force[i] == 0.f) {
             continue;
         }
-        pCar->field_0x195c = (unsigned int)objs[i];
+        pCar->field_0x195c = (unsigned int)(uintptr_t)objs[i]; /* only ever tested for non-zero */
         if (objs[i]->disable_move_rotate != 0
                 && objs[i]->owner != NULL
                 && objs[i]->flags_0x238 == 1
@@ -7157,7 +7157,7 @@ void C2_HOOK_FASTCALL FlushSmashQueue(int pFlush_powerups) {
                     if (part->count_smashable_levels <= max_level) {
                         max_level = part->count_smashable_levels - 1;
                     }
-                    xored = (int)part ^ (int)time;
+                    xored = (int)(uintptr_t)part ^ (int)time;
                     BrActorToActorMatrix34_2(&local_30, actor, gUniverse_actor);
                     ActuallySmashPart(car, part, max_level);
                     shrapnel_calls = gCount_shrapnel_shower_calls;

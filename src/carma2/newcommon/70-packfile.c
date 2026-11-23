@@ -145,7 +145,7 @@ FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
                         gTwatVfsFiles[file_index + 1].pos = TWAT_FILE_DATA(gTwatVfsMountPoints[twt].header, i);
                         gTwatVfsFiles[file_index + 1].end = gTwatVfsFiles[file_index + 1].start + gTwatVfsMountPoints[twt].header->fileHeaders[i].fileSize;
                         gTwatVfsFiles[file_index + 1].error = 0;
-                        return (FILE*)(file_index + 1);
+                        return (FILE*)(uintptr_t)(file_index + 1);
                     }
                     return NULL;
                 }
@@ -284,7 +284,7 @@ char* C2_HOOK_FASTCALL PFfgets(char* buffer, br_size_t size, FILE* pFile) {
         if ((char)c == '\n') {
             break;
         }
-        pFile = (FILE*)(twtFile->pos >= twtFile->end);
+        pFile = (FILE*)(uintptr_t)(twtFile->pos >= twtFile->end);
         if (pFile) {
             break;
         }
@@ -318,7 +318,7 @@ int C2_HOOK_FASTCALL DRfgetc2(FILE* pFile) {
     tTwatVfsFile* twtFile;
     int result;
 
-    if ((int)pFile < REC2_ASIZE(gTwatVfsFiles)) {
+    if ((uintptr_t)pFile < REC2_ASIZE(gTwatVfsFiles)) {
         twtFile = &gTwatVfsFiles[(uintptr_t)pFile];
         if (twtFile->pos >= twtFile->end) {
             twtFile->error = -1;
@@ -601,7 +601,7 @@ C2_NAKED int C2_HOOK_FASTCALL PFfeof(FILE* pFile) {
 void C2_HOOK_FASTCALL PFrewind(FILE* pF) {
     tTwatVfsFile* twtFile;
 
-    if ((int)pF >= REC2_ASIZE(gTwatVfsFiles)) {
+    if ((uintptr_t)pF >= REC2_ASIZE(gTwatVfsFiles)) {
         rewind(pF);
     } else {
         twtFile = &gTwatVfsFiles[(uintptr_t)pF];
@@ -613,7 +613,7 @@ void C2_HOOK_FASTCALL PFrewind(FILE* pF) {
 int C2_HOOK_FASTCALL PFfeof(FILE* pFile) {
     tTwatVfsFile* twtFile;
 
-    if ((int)pFile >= REC2_ASIZE(gTwatVfsFiles)) {
+    if ((uintptr_t)pFile >= REC2_ASIZE(gTwatVfsFiles)) {
         return feof(pFile);
     } else {
         twtFile = &gTwatVfsFiles[(uintptr_t)pFile];
@@ -637,7 +637,7 @@ int C2_HOOK_FASTCALL DRferror(FILE* pFile) {
 void C2_HOOK_FASTCALL DRclearerr(FILE* pFile) {
     tTwatVfsFile* twtFile;
 
-    if ((int)pFile >= REC2_ASIZE(gTwatVfsFiles)) {
+    if ((uintptr_t)pFile >= REC2_ASIZE(gTwatVfsFiles)) {
         clearerr(pFile);
     } else {
         twtFile = &gTwatVfsFiles[(uintptr_t)pFile];

@@ -586,14 +586,18 @@ extern br_token_value gAccent_poly_prims[3];
 
 // FUNCTION: CARMA2_HW 0x0045b790
 void C2_HOOK_FASTCALL CreateKeyConfigurationHeadups(tHeadup_text_buffer* pBuffer) {
-    extern const char* gJoystick_headup_texts[];
+    typedef struct {
+        const char* text;
+        int key;
+    } tJoystick_headup_text_entry;
+    extern tJoystick_headup_text_entry gJoystick_headup_texts[21];
 #ifdef _WIN32
     extern void* C2_HOOK_CDECL malloc(unsigned int pSize);
 #endif
 #ifdef _WIN32
     extern char* C2_HOOK_CDECL strncpy(char* pDest, const char* pSrc, unsigned int pCount);
 #endif
-    const char** entry;
+    tJoystick_headup_text_entry* entry;
     tHeadup_text* mem;
 
     entry = gJoystick_headup_texts;
@@ -601,11 +605,11 @@ void C2_HOOK_FASTCALL CreateKeyConfigurationHeadups(tHeadup_text_buffer* pBuffer
         mem = malloc(sizeof(tHeadup_text));
         if (mem != NULL) {
             mem->next = NULL;
-            strncpy(mem->text, *entry, 0x28);
+            strncpy(mem->text, entry->text, 0x28);
             StoreTextHeadup(pBuffer, mem, 0);
         }
-        entry += 2;
-    } while ((int)entry < (int)gAccent_poly_prims);
+        entry++;
+    } while (entry < gJoystick_headup_texts + 21);
 }
 // FUNCTION: CARMA2_HW 0x00492620
 // FUNCTION: CARMA2_SW 0x0048f840

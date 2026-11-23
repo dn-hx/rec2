@@ -2063,7 +2063,7 @@ int C2_HOOK_FASTCALL MyDroneHathCollideth(tPhysics_object* pObject, tPhysics_obj
     if ((pOther != NULL && pOther->owner != NULL && pOther->flags_0x238 == 1)
             || (pOther->flags_0x238 == 0x20
                 && (gMutant_tail_state == 2 || GetTotalTime() - gINT_00705b70 < 0x1d4c))) {
-        ((tDrone_spec*)pObject->owner)->field_0x5d4 = (undefined4)pOther->owner;
+        ((tDrone_spec*)pObject->owner)->field_0x5d4 = (uintptr_t)pOther->owner;
     } else if (pOther != NULL && pOther->flags_0x238 == 0x40) {
         ((tDrone_spec*)pObject->owner)->field_0x5d4 = ((tDrone_spec*)pOther->owner)->time_last_munge;
     }

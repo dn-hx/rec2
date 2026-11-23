@@ -113,7 +113,7 @@ extern void C2_HOOK_FASTCALL AdjustShrapnel(int field_0x0, void* pField_0x4, tU1
 
 
 
-extern void C2_HOOK_FASTCALL AdjustSplashReplay(int field_0x0, int field_0x4, int field_0x8, br_vector3* pField_0xc, br_vector3* pField_0x18);
+extern void C2_HOOK_FASTCALL AdjustSplashReplay(void* field_0x0, int field_0x4, int field_0x8, br_vector3* pField_0xc, br_vector3* pField_0x18);
 
 extern void C2_HOOK_FASTCALL UndoInitialTail(void);
 

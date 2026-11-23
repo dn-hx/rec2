@@ -1294,7 +1294,7 @@ static int C2_HOOK_FASTCALL StoreFlammablePedDistance(tPedestrian* pPed, tCar_sp
     tNapalm_ped_distances* data = (tNapalm_ped_distances*)pDistances;
     int result;
 
-    result = (int)pPed->field_0x0c;
+    result = pPed->field_0x0c != NULL;
     if (result != 0 && pPed->field_0x0c->field_0x98 == 0) {
         data->peds[data->count].ped = pPed;
         data->peds[data->count].distance = pDistance_squared;
@@ -1471,7 +1471,7 @@ int C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage,
             }
             pInventory++;
             i++;
-        } while ((int)pInventory < (int)&gFizzle_in);
+        } while (pInventory < gInventory + REC2_ASIZE(gInventory));
         if (index < 0) {
             i = 0;
             pInventory = gInventory;
@@ -1483,7 +1483,7 @@ int C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage,
                 }
                 pInventory++;
                 i++;
-            } while ((int)pInventory < (int)&gFizzle_in);
+            } while (pInventory < gInventory + REC2_ASIZE(gInventory));
             if (index < 0) {
                 return pIndex;
             }
@@ -2834,7 +2834,7 @@ static void C2_HOOK_FASTCALL MungeKeyboardPowerup(void) {
                                 }
                                 pInventory++;
                                 i++;
-                            } while ((int)pInventory < (int)&gFizzle_in);
+                            } while (pInventory < gInventory + REC2_ASIZE(gInventory));
                         }
                     }
                 }
@@ -3044,7 +3044,7 @@ void C2_HOOK_FASTCALL KeyboardPowerupFinished(tPowerup* pPowerup, int pSelect_ne
             }
             pInventory++;
             i++;
-            if ((int)pInventory >= (int)&gFizzle_in) {
+            if (pInventory >= gInventory + REC2_ASIZE(gInventory)) {
                 return;
             }
         }
@@ -5265,6 +5265,10 @@ int gPissed_next_time;
 // GLOBAL: CARMA2_HW 0x00705c14
 float gPissed_flicker_frames[3];
 
+/* In the original image these sat 12 floats before / after gPissed_flicker_frames and were reached as p[-12] / p[12]. */
+static float gPissed_flicker_amplitude;
+static float gPissed_flicker_phase;
+
 // GLOBAL: CARMA2_HW 0x00705c20
 float gPissed_flicker_limit;
 
@@ -5290,14 +5294,14 @@ int C2_HOOK_FASTCALL SetPissed(tPowerup* powerup, tCar_spec* car) {
             for (k = 1; k; k--) {
                 float tmp;
 
-                p[-12] = powerup->float_params[0];
+                gPissed_flicker_amplitude = powerup->float_params[0];
                 tmp = FRandomBetween(powerup->float_params[1], powerup->float_params[2]);
                 p[0] = tmp;
-                p[12] = FRandomBetween(0.0f, tmp);
+                gPissed_flicker_phase = FRandomBetween(0.0f, tmp);
                 p += 1;
             }
             pOut += 3;
-        } while ((int)pOut < (int)&gPissed_flicker_limit);
+        } while (pOut < gPissed_flicker_frames + REC2_ASIZE(gPissed_flicker_frames));
     }
     return powerup - gPowerup_array;
 }
@@ -5362,9 +5366,9 @@ void C2_HOOK_FASTCALL PissedEffect(tPowerup* pPowerup, tU32 pTime) {
     do {
         p = pOut;
         for (k = 1; k; k--) {
-            amp = p[-12];
+            amp = gPissed_flicker_amplitude;
             if (amp != gConst_0p0) {
-                ph = fmod(now + p[12], p[0]) / p[0] * gConst_2pi;
+                ph = fmod(now + gPissed_flicker_phase, p[0]) / p[0] * gConst_2pi;
                 if (ph > gConst_3pi_over_2) {
                     idx = (int)((gConst_2pi - ph) * gConst_minus_128_over_pi);
                     c = gCosine_array[-idx];
@@ -5384,7 +5388,7 @@ void C2_HOOK_FASTCALL PissedEffect(tPowerup* pPowerup, tU32 pTime) {
             p += 1;
         }
         pOut += 3;
-    } while ((int)pOut < (int)&gPissed_flicker_limit);
+    } while (pOut < gPissed_flicker_frames + REC2_ASIZE(gPissed_flicker_frames));
     if (GetTotalTime() > (tU32)gPissed_next_time) {
         DRS3StartSound2(gCar_outlet, PercentageChance(50) ? 0xe12 : 0xe13, 1, 0xff, 0xff, IRandomBetween(0xc000, 0x14000), -1);
         gPissed_next_time = IRandomBetween(0x5dc, 0xbb8) + GetTotalTime();

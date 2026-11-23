@@ -119,7 +119,6 @@ void C2_HOOK_FASTCALL ViewNetPlayer(void) {
     extern int gNet_player_to_view_index;
     tCar_spec* car;
     tNet_game_player_info* player;
-    int* p;
     int best;
     int index;
     int i;
@@ -137,14 +136,16 @@ void C2_HOOK_FASTCALL ViewNetPlayer(void) {
         car = gNet_players[0].car;
         if (gCurrent_net_game->type != eNet_game_type_foxy || gIt_or_fox < 0 || gNumber_of_net_players <= gIt_or_fox) {
             if (gNumber_of_net_players > 1) {
-                p = (int*)gNet_players[1].field_0x94;
+                tNet_game_player_info* other;
+
+                other = &gNet_players[1];
                 i = gNumber_of_net_players - 1;
                 do {
-                    if (*p < best) {
-                        car = (tCar_spec*)p[0xd];
-                        best = *p;
+                    if (*(int*)other->field_0x94 < best) {
+                        car = other->car;
+                        best = *(int*)other->field_0x94;
                     }
-                    p += 0x35;
+                    other++;
                     i--;
                 } while (i != 0);
             }
@@ -2203,7 +2204,7 @@ void C2_HOOK_FASTCALL FUN_0045a670(void) {
 }
 
 // FUNCTION: CARMA2_HW 0x0045a7f0
-int C2_HOOK_FASTCALL AddToTextBufferCallback(char* pFilename, int* pArg2) {
+int C2_HOOK_FASTCALL AddToTextBufferCallback(char* pFilename, void** pArg2) {
 #ifdef _WIN32
     extern void* C2_HOOK_CDECL malloc(unsigned int pSize);
 #endif
@@ -2213,7 +2214,7 @@ int C2_HOOK_FASTCALL AddToTextBufferCallback(char* pFilename, int* pArg2) {
     void* this_ptr;
     tHeadup_text* mem;
 
-    this_ptr = (void*)pArg2[0];
+    this_ptr = pArg2[0];
     substr = (char*)pArg2[1];
     strcpy(local_100, pFilename);
     DRstrlwr(local_100);
@@ -2239,6 +2240,7 @@ int C2_HOOK_FASTCALL AddToTextBufferCallback(char* pFilename, int* pArg2) {
 int C2_HOOK_FASTCALL StoreTextHeadup(tHeadup_text_buffer* pBuffer, tHeadup_text* pText, int pArg3) {
     tHeadup_text* pNode;
     tHeadup_text* pCur;
+    tHeadup_text* pInsert_before;
     int count;
     int found;
 
@@ -2267,19 +2269,19 @@ int C2_HOOK_FASTCALL StoreTextHeadup(tHeadup_text_buffer* pBuffer, tHeadup_text*
             pBuffer->texts = pText;
             pText->next = pCur;
         } else {
-            pArg3 = 0;
+            pInsert_before = NULL;
             pNode = pCur->next;
             while (pNode != NULL && !found) {
                 if (strcmp(pNode->text, pText->text) > 0) {
                     found = 1;
-                    pArg3 = (int)pNode;
+                    pInsert_before = pNode;
                 } else {
                     pCur = pNode;
                 }
                 pNode = pCur->next;
                 count++;
             }
-            pText->next = (tHeadup_text*)pArg3;
+            pText->next = pInsert_before;
             pCur->next = pText;
         }
     }
@@ -2552,7 +2554,7 @@ void C2_HOOK_FASTCALL FUN_0045c240(void) {
                     StoreTextHeadup(&gJoystick_headup_buffer_0079d8a0, text, 0);
                 }
                 entry++;
-            } while ((int)entry < (int)gAccent_poly_prims);
+            } while (entry < gJoystick_headup_texts + 21);
         }
     }
 }

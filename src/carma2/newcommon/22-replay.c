@@ -46,6 +46,9 @@
 #include "globvrpb.h"
 #include "platform.h"
 
+/* Pointers travel through the 32-bit pipe record slots as PipeHandle values. */
+#define REPLAY_PTR(T, V) ((T)PipeHandleValue((tU32)(V)))
+
 // 583638a7f removed these six prototypes from 41-utility.h; declaring them here keeps this TU's
 // codegen at the state it had while they were in the header (PedApplyDismember 0x4ca900).
 
@@ -584,7 +587,7 @@ void C2_HOOK_FASTCALL ApplyDroneStraightPos2(int field_0x0, int field_0x4, tU16 
     br_vector3 direction;
 
     drone = &gDrone_specs[field_0x0];
-    section = (tDrone_path_node_section*)field_0x4;
+    section = REPLAY_PTR(tDrone_path_node_section*, field_0x4);
     drone->field_0xe4 = DRU16ToScalar(field_0x8, -500.0f, 500.0f);
     drone->field_0xe0 = 0.0f;
     BrVector3Scale(&direction, &section->field_0x10, section->field_0x1c - DRU16ToScalar(field_0xa, 0.0f, 255.0f));
@@ -703,7 +706,7 @@ void C2_HOOK_FASTCALL ServiceGameInRace(void) {
 void C2_HOOK_FASTCALL PHILApplyPHILObject(int field_0x0, br_matrix34* pField_0x4) {
     tPhysics_object* object;
 
-    object = (tPhysics_object*)field_0x0;
+    object = REPLAY_PTR(tPhysics_object*, field_0x0);
     BrMatrix34Copy(&object->transform_matrix, pField_0x4);
     BrMatrix34Copy(&object->actor->t.t.mat, pField_0x4);
 }
@@ -794,7 +797,7 @@ void C2_HOOK_FASTCALL PedApplyPedFPChange(int field_0x0, tPipe_stack_word field_
     extern int C2_HOOK_FASTCALL SetCharacterMove(tPed_character_instance* pCharacter, int pMove_action, float pSpeed, int pArg4, int pArg5, int pArg6);
 
     if (!gBOOL_00744804) {
-        SetCharacterMove(((tPedestrian*)field_0x0)->character, -1, *(float*)&field_0x4.value, 0, 0, GetTotalTime());
+        SetCharacterMove(REPLAY_PTR(tPedestrian*, field_0x0)->character, -1, *(float*)&field_0x4.value, 0, 0, GetTotalTime());
     }
 }
 
@@ -805,7 +808,7 @@ void C2_HOOK_FASTCALL PedApplyStatus(uintptr_t field_0x0, tU8 field_0x4, tU8 fie
     extern void C2_HOOK_FASTCALL RecalculateOrientationOfRoot(tPed_character_instance* pPed);
     tPedestrian* ped;
 
-    ped = (tPedestrian*)field_0x0;
+    ped = REPLAY_PTR(tPedestrian*, field_0x0);
     if (field_0x5 != 0xff) {
         if (field_0x5 != 0) {
             ((tS16*)ped)[4] |= 1;
@@ -836,7 +839,7 @@ void C2_HOOK_FASTCALL PedUndoStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5,
     tPedestrian* ped;
     tU8 bit4;
 
-    ped = (tPedestrian*)field_0x0;
+    ped = REPLAY_PTR(tPedestrian*, field_0x0);
     if (field_0x4 != 0xff) {
         if (field_0x4 != 0) {
             ((tS16*)ped)[4] |= 1;
@@ -892,7 +895,7 @@ void C2_HOOK_FASTCALL PedApplyPedPos(int field_0x0, br_vector3* pVec) {
     extern void C2_HOOK_FASTCALL SetCharacterPosition(tPed_character_instance* pCharacter, br_vector3* pPos, int pArg3);
     tPedestrian* ped;
 
-    ped = (tPedestrian*)field_0x0;
+    ped = REPLAY_PTR(tPedestrian*, field_0x0);
     if (gBOOL_00744804 != 0) {
         return;
     }
@@ -917,7 +920,7 @@ void C2_HOOK_FASTCALL PedApplyPedModelChangeP(int field_0x0, int field_0x4, int 
     extern void C2_HOOK_FASTCALL SetCharacterBoneModelP(tPed_character_instance* pCharacter, int pBone_index, int pArg3, int pArg4);
     tPedestrian* ped;
 
-    ped = (tPedestrian*)field_0x0;
+    ped = REPLAY_PTR(tPedestrian*, field_0x0);
     if (field_0x4 < 0) {
         SetCharacterAllBonesModel(ped->character, -1, field_0xa);
     } else {
@@ -931,7 +934,7 @@ void C2_HOOK_FASTCALL PedApplyPedModelChange(int field_0x0, int field_0x4, int f
     extern int C2_HOOK_FASTCALL SetCharacterBoneModel(tPed_character_instance* pCharacter, int pBone_index, int pArg3, int pArg4);
     tPedestrian* ped;
 
-    ped = (tPedestrian*)field_0x0;
+    ped = REPLAY_PTR(tPedestrian*, field_0x0);
     if (field_0x4 < 0) {
         SetCharacterAllBonesModel(ped->character, field_0x6, field_0x8);
     } else {
@@ -947,7 +950,7 @@ void C2_HOOK_FASTCALL PedApplyDismember(int field_0x0, int field_0x4, int field_
     tPed_character_instance* character;
     br_actor* actor;
 
-    ped = (tPedestrian*)field_0x0;
+    ped = REPLAY_PTR(tPedestrian*, field_0x0);
     ped->character->field_0xc |= gPow2_array[field_0x4];
     ped->character->field_0x6 = *(tS8*)&field_0x7;
     SetSeveredLimbObject(ped->character, field_0x4, 1, 0);
@@ -967,7 +970,7 @@ void C2_HOOK_FASTCALL PedUndoDismember(int field_0x0, int field_0x4, int field_0
     tPed_form_actor_set* actor_set;
     br_actor* actor;
 
-    ped = (tPedestrian*)field_0x0;
+    ped = REPLAY_PTR(tPedestrian*, field_0x0);
     actor_set = &ped->character->personality->form->actor_sets[(tS8)ped->character->field_0x4];
     ped->character->field_0xc &= ~gPow2_array[field_0x4];
     ped->character->field_0x10 &= ~gPow2_array[field_0x4];
@@ -1040,8 +1043,8 @@ void C2_HOOK_FASTCALL AdjustPedDiagnostics(void* pOpponent, void* pField_0x4, vo
 // FUNCTION: CARMA2_HW 0x004da960
 void C2_HOOK_FASTCALL AdjustRepulseRay(int field_0x0, int field_0x4, int field_0x8, int field_0xc) {
 
-    gRepulse_links[field_0x0].pos_origin = (br_vector3*)field_0x4;
-    gRepulse_links[field_0x0].pos_victim = (br_vector3*)field_0x8;
+    gRepulse_links[field_0x0].pos_origin = REPLAY_PTR(br_vector3*, field_0x4);
+    gRepulse_links[field_0x0].pos_victim = REPLAY_PTR(br_vector3*, field_0x8);
     gRepulse_links[field_0x0].time = (tU32)field_0xc;
 }
 
@@ -1049,7 +1052,7 @@ void C2_HOOK_FASTCALL AdjustRepulseRay(int field_0x0, int field_0x4, int field_0
 void C2_HOOK_FASTCALL ARDoShitMine(int field_0x0, br_vector3* pPos) {
     br_actor* actor;
 
-    actor = (br_actor*)field_0x0;
+    actor = REPLAY_PTR(br_actor*, field_0x0);
     if (actor->parent == NULL) {
         BrActorAdd(gNon_track_actor, actor);
     }
@@ -1060,7 +1063,7 @@ void C2_HOOK_FASTCALL ARDoShitMine(int field_0x0, br_vector3* pPos) {
 void C2_HOOK_FASTCALL ARUndoShitMine(int field_0x0, br_vector3* pPos) {
     br_actor* actor;
 
-    actor = (br_actor*)field_0x0;
+    actor = REPLAY_PTR(br_actor*, field_0x0);
     if (actor->parent != NULL) {
         BrActorRemove(actor);
     }
@@ -1518,7 +1521,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tCar_crush_smashable_part* pOwner, tShrapnel_sp
     int iVar8;
     int smoke_vertex;
     int local_c4;
-    int local_c0;
+    char* local_c0;
     br_matrix34* local_a4;
     tU32 local_70;
     tU8* local_c8;
@@ -1669,7 +1672,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tCar_crush_smashable_part* pOwner, tShrapnel_sp
         break;
     case 3:
         local_a4 = gINT_006a3334 != 0 ? &basis : NULL;
-        local_c0 = 0;
+        local_c0 = NULL;
         if (gNet_mode != 3 || gINT_006a8294 != 0) {
             iVar3 = pShrapnel->type_info.noncar.amount_min;
             if (iVar3 >= 0) {
@@ -1686,7 +1689,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tCar_crush_smashable_part* pOwner, tShrapnel_sp
                         break;
                     }
                     if (gNet_mode == 2) {
-                        local_c0 = (int)NetBuildGuaranteedMessage(0x22, 0);
+                        local_c0 = (char*)NetBuildGuaranteedMessage(0x22, 0);
                         *(tU32*)(local_c0 + 0x1c) = uVar5;
                         *(tU16*)(local_c0 + 0x20) = (tU16)gProgram_state.track_spec.count_non_cars;
                     }
@@ -2051,13 +2054,13 @@ void C2_HOOK_FASTCALL AdjustShrapnel(int field_0x0, void* pField_0x4, tU16 field
     gShrapnel[i].actor->t.t.translate.t.v[2] = ((br_vector3*)pField_0x4)->v[2];
     if ((field_0x0 & 0x8000) != 0) {
         gShrapnel[i].age = field_0x10;
-        gShrapnel[i].actor->material = (br_material*)field_0x14;
+        gShrapnel[i].actor->material = REPLAY_PTR(br_material*, field_0x14);
     }
 }
 
 // PARTIAL 65.69%: reg roles (free_slot/i/ptr) and found-path offset hoist differ
 // FUNCTION: CARMA2_HW 0x004fef40
-void C2_HOOK_FASTCALL AdjustSplashReplay(int field_0x0, int field_0x4, int field_0x8, br_vector3* pField_0xc, br_vector3* pField_0x18) {
+void C2_HOOK_FASTCALL AdjustSplashReplay(void* field_0x0, int field_0x4, int field_0x8, br_vector3* pField_0xc, br_vector3* pField_0x18) {
     int i;
     int free_slot;
     tReplay_splash* p;

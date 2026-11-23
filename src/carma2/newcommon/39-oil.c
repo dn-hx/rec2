@@ -172,7 +172,7 @@ void C2_HOOK_FASTCALL QueueOilSpill2(tCar_spec* pCar, br_actor* pCar_actor, br_m
     gOily_spills[free_index].field_0x44 = pField_0x44;
     gOily_spills[free_index].field_0x48 = pField_0x48;
     gOily_spills[free_index].field_0x4c = pField_0x4c;
-    gOily_spills[free_index].field_0x50 = (undefined4)pField_0x50;
+    gOily_spills[free_index].field_0x50 = pField_0x50;
 }
 
 
@@ -430,25 +430,25 @@ void C2_HOOK_FASTCALL GetOilFrictionFactors(tCar_spec* pCar, br_scalar* pFl, br_
                     if (PointInSpill(&v, i)) {
                         pCar->oil_remaining[2] = SRandomBetween(c, d);
                         pCar->maybe_blood_remaining[2] = SRandomBetween(a, b);
-                        pCar->field_0x16fc[2] = (br_material*)gOily_spills[i].field_0x50;
+                        pCar->field_0x16fc[2] = gOily_spills[i].field_0x50;
                     }
                     BrMatrix34ApplyP(&v, &pCar->wpos[3], &pCar->car_master_actor->t.t.mat);
                     if (PointInSpill(&v, i)) {
                         pCar->oil_remaining[3] = SRandomBetween(c, d);
                         pCar->maybe_blood_remaining[3] = SRandomBetween(a, b);
-                        pCar->field_0x16fc[3] = (br_material*)gOily_spills[i].field_0x50;
+                        pCar->field_0x16fc[3] = gOily_spills[i].field_0x50;
                     }
                     BrMatrix34ApplyP(&v, &pCar->wpos[0], &pCar->car_master_actor->t.t.mat);
                     if (PointInSpill(&v, i)) {
                         pCar->oil_remaining[0] = SRandomBetween(c, d);
                         pCar->maybe_blood_remaining[0] = SRandomBetween(a, b);
-                        pCar->field_0x16fc[0] = (br_material*)gOily_spills[i].field_0x50;
+                        pCar->field_0x16fc[0] = gOily_spills[i].field_0x50;
                     }
                     BrMatrix34ApplyP(&v, &pCar->wpos[1], &pCar->car_master_actor->t.t.mat);
                     if (PointInSpill(&v, i)) {
                         pCar->oil_remaining[1] = SRandomBetween(c, d);
                         pCar->maybe_blood_remaining[1] = SRandomBetween(a, b);
-                        pCar->field_0x16fc[1] = (br_material*)gOily_spills[i].field_0x50;
+                        pCar->field_0x16fc[1] = gOily_spills[i].field_0x50;
                     }
                 }
             }

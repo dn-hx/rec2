@@ -2001,7 +2001,7 @@ void C2_HOOK_FASTCALL DisposeKevStuff(void) {
         BrActorFree(shrapnel->actor);
         shrapnel++;
         i++;
-    } while ((int)shrapnel < (int)&gShrapnel[REC2_ASIZE(gShrapnel)]);
+    } while (shrapnel < &gShrapnel[REC2_ASIZE(gShrapnel)]);
     gShrapnel_flags = 0;
     BrModelRemove(gShrapnel_model[0]);
     BrModelRemove(gShrapnel_model[1]);
@@ -2023,7 +2023,7 @@ void C2_HOOK_FASTCALL DisposeKevStuff(void) {
         BrActorFree(splash->actor);
         splash++;
         i++;
-    } while ((int)splash < (int)&gSplash[REC2_ASIZE(gSplash)]);
+    } while (splash < &gSplash[REC2_ASIZE(gSplash)]);
     BrModelRemove(gSplash_model);
     BrModelFree(gSplash_model);
 }

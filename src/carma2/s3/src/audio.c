@@ -1195,7 +1195,7 @@ int C2_HOOK_FASTCALL FUN_00565c82(int pTag) {
             return eS3_error_bad_stag;
         }
         if (locals.channel->type == 2) {
-            locals.result = PDS3PauseCDA((volatile undefined4)locals.channel);
+            locals.result = PDS3PauseCDA((volatile undefined4)(uintptr_t)locals.channel);
         }
     }
     return locals.result;

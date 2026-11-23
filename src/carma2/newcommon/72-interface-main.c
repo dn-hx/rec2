@@ -374,7 +374,7 @@ int C2_HOOK_FASTCALL MainMenuInfunc(tFrontend_spec* pFrontend) {
     } else {
         pFrontend->items[7].enabled = kFrontendItemEnabled_disabled;
     }
-    div(gProgram_state.current_race_index, 4);
+    (void)div(gProgram_state.current_race_index, 4);
     strcpy(pFrontend->items[22].text, gRace_list[gProgram_state.current_race_index].description);
     MungeMetaCharactersChar(pFrontend->items[22].text, 'R', '\r');
     MungeMetaCharactersNum(pFrontend->items[22].text, 'O', gRace_list[gProgram_state.current_race_index].count_explicit_opponents);
@@ -426,7 +426,7 @@ int C2_HOOK_FASTCALL MainMenuSelectRace(tFrontend_spec* pFrontend) {
         MungeMetaCharactersNum(str, 'L', gRace_list[race_index].count_laps);
     }
     gCurrent_race_group = gRace_list[gProgram_state.current_race_index].group;
-    sprintf(group_name, "%s %d", IString_Get(78), (gCurrent_race_group - gRace_groups) % 10 + 1);
+    sprintf(group_name, "%s %d", IString_Get(78), (int)(gCurrent_race_group - gRace_groups) % 10 + 1);
     strcpy(pFrontend->items[2].text, group_name);
     FuckWithWidths(pFrontend);
     return 0;

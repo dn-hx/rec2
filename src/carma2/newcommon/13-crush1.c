@@ -405,7 +405,7 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
     float local_70;
     float local_6c;
     float local_68;
-    int local_64;
+    tFace_ref* local_64;
     float local_60;
     float local_5c;
     float local_58;
@@ -432,7 +432,7 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
     float fVar4;
     float fVar5;
     float fVar6;
-    int iVar7;
+    tFace_ref* iVar7;
     unsigned int uVar8;
     br_scalar ray_t;
     br_vector3 ray_hit;
@@ -461,19 +461,19 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                 local_30 = pPoints->points[uVar8].v[0] - pPoints->points[local_50].v[0];
                 local_2c = pPoints->points[uVar8].v[1] - pPoints->points[local_50].v[1];
                 local_28 = pPoints->points[uVar8].v[2] - pPoints->points[local_50].v[2];
-                local_64 = (int)RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
+                local_64 = RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
                             (br_scalar*)local_40, &ray_hit, &gFace_list__car[pObject->box_face_start],
                             (unsigned int)pObject->box_face_end -
                             (unsigned int)pObject->box_face_start);
                 local_3c = pPoints->points[local_50].v[0] - pPoints->points[uVar8].v[0];
                 local_38 = pPoints->points[local_50].v[1] - pPoints->points[uVar8].v[1];
                 local_34 = pPoints->points[local_50].v[2] - pPoints->points[uVar8].v[2];
-                if (local_64 == 0) {
-                    local_64 = (int)RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
+                if (local_64 == NULL) {
+                    local_64 = RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
                                 (br_scalar*)local_40, &ray_hit, &gFace_list__car[pObject->box_face_start],
                                 (unsigned int)pObject->box_face_end -
                                 (unsigned int)pObject->box_face_start);
-                    if (local_64 != 0) {
+                    if (local_64 != NULL) {
                         fVar5 = local_70 - local_90;
                         fVar3 = local_6c - local_8c;
                         fVar6 = local_68 - local_88;
@@ -512,11 +512,11 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                         fVar4 = fVar4 * fVar6;
                     }
                     local_78 = fVar4 * local_7c + fVar3 * local_80 + fVar5 * local_84;
-                    iVar7 = (int)RayCastThruFaceList((br_vector3*)&local_5c, (br_vector3*)&local_60, (br_vector3*)&local_4c,
+                    iVar7 = RayCastThruFaceList((br_vector3*)&local_5c, (br_vector3*)&local_60, (br_vector3*)&local_4c,
                               (br_scalar*)local_40, &ray_hit, &gFace_list__car[pObject->box_face_start],
                               (unsigned int)pObject->box_face_end -
                               (unsigned int)pObject->box_face_start);
-                    if (iVar7 == 0) {
+                    if (iVar7 == NULL) {
                         if (0.01f < local_78) {
                             pPoints->point_flags[uVar8] = 1;
                             goto LAB_00423aa6;
@@ -751,7 +751,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
         twist.v[0] = twist.v[0] - delta.v[0];
         twist.v[1] = twist.v[1] - delta.v[1];
         twist.v[2] = twist.v[2] - delta.v[2];
-        if (CheckTwoEdges((br_vector3*)pStart, &edge, &polyhedron->points[index_a], &delta, &direction, &twist, &hits[cur].t, (void*)pCollision_count, (tPhysics_object*)pObject, NULL) != 0) {
+        if (CheckTwoEdges((br_vector3*)pStart, &edge, &polyhedron->points[index_a], &delta, &direction, &twist, &hits[cur].t, (void*)(uintptr_t)pCollision_count, (tPhysics_object*)pObject, NULL) != 0) {
             best_edge = i;
             if (hits[cur].t < hits[cur == 0].t) {
                 cur = cur == 0;
@@ -7139,11 +7139,11 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
         PipeSingleRelink(0, info->actor);
         BrActorRemove(info->actor);
         object = info->collision_info->child;
-        while (object != (tPhysics_object*)zero) {
+        while (object != (tPhysics_object*)(uintptr_t)zero) {
             next = object->next;
             child_actor = object->actor;
             child_info = child_actor->type_data;
-            child_actor->type_data = (void*)zero;
+            child_actor->type_data = (void*)(uintptr_t)zero;
             child_car = *(tCar_spec**)(*(char**)(*(char**)((char*)child_actor->user + 8) + 0x34) + 0x2c);
             child_crush_spec = child_car->car_crush_spec;
             if (child_crush_spec->detached_count != 8) {
@@ -7176,7 +7176,7 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
             }
         }
         info->driver = eDriver_non_car_unused_slot;
-        info->actor->type_data = (void*)zero;
+        info->actor->type_data = (void*)(uintptr_t)zero;
         PHILRemoveObject(info->collision_info);
     } else {
         info = &gDetached_bit_crush_info_buffer.crush_infos[index];
@@ -7312,7 +7312,7 @@ fail:
 // addresses [esp+0x24]/[esp+0x28] vs original [esp+0x28]/[esp+0x2c]; one extra pModel load in the
 // vertex-index branch. See state/findings/SetUpSemiDetachedBitJoint.md.
 // FUNCTION: CARMA2_HW 0x00437480
-void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_crush_detach_data* pDetach_data, int pVertex_index1, br_model* pModel, tPhysics_object* pObject, const br_vector3* pOptional_pos) {
+void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_crush_detach_data* pDetach_data, void* pVertex_index1, br_model* pModel, tPhysics_object* pObject, const br_vector3* pOptional_pos) {
     br_vector3 local_c;
     br_scalar fVar3;
     br_scalar fVar4;
@@ -9937,7 +9937,7 @@ int C2_HOOK_FASTCALL NetGuaranteedSendMessageToEverybody(tNet_game_details* pGam
     }
     for (i = 0; i < gNumber_of_net_players; i++) {
         if (i != gThis_net_player_index) {
-            result |= (int)NetGuaranteedSendMessageToPlayer(pGame, pMessage, gNet_players[i].ID, (void*)pUnused);
+            result |= (int)NetGuaranteedSendMessageToPlayer(pGame, pMessage, gNet_players[i].ID, (void*)(uintptr_t)pUnused);
         }
     }
     return result;

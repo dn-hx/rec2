@@ -3402,8 +3402,8 @@ typedef struct tSmashable_item_spec {
         tU16 field_0x14; /* FIXME */
     } mode_data;
     tSmashReplace replace;
-    undefined4 field_0x2d4;
-    undefined4 field_0x2d8;
+    br_actor* field_0x2d4;
+    tSmashable_item_spec* field_0x2d8;
     undefined field_0x2dc;
     undefined field_0x2dd[3];
     /* Decal/texture-change bookkeeping; on 32-bit these aliased the unused
@@ -3485,7 +3485,7 @@ typedef struct {
     float field_0x44;
     float field_0x48;
     float field_0x4c;
-    undefined4 field_0x50;
+    br_material* field_0x50;
 } tOil_spill_info;
 
 typedef struct {
@@ -3614,7 +3614,7 @@ typedef struct {
 } tPed_morph;
 
 typedef struct {
-    undefined4 (C2_HOOK_FASTCALL * passive_collision)(undefined4*, undefined4, undefined4*);
+    undefined4 (C2_HOOK_FASTCALL * passive_collision)(void*, void*, void*);
     int (C2_HOOK_FASTCALL * active_halted)(undefined4*, undefined4*);
     void (C2_HOOK_FASTCALL * moved_by_physics)(undefined4*, undefined4*, undefined4);
     int (C2_HOOK_FASTCALL * move_completed)(undefined4*);
@@ -4622,7 +4622,7 @@ typedef struct {
     undefined2 field_0x20;
     undefined field_0x22[0x2];
     undefined4 field_0x24;
-    undefined4 field_0x28;
+    void* field_0x28; /* saved bone matrices */
     br_matrix34 field_0x2c;
     br_matrix34 field_0x5c;
     br_matrix34 field_0x8c;
@@ -5145,13 +5145,13 @@ typedef struct tDrone_spec {
     int field_0xf4;
     tPhysics_object collision_info;
     tFunk_grooves* funk_grooves;
-    undefined4 field_0x5d4;
+    uintptr_t field_0x5d4; /* a tCar_spec* or a time stamp */
 } tDrone_spec;
 
 typedef struct {
     void *field_0x0;
     tU32 field_0x4;
-    undefined4 field_0x8;
+    tCar_spec* field_0x8;
 } tRepair_animation;
 
 typedef enum {

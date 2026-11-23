@@ -90,7 +90,7 @@ extern void C2_HOOK_FASTCALL GetNetPos(tCar_spec* pCar);
 extern void C2_HOOK_FASTCALL APTCPostCollision(void);
 extern int C2_HOOK_FASTCALL APTCActiveHalted(tPhysics_object* pObject);
 
-extern int C2_HOOK_FASTCALL APTCPassiveActivated(tPhysics_object* pObject, undefined4 pArg2);
+extern int C2_HOOK_FASTCALL APTCPassiveActivated(tPhysics_object* pObject, void* pArg2);
 
 extern void C2_HOOK_FASTCALL APTCChangedObjects(tPhysics_object* pObject, undefined4 pArg2);
 

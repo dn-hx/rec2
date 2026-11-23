@@ -233,9 +233,9 @@ typedef struct {
 
 typedef struct {
     undefined4 field_0x0;
-    br_actor* actor;
-    undefined4 field_0x8;
-    br_actor* field_0xc;
+    tU32 actor;    /* PipeHandle(br_actor*) */
+    tU32 field_0x8; /* PipeHandle(br_actor*) */
+    tU32 field_0xc; /* PipeHandle(br_actor*) */
 } tPipe_chunk_relink;
 
 typedef struct {

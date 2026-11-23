@@ -1188,7 +1188,7 @@ tPipe_chunk* C2_HOOK_FASTCALL FUN_00403800(tPipe_chunk* pSession, tPipe_chunk_ty
                             length = callbacks[pType].length + 4;
                         }
                         chunk += length;
-                        if (chunk == gPipe_buffer_end_marker || (int)chunk > (int)gPipe_buffer_end_marker) {
+                        if (chunk == gPipe_buffer_end_marker || chunk > gPipe_buffer_end_marker) {
                             chunk = old_chunk;
                         }
                     }
@@ -1318,7 +1318,7 @@ void C2_HOOK_FASTCALL ScanAndPlaySoundsToBe(tU8* pFirst_session, tU32 pStart_tim
                                 length = gPipe_callbacks[2].length + 4;
                             }
                             chunk += length;
-                            if (chunk == gPipe_buffer_end_marker || (int)chunk > (int)gPipe_buffer_end_marker) {
+                            if (chunk == gPipe_buffer_end_marker || chunk > gPipe_buffer_end_marker) {
                                 chunk = old_chunk;
                             }
                         }
@@ -2110,9 +2110,9 @@ void C2_HOOK_FASTCALL PipeSingleOilSpill(int pIndex, br_matrix34* pMat, br_scala
         4, 0x34, *(tU32*)&gUNK_0069410c,
         4, 0x38, pSpill_time,
         4, 0x3c, pStop_time,
-        4, 0x40, pCar,
+        4, 0x40, (uintptr_t)PipeHandle((uintptr_t)pCar),
         0xc, 0x44, pOriginal_pos,
-        4, 0x50, pPixelmap);
+        4, 0x50, (uintptr_t)PipeHandle((uintptr_t)pPixelmap));
 }
 
 // PipeSingleOilSpill
@@ -2739,7 +2739,7 @@ void C2_HOOK_FASTCALL ApplySplash(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyExtendedSplash(tPipe_chunk** pChunk) {
     tPipe_chunk_extended_splash* chunk = (tPipe_chunk_extended_splash*)*pChunk;
 
-    return AdjustSplashReplay(chunk->field_0x0, (tU8)chunk->field_0x4, chunk->field_0x8, &chunk->field_0xc, &chunk->field_0x18);
+    return AdjustSplashReplay((void*)PipeHandleValue((tU32)chunk->field_0x0), (tU8)chunk->field_0x4, chunk->field_0x8, &chunk->field_0xc, &chunk->field_0x18);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9330
@@ -2750,7 +2750,7 @@ void C2_HOOK_FASTCALL ApplyOilSpill(tPipe_chunk** pChunk) {
     /* the original passes the raw ints as arguments */
     ((void (C2_HOOK_FASTCALL*)(int, br_matrix34*, int, int, int, int, int, br_vector3*, int))(void*)AdjustOilSpill)(chunk->field_0x0, (br_matrix34*)&chunk->field_0x4, chunk->field_0x34, chunk->field_0x38, chunk->field_0x3c, 0, chunk->field_0x44, &chunk->field_0x48, chunk->field_0x54);
 #else
-    AdjustOilSpill(chunk->field_0x0, (br_matrix34*)&chunk->field_0x4, *(float*)&chunk->field_0x34, *(float*)&chunk->field_0x38, chunk->field_0x3c, 0, (tCar_spec*)chunk->field_0x44, &chunk->field_0x48, (br_pixelmap*)(intptr_t)chunk->field_0x54);
+    AdjustOilSpill(chunk->field_0x0, (br_matrix34*)&chunk->field_0x4, *(float*)&chunk->field_0x34, *(float*)&chunk->field_0x38, chunk->field_0x3c, 0, (tCar_spec*)PipeHandleValue(chunk->field_0x44), &chunk->field_0x48, (br_pixelmap*)PipeHandleValue(chunk->field_0x54));
 #endif
 }
 
@@ -2952,8 +2952,8 @@ void C2_HOOK_FASTCALL ApplyModelMash(tPipe_chunk** pChunk) {
 // FUNCTION: CARMA2_HW 0x004c9850
 void C2_HOOK_FASTCALL ApplyRelink(tPipe_chunk** pChunk) {
     tPipe_chunk_relink* chunk = (tPipe_chunk_relink*)*pChunk;
-    br_actor* actor = chunk->actor;
-    br_actor* parent = chunk->field_0xc;
+    br_actor* actor = (br_actor*)PipeHandleValue(chunk->actor);
+    br_actor* parent = (br_actor*)PipeHandleValue(chunk->field_0xc);
     if (actor->parent != NULL) {
         if (parent != NULL) {
             ActorRelink(parent, actor);
@@ -3301,7 +3301,7 @@ void C2_HOOK_FASTCALL ApplyTransformType(tPipe_chunk** pChunk) {
 
 // FUNCTION: CARMA2_HW 0x004c9d80
 void C2_HOOK_FASTCALL ApplyOppoRenderage(tPipe_chunk** pChunk) {
-    ApplyOppoRenderage2((tOpponent_spec*)*(tU32*)*pChunk, *(tU16*)((tU8*)*pChunk + 4));
+    ApplyOppoRenderage2((tOpponent_spec*)PipeHandleValue(*(tU32*)*pChunk), *(tU16*)((tU8*)*pChunk + 4));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9d90
@@ -3393,7 +3393,7 @@ void C2_HOOK_FASTCALL UndoExtendedSplash(tPipe_chunk** pChunk, tPipe_chunk* pPre
     if (pPrev_chunk != NULL) {
         tPipe_chunk_extended_splash* chunk = (tPipe_chunk_extended_splash*)pPrev_chunk;
 
-        AdjustSplashReplay(chunk->field_0x0, (tU8)chunk->field_0x4, chunk->field_0x8, &chunk->field_0xc, &chunk->field_0x18);
+        AdjustSplashReplay((void*)PipeHandleValue((tU32)chunk->field_0x0), (tU8)chunk->field_0x4, chunk->field_0x8, &chunk->field_0xc, &chunk->field_0x18);
     } else {
         ClearSplashReplay(*(uintptr_t*)*pChunk);
     }
@@ -3429,8 +3429,8 @@ void C2_HOOK_FASTCALL UndoModelMash(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chu
 // FUNCTION: CARMA2_HW 0x004c9f90
 void C2_HOOK_FASTCALL UndoRelink(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
     tPipe_chunk_relink* chunk = (tPipe_chunk_relink*)*pChunk;
-    br_actor* actor = chunk->actor;
-    br_actor* parent = (br_actor*)chunk->field_0x8;
+    br_actor* actor = (br_actor*)PipeHandleValue(chunk->actor);
+    br_actor* parent = (br_actor*)PipeHandleValue(chunk->field_0x8);
     if (actor->parent != NULL) {
         if (parent != NULL) {
             ActorRelink(parent, actor);
@@ -3804,7 +3804,7 @@ void C2_HOOK_FASTCALL FreeActionReplayPix(void) {
             *pp = NULL;
         }
         pp++;
-    } while ((int)pp < (int)&gUNK_006a23b4);
+    } while (pp < gReplay_pixelmaps + 11);
 }
 
 /* The original S3 audio library is compiled without optimizations (/Od): it spills the

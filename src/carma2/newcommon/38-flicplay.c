@@ -1252,7 +1252,7 @@ void C2_HOOK_FASTCALL DoUncompressedTrans(tFlic_descriptor* pFlic_info, tU32 pCh
 // PARTIAL 97.30%: DrawTranslations 0x00462860 [regalloc: ecx/edx swap for y_offset+trans[1] add and right-justify temp; TU-context, source permutations all identical locally]
 // FUNCTION: CARMA2_HW 0x00462860
 void C2_HOOK_FASTCALL DrawTranslations(tFlic_descriptor* pFlic_info) {
-    int* trans;
+    tTranslation_record* trans;
     int i;
     int x;
     int width;
@@ -1260,33 +1260,33 @@ void C2_HOOK_FASTCALL DrawTranslations(tFlic_descriptor* pFlic_info) {
 
     i = 0;
     if (gTranslation_count > 0) {
-        trans = &gTranslations->x;
+        trans = gTranslations;
         do {
-            if (trans[-1] == pFlic_info->the_index) {
-                width = DRTextWidth(gTrans_fonts[trans[2]], (char*)trans[4]);
-                switch (trans[3]) {
+            if (trans->flic_index == pFlic_info->the_index) {
+                width = DRTextWidth(gTrans_fonts[trans->font_index], trans->text);
+                switch (trans->justification) {
                     case eJust_left:
-                        x = pFlic_info->x_offset + trans[0];
+                        x = pFlic_info->x_offset + trans->x;
                         right_edge = x + width;
                         break;
                     case eJust_right:
-                        right_edge = x = pFlic_info->x_offset - width + trans[0];
+                        right_edge = x = pFlic_info->x_offset - width + trans->x;
                         break;
                     case eJust_centre:
-                        x = pFlic_info->x_offset + trans[0] - width / 2;
+                        x = pFlic_info->x_offset + trans->x - width / 2;
                         right_edge = x + width / 2;
                         break;
                 }
                 DRPixelmapText(
                         pFlic_info->the_pixelmap,
                         x,
-                        pFlic_info->y_offset + trans[1],
-                        gTrans_fonts[trans[2]],
-                        (char*)trans[4],
+                        pFlic_info->y_offset + trans->y,
+                        gTrans_fonts[trans->font_index],
+                        trans->text,
                         right_edge);
             }
             i++;
-            trans += 6;
+            trans++;
         } while (i < gTranslation_count);
     }
 }

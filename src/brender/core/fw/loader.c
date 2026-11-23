@@ -172,11 +172,11 @@ br_image* C2_HOOK_STDCALL ImageLoad(const char* name) {
 		img->name_ordinals = (br_uint_16*)(arena_base + ed->ordinal_table);
 
 		for (n = 0; n < img->n_functions; n++) {
-            img->functions[n] = (void*)((br_uint_32)img->functions[n] + arena_base);
+            img->functions[n] = (void*)((uintptr_t)img->functions[n] + arena_base);
         }
 
 		for (n = 0; n < img->n_names; n++) {
-            img->names[n] = (char*)((br_uint_32)img->names[n] + arena_base);
+            img->names[n] = (char*)((uintptr_t)img->names[n] + arena_base);
         }
 	}
 

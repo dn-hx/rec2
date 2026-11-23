@@ -391,7 +391,7 @@ void C2_HOOK_FASTCALL DoOpponentStatusHeadup(void) {
             pct = PercentageCarHealth(gTarget_lock_car_2);
             sprintf(s, "%d%%", pct);
             DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x500, gCurrent_graf_data->field_0x504, &gFonts[23], s, gBack_screen->width);
-            div(pct, 10);
+            (void)div(pct, 10);
             if (gLit_op_stat_actor == NULL) {
                 AllocateOppoBarActor(gCurrent_graf_data->field_0x508, gCurrent_graf_data->field_0x50c + 2);
             }
