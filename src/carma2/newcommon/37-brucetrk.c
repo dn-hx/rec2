@@ -298,7 +298,7 @@ void C2_HOOK_STDCALL SetYonFactor(br_scalar pNew) {
 intptr_t C2_HOOK_FASTCALL ProcessNearbyActors(tTrack_spec* pTrack, br_vector3* pPos, float pMax_dist, int pMatch_type, int pIdentifier_value, int pIdentifier_index, int pMatch_flags, tNearbyActors_cbfn* pCallback, void* pContext) {
     tFoundAnActor_context found_an_actor_context;
     float p, q;
-    unsigned int result;
+    uintptr_t result; /* unsigned: the (float) test below must keep the original unsigned conversion */
     int x, xmin, xmax;
     int z, zmin, zmax;
 
@@ -380,7 +380,7 @@ intptr_t C2_HOOK_FASTCALL ProcessNearbyActors(tTrack_spec* pTrack, br_vector3* p
             if (pTrack->columns[z][x].actor_0x0 != NULL) {
                 result = DRActorEnumRecurse(pTrack->columns[z][x].actor_0x0, FoundAnActor, &found_an_actor_context);
                 if ((float)result != 0.0f) {
-                    return (intptr_t)(float)result;
+                    return result;
                 }
             }
         }

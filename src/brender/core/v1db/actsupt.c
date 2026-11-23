@@ -14,10 +14,10 @@
 #include "core/math/transfrm.h"
 
 // FUNCTION: CARMA2_HW 0x0051ded0
-br_uint_32 C2_HOOK_CDECL BrActorEnum(br_actor* parent, br_actor_enum_cbfn* callback, void* arg) {
+intptr_t C2_HOOK_CDECL BrActorEnum(br_actor* parent, br_actor_enum_cbfn* callback, void* arg) {
     br_actor* a;
     br_actor* next;
-    br_uint_32 r;
+    intptr_t r;
 
     a = parent->children;
 

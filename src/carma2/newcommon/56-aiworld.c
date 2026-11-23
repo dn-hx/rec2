@@ -519,8 +519,8 @@ void C2_HOOK_FASTCALL RandomlyXZSplitCar(tCar_spec* pCar) {
 }
 
 // FUNCTION: CARMA2_HW 0x00435dd0
-int C2_HOOK_FASTCALL DRActorEnumRecurseUltraPlus(br_actor* pActor, br_actor_enum_cbfn* pCallback, void* pArg) {
-    int result;
+intptr_t C2_HOOK_FASTCALL DRActorEnumRecurseUltraPlus(br_actor* pActor, br_actor_enum_cbfn* pCallback, void* pArg) {
+    intptr_t result;
     br_actor* actor;
     br_actor* next;
 

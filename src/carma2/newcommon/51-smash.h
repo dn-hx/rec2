@@ -44,7 +44,7 @@ extern void C2_HOOK_FASTCALL ApplyInitialMovement(undefined4* pArg1, br_vector3*
 // ApplyTimeSpec
 
 #ifndef REC2_NO_SMASH_DECLS
-extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, tU32 pId, int pPriority);
+extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, uintptr_t pId, int pPriority);
 #endif
 
 // SetShrapnelFragment

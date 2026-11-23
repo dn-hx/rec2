@@ -29,7 +29,7 @@ br_actor* C2_HOOK_CDECL BrActorAdd(br_actor* parent, br_actor* a);
 extern void C2_HOOK_CDECL BrActorRelink_2(br_actor* parent, br_actor* a);
 br_actor* C2_HOOK_CDECL BrActorRemove(br_actor* a);
 extern void C2_HOOK_CDECL BrActorFree(br_actor* a);
-extern br_uint_32 C2_HOOK_CDECL BrActorEnum(br_actor* parent, br_actor_enum_cbfn* callback, void* arg);
+extern intptr_t C2_HOOK_CDECL BrActorEnum(br_actor* parent, br_actor_enum_cbfn* callback, void* arg);
 br_bounds* C2_HOOK_CDECL BrActorToBounds(br_bounds* b, br_actor* ap);
 br_uint_16 C2_HOOK_CDECL BrActorToActorMatrix34_2(br_matrix34* m, br_actor* a, br_actor* b);
 

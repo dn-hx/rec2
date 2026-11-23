@@ -688,7 +688,7 @@ void C2_HOOK_FASTCALL RemoveExplosions(tCar_spec* pCar_spec) {
 
 
 // FUNCTION: CARMA2_HW 0x004eb070
-tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, tU32 pId, int pPriority) {
+tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, uintptr_t pId, int pPriority) {
     int i;
     int lowest_priority;
     tSmash_vertex* fragment;

@@ -1510,7 +1510,7 @@ void C2_HOOK_FASTCALL DoShrapnel(tCar_crush_smashable_part* pOwner, tShrapnel_sp
     extern int gINT_006a8294;
     extern int gCount_shrapnel_shower_calls;
     extern int gMax_count_non_cars;
-    extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, tU32 pId, int pPriority);
+    extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, uintptr_t pId, int pPriority);
     extern float C2_HOOK_FASTCALL SetInitPosition(br_actor* pActor, tSmashable_initial_position_spec* pPosition, br_actor* pArg3, br_vector3* pArg4, br_vector3* pArg5, br_actor* pArg6, br_vector3* pArg7, br_matrix34* pArg8);
     float fVar1;
     int iVar3;
@@ -1786,7 +1786,7 @@ br_vector3 gVector3_00661678 = { { 0.0f, 1.0f, 0.0f } };
 // FUNCTION: CARMA2_HW 0x004ec370
 void C2_HOOK_FASTCALL ShatterObject(tU32 pSeed, br_vector3* pDirection, br_actor* pSource_actor, tU32 pTime, int pFace_count, const tU16* pSource_faces, int pVertex_count, const tU16* pSource_vertices, br_material* pOwner, tU32 pFlags, float pLongest_edge_squared, tSmashable_initial_speed_spec* pInitial_speed, const int* pLifetime_range, tU32 pFragment_owner, br_matrix34* pSource_transform) {
     extern int gSplit_triangle_vertex_orders[6][3];
-    extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, tU32 pId, int pPriority);
+    extern tSmash_vertex* C2_HOOK_FASTCALL FindShrapnelFragment(br_model* pModel, uintptr_t pId, int pPriority);
     float vertex_data[2000];
     tU16 face_data[4000];
     int saved_seed;

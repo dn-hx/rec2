@@ -3462,7 +3462,7 @@ typedef struct {
     tU32 field_0xc;
     tU32 field_0x10;
     tU32 time_last_move;
-    tU32 field_0x18;
+    uintptr_t field_0x18; /* owner id (a pointer value for pipe-driven spurts) */
     br_vector3 v;
     br_vector3 omega;
     undefined field_0x34;
