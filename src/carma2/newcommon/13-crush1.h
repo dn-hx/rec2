@@ -561,7 +561,7 @@ extern void C2_HOOK_FASTCALL ExpandPlane(br_vector4* pDest, const tU16* pSrc);
 extern void C2_HOOK_FASTCALL SetAllShapeStatusFlags(tCar_crush_network_shapes* pShapes);
 
 
-extern int C2_HOOK_CDECL ToggleFlapsCB2(br_actor* pActor, void* data);
+extern intptr_t C2_HOOK_CDECL ToggleFlapsCB2(br_actor* pActor, void* data);
 extern void C2_HOOK_FASTCALL LinkSmashies(br_actor* pActor, tCar_crush_buffer_entry* pCrush_data, tModel_detail_vertex_data* pVertex_data);
 extern float C2_HOOK_FASTCALL GetCarOverallBoundsMinY(tCar_spec* pCar_spec);
 extern int C2_HOOK_FASTCALL TestForCarInSensiblePlace(tCar_spec* pCar_spec, br_vector3* pVec3);
@@ -609,7 +609,7 @@ extern int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysi
 extern void C2_HOOK_FASTCALL GetSplitVertex(tU16 pVertex_a, tU16 pVertex_b, tU16* pOutput_a, tU16* pOutput_b, float* pDistances);
 extern void C2_HOOK_FASTCALL LazyMoveModel(br_model* pModel, const br_vector3* pOffset);
 extern void C2_HOOK_FASTCALL CrushModel(br_model* pModel, int pCount, br_vector3* pPoints, br_vector3* pDirection, float pForce, const tCar_crush_limits* pLimits, int pAxis, int pFound, float* pMax_bend, float* pMax_distance, tU32* pMax_vertex);
-extern int C2_HOOK_CDECL FindBitWithID(br_actor* pActor, void* pArg);
+extern intptr_t C2_HOOK_CDECL FindBitWithID(br_actor* pActor, void* pArg);
 extern void C2_HOOK_FASTCALL ReceivedDetachBit(void* pMsg);
 extern void C2_HOOK_FASTCALL SetFlappage(br_actor* pActor, tCar_spec* pCar, int pFlag, float pDelay);
 extern void C2_HOOK_FASTCALL FUN_00439500(void);

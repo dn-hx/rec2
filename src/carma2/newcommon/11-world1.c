@@ -74,7 +74,6 @@ void C2_HOOK_FASTCALL SaveAdditionalActors(void) {
     extern br_actor* gLast_actor;
     extern void* C2_HOOK_FASTCALL DRfopen(const char* pFilename, const char* pMode);
     extern int C2_HOOK_FASTCALL PFfclose(void* pFile);
-    extern int sprintf(char* buffer, const char* format, ...);
     char local_200[256];
     char local_100[256];
     int file_index;

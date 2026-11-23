@@ -136,7 +136,7 @@ typedef struct {
 extern tS8 gNon_car_spec_indices[100];
 // FUNCTION: CARMA2_HW 0x0043d340
 void C2_HOOK_FASTCALL ReceivedDBNonCar(tNet_message_chunk_detached_non_car* pContents) {
-    extern int C2_HOOK_CDECL FindBitWithID(br_actor* pActor, void* pArg);
+    extern intptr_t C2_HOOK_CDECL FindBitWithID(br_actor* pActor, void* pArg);
     extern tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, br_bounds3* pBounds);
     extern void C2_HOOK_FASTCALL FullyDetachBit(tCar_spec* pCar, tPhysics_object* pObject);
     extern void C2_HOOK_FASTCALL MungeDetachLists(tCar_crush_spec* pCar_crush);
@@ -186,7 +186,7 @@ have_actor:
         } else {
             find.id = pContents->uid;
             find.actor = NULL;
-            actor = (br_actor*)((DRActorEnumRecurse(car->car_model_actor, FindBitWithID, &find) != 0 ? 0xffffffff : 0) & (tU32)find.actor);
+            actor = (br_actor*)((DRActorEnumRecurse(car->car_model_actor, FindBitWithID, &find) != 0 ? ~(uintptr_t)0 : 0) & (uintptr_t)find.actor);
             if (actor == NULL) {
                 return;
             }

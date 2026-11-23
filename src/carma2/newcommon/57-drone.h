@@ -44,7 +44,7 @@ extern void C2_HOOK_FASTCALL DoDefaultDroneStateAction(tDrone_spec* pDrone_spec)
 // AddDroneToPHIL
 
 extern void C2_HOOK_FASTCALL PreprocessDronePaths(void);
-extern int C2_HOOK_CDECL LinkyCallback(br_actor* pActor, void* data);
+extern intptr_t C2_HOOK_CDECL LinkyCallback(br_actor* pActor, void* data);
 // LinkDroneActorsToModelsAndSetRenderStyle
 
 extern void C2_HOOK_FASTCALL LoadDroneActorsModels(tDrone_spec* pDrone);

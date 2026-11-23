@@ -1,6 +1,7 @@
 #include "devsetup.h"
 
 #include "devlist.h"
+#include "token.h"
 #include "tokenval.h"
 
 #include "../core/std/brstdlib.h"

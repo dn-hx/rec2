@@ -1439,7 +1439,7 @@ void C2_HOOK_FASTCALL LoadDroneActorsModels(tDrone_spec* pDrone) {
 // PreprocessDronePaths
 
 // FUNCTION: CARMA2_HW 0x00450600
-int C2_HOOK_CDECL LinkyCallback(br_actor* pActor, void* data) {
+intptr_t C2_HOOK_CDECL LinkyCallback(br_actor* pActor, void* data) {
     tLinkyCallback_context* context = data;
     int i;
 

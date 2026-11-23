@@ -2934,7 +2934,7 @@ int C2_HOOK_FASTCALL ToggleFlapsCB(tPhysics_object* pCollision_info, void* data)
 
 extern int gCount_toggled_doors;
 // FUNCTION: CARMA2_HW 0x0042ddc0
-int C2_HOOK_CDECL ToggleFlapsCB2(br_actor* pActor, void* data) {
+intptr_t C2_HOOK_CDECL ToggleFlapsCB2(br_actor* pActor, void* data) {
     tCar_spec* pCar = data;
     tUser_crush_data* user_data;
     tCar_crush_buffer_entry* crush_buffer;
@@ -9491,7 +9491,7 @@ typedef struct {
 } tFind_crush_actor_arg;
 
 // FUNCTION: CARMA2_HW 0x0043cac0
-int C2_HOOK_CDECL FindBitWithID(br_actor* pActor, void* pArg) {
+intptr_t C2_HOOK_CDECL FindBitWithID(br_actor* pActor, void* pArg) {
     tFind_crush_actor_arg* arg = pArg;
     tUser_crush_data* user_crush_data;
 
@@ -9528,7 +9528,7 @@ void C2_HOOK_FASTCALL ReceivedDetachBit(void* pMsg_) {
         if (car != NULL) {
             arg.id = pMsg->crush_id;
             arg.actor = NULL;
-            actor = (br_actor*)((DRActorEnumRecurse(car->car_model_actor, FindBitWithID, &arg) != 0 ? 0xffffffff : 0) & (tU32)arg.actor);
+            actor = (br_actor*)((DRActorEnumRecurse(car->car_model_actor, FindBitWithID, &arg) != 0 ? ~(uintptr_t)0 : 0) & (uintptr_t)arg.actor);
             if (actor != NULL) {
                 int i;
 
@@ -9591,9 +9591,9 @@ void C2_HOOK_FASTCALL ReceivedFullyDetachBit(tU8* pContents) {
 found:
     if (bit == NULL) {
         frame[4] = pContents[8];
-        *(tU32*)(frame + 8) = 0;
+        ((tFind_crush_actor_arg*)(frame + 4))->actor = NULL;
         hit = DRActorEnumRecurse(car->car_model_actor, FindBitWithID, frame + 4);
-        actor = (br_actor*)(-(tU32)(hit != 0) & (tU32)((tFind_crush_actor_arg*)(frame + 4))->actor);
+        actor = (br_actor*)(-(uintptr_t)(hit != 0) & (uintptr_t)((tFind_crush_actor_arg*)(frame + 4))->actor);
         if (actor == NULL) {
             return;
         }
