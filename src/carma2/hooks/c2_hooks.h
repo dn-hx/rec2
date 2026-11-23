@@ -48,9 +48,18 @@ extern C2_NORETURN void rec2_error(const char *reason, const char *function, con
 #define C2_HOOK_FAKE_THISCALL
 
 #define C2_HOOK_ASSERT(condition)
+#include <stdint.h>
+#if UINTPTR_MAX == 0xffffffff
+/* 32-bit non-matching build (e.g. MinGW i686): the original layout is still expected, so check it. */
+#define C2_HOOK_BUG_ON(condition) ((void)sizeof(char[1 - 2*!!(condition)]))
+#define C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(T, M, O) C2_HOOK_BUG_ON(((uintptr_t)&(((T*)0)->M)) != O)
+#define C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(T, M, S) C2_HOOK_BUG_ON(sizeof(((T*)0)->M) != (S))
+#else
+/* 64-bit: pointers are wider, so the 32-bit offsets and sizes do not apply. */
 #define C2_HOOK_BUG_ON(condition)
 #define C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(T, M, O)
 #define C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(T, M, O)
+#endif
 #endif
 
 typedef unsigned char undefined;
