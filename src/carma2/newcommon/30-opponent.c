@@ -599,7 +599,7 @@ int C2_HOOK_FASTCALL RematerialiseOpponent(tOpponent_spec* pOpponent_spec, br_sc
     this_total = 0;
     mat = &pOpponent_spec->car_spec->car_master_actor->t.t.mat;
     massage_count = 0;
-    theta = 0x3ffc - (long)(atan2(mat->m[2][2], mat->m[2][0]) * (32768.0 / PI));
+    theta = 0x3ffc - (tS32)(atan2(mat->m[2][2], mat->m[2][0]) * (32768.0 / PI));
     if (pOpponent_spec->physics_me) {
         DoNotDprintf_opponent("%s: Actually, we're already materialised", pOpponent_spec->car_spec->driver_name);
         return 1;
@@ -649,7 +649,7 @@ int C2_HOOK_FASTCALL RematerialiseOpponent(tOpponent_spec* pOpponent_spec, br_sc
             phi = BrRadianToAngle(asin(ts));
             BrMatrix34PreRotateX(mat, phi);
             ts = BrVector3Dot((br_vector3*)mat->m[0], &norm);
-            phi = (long)(asin(ts) * -(32768.0 / PI));
+            phi = (tS32)(asin(ts) * -(32768.0 / PI));
             BrMatrix34PreRotateZ(mat, phi);
         }
         BrVector3Negate(&pOpponent_spec->car_spec->direction, (br_vector3*)mat->m[2]);

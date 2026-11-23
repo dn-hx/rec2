@@ -1445,6 +1445,12 @@ void C2_HOOK_FASTCALL DRVector3Diminish(br_vector3* pV1, const br_vector3* pV2) 
 // FUNCTION: CARMA2_HW 0x00516410
 tU16 C2_HOOK_FASTCALL DRScalarToU16(float pValue, float pMin, float pMax) {
 
+#ifndef REC2_MATCHING
+    /* R6: a NaN input made the float -> unsigned conversion undefined (x86 gives 0, arm64 gives 0 too, but only by accident of the intermediate int) */
+    if (pValue != pValue) {
+        pValue = pMin;
+    }
+#endif
     if (pValue < pMin) {
         pValue = pMin;
     } else if (pValue > pMax) {

@@ -4687,7 +4687,7 @@ void C2_HOOK_FASTCALL FlyCar(tCar_spec* c, br_scalar dt) {
     if ((gFlyCarKeyFlags & 0x800000) != 0) {
         if (ctrl_only != 0) {
             BrMatrix34PreRotateX(mat, BrRadianToAngle(asin(mat->m[1][1])));
-            BrMatrix34PreRotateZ(mat, (br_angle)(long)(asin(mat->m[0][1]) * -10430.378350470453));
+            BrMatrix34PreRotateZ(mat, (br_angle)(tS32)(asin(mat->m[0][1]) * -10430.378350470453));
         } else {
             b.v[0] = mat->m[3][0];
             b.v[1] = mat->m[3][1];
@@ -4729,7 +4729,7 @@ void C2_HOOK_FASTCALL FlyCar(tCar_spec* c, br_scalar dt) {
             if (fabs(dist) <= 1.0f) {
                 mat->m[3][1] = mat->m[3][1] - dist * 10.0f;
                 BrMatrix34PreRotateX(mat, BrRadianToAngle(asin(mat->m[2][0] * norm.v[0] + (mat->m[2][2] * norm.v[2] + mat->m[2][1] * norm.v[1]))));
-                BrMatrix34PreRotateZ(mat, (br_angle)(long)(asin(mat->m[0][0] * norm.v[0] + (mat->m[0][2] * norm.v[2] + mat->m[0][1] * norm.v[1])) * -10430.378350470453));
+                BrMatrix34PreRotateZ(mat, (br_angle)(tS32)(asin(mat->m[0][0] * norm.v[0] + (mat->m[0][2] * norm.v[2] + mat->m[0][1] * norm.v[1])) * -10430.378350470453));
             }
         }
     }

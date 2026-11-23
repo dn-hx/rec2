@@ -20,7 +20,7 @@
 #define BR_SQR3(a, b, c) BR_MAC3((a), (a), (b), (b), (c), (c))
 
 #define BrAngleToRadian(a) ((br_scalar)((a) * (PI / 32768.0)))      // a * 0.00009587379924285257
-#define BrRadianToAngle(r) ((br_angle)(long)((r) * (32768.0 / PI))) // r * 10430.378350470453
+#define BrRadianToAngle(r) ((br_angle)(br_int_32)((r) * (32768.0 / PI))) // r * 10430.378350470453
 #define BrRadianToDegree(r) ((r) * (180.f / PI_F))                  // r * 57.29577951308232
 
 #define BrFixedToScalar(f)	((br_scalar)((f)/(float)BR_ONE_LS))
@@ -45,11 +45,11 @@
 #define BrDegreeToRadian(d) ((br_scalar)((d) * (PI / 180.0)))
 
 #ifdef REC2_MATCHING
-#define BrDegreeToAngle(d) ((br_angle)(long)((d) * (65536.0 / 360.0))) // "d * 182.044444444"
+#define BrDegreeToAngle(d) ((br_angle)(br_int_32)((d) * (65536.0 / 360.0))) // "d * 182.044444444"
 #else
-#define BrDegreeToAngle(d) ((br_angle)(long)((d) * (65536.0f / 360.0f))) // "d * 182.044444444"
+#define BrDegreeToAngle(d) ((br_angle)(br_int_32)((d) * (65536.0f / 360.0f))) // "d * 182.044444444"
 #endif
-#define BrAngleToDegrees(a) ((float)(long)((a) * (360.0f / 65536.0f))) // "d * 0.0054931640625"
+#define BrAngleToDegrees(a) ((float)(br_int_32)((a) * (360.0f / 65536.0f))) // "d * 0.0054931640625"
 
 #define BR_SCALAR(x) ((br_scalar)(x))
 

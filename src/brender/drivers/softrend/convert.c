@@ -3,8 +3,18 @@
 #include "setup.h"
 
 #define FCONV       (float)
+#ifdef REC2_MATCHING
 #define XCONV(V)    (br_fixed_ls)((V)*65536.f)
 #define ICONV       (br_int_32)
+#else
+/* R6: an out-of-range or NaN float -> int conversion is undefined: x86 yields INT_MIN, arm64 saturates. Use the x86 result everywhere. */
+static br_int_32 Rec2FloatToInt(float pValue) {
+
+    return (pValue >= -2147483648.f && pValue < 2147483648.f) ? (br_int_32)pValue : (br_int_32)0x80000000;
+}
+#define XCONV(V)    ((br_fixed_ls)Rec2FloatToInt((V)*65536.f))
+#define ICONV       Rec2FloatToInt
+#endif
 
 // FUNCTION: CARMA2_HW 0x005460e0
 void C2_HOOK_STDCALL ConvertVertex(brp_vertex* dest, brp_vertex* src) {

@@ -1,4 +1,5 @@
 #include "custsupt.h"
+#include <stdlib.h>
 
 #include "dbsetup.h"
 
@@ -307,4 +308,17 @@ void C2_HOOK_CDECL BrSetScreenZOffset(br_uint_32 pOffset) {
     } else {
         gScreenZOffset = 0.f;
     }
+#ifndef REC2_MATCHING
+    /* Debug: REC2_ZOFFSET=<factor> scales the decal depth offset (skid marks showing through cars on the native build). */
+    {
+        static float scale = -1.f;
+
+        if (scale < 0.f) {
+            const char* text = getenv("REC2_ZOFFSET");
+
+            scale = (text != NULL) ? (float)atof(text) : 1.f;
+        }
+        gScreenZOffset *= scale;
+    }
+#endif
 }
