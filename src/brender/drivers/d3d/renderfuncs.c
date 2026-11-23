@@ -95,8 +95,8 @@ void C2_HOOK_CDECL FUN_10007690(brp_block* block, brp_vertex* v0, brp_vertex* v1
 
 // FUNCTION: D3D 0x10007850
 void C2_HOOK_CDECL FUN_10007850(brp_block* block, brp_vertex* v0, brp_vertex* v1, brp_vertex* v2) {
-    REC2_COUNT_TRI();
     br_uint_32 colour;
+    REC2_COUNT_TRI();
 
     gINT_1001bbc4 += 1;
     /* flat shading: the colour of the first vertex is used for the whole triangle */
@@ -189,8 +189,8 @@ void C2_HOOK_CDECL FUN_10007ba0(brp_block* block, brp_vertex* v0, brp_vertex* v1
 
 // FUNCTION: D3D 0x10007da0
 void C2_HOOK_CDECL FUN_10007da0(brp_block* block, brp_vertex* v0, brp_vertex* v1, brp_vertex* v2) {
-    REC2_COUNT_TRI();
     br_uint_32 colour;
+    REC2_COUNT_TRI();
 
     gINT_1001bbc4 += 1;
     /* flat shading: the colour of the first vertex is used for the whole triangle */

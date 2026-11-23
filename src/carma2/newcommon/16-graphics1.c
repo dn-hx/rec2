@@ -683,7 +683,7 @@ void C2_HOOK_FASTCALL DoACompleteRenderPass(int pMirror, br_matrix34* pCamera_to
 
 extern tSpecial_volume* gLast_camera_special_volume;
 
-// FUNCTION: CARMA2_HW 0x004e5680
+#ifndef REC2_MATCHING
 extern br_actor* gRec2_tracked_actors[128];
 extern int gRec2_tracked_hits[128];
 extern int gRec2_tracked_count;
@@ -854,7 +854,12 @@ static void Rec2TraceWheelsEnd(void) {
     }
     gRec2_tracked_count = 0;
 }
+#else
+#define Rec2TraceWheelsBegin() ((void)0)
+#define Rec2TraceWheelsEnd() ((void)0)
+#endif
 
+// FUNCTION: CARMA2_HW 0x004e5680
 void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_pixelmap* pColour, br_pixelmap* pDepth, float pYon_factor, int pShadows, int pEffects, int pEffects_extra) {
     br_camera* camera_data = (br_camera*)pCamera->type_data;
     int bgnd_col;

@@ -12,6 +12,7 @@
 
 #include "core/fw/diag.h"
 
+#ifndef REC2_MATCHING
 /* Debug trace: counts how often tracked actors reach BrDbModelRender (REC2_TRACE_WHEELS). */
 br_actor* gRec2_tracked_actors[128];
 int gRec2_tracked_hits[128];
@@ -22,6 +23,7 @@ float gRec2_track_mm[128][6];
 int gRec2_tri_counter;
 int gRec2_bad_counter;
 int gRec2_tracked_bad[128];
+#endif
 
 // FUNCTION: CARMA2_HW 0x00521890
 void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material* material, void* render_data, br_uint_8 style, int on_screen, int use_custom) {
@@ -33,6 +35,7 @@ void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material
         { BR_NULL_TOKEN },
     };
 
+#ifndef REC2_MATCHING
     {
         int trace_i;
 
@@ -42,6 +45,7 @@ void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material
             }
         }
     }
+#endif
     v1db.model_to_screen_valid = 0;
     if (use_custom && (model->flags & BR_MODF_CUSTOM)) {
         model->custom(actor, model, material, render_data, style, on_screen);
@@ -73,6 +77,9 @@ void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material
         }
     }
     if (v1db.bounds_call == NULL) {
+#ifdef REC2_MATCHING
+        RenderStyleCalls[style](actor, model, material, render_data, style, on_screen);
+#else
         int trace_before = gRec2_tri_counter;
         int trace_k;
 
@@ -93,6 +100,7 @@ void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material
                 gRec2_tracked_bad[trace_i] += gRec2_bad_counter - trace_bad;
             }
         }
+#endif
     } else {
         char bounds_buffer[2 * sizeof(br_vector2)];
         br_int_32 r;

@@ -2510,8 +2510,9 @@ void C2_HOOK_CDECL FUN_10007140(void) {
         } else if (gINT_1001bba4 == 2) {
             if (gCount_queued_vertices == 6) {
                 int i;
-                REC2_DBG_FLUSH("six-fan");
                 WORD fan[4] = { 0 };
+
+                REC2_DBG_FLUSH("six-fan");
 
                 for (i = 0; i < gCount_queued_vertices; i++) {
                     if (gQueued_vertices[i].tu > 1.5f) {
