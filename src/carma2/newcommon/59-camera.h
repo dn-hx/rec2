@@ -4,6 +4,13 @@
 #include "c2_hooks.h"
 #include "rec2_types.h"
 
+/* Incident camera data read from the pipe: pointers are pipe handles in the record and full pointers here */
+typedef struct {
+    void* ptr0;
+    void* ptr1;
+    br_vector3 vec;
+} tIncident_data;
+
 extern int gCamera_frozen;
 extern br_actor* gPed_actor;
 
@@ -87,7 +94,7 @@ extern void C2_HOOK_FASTCALL GetAverageGridPosition(tRace_info* pThe_race);
 // MouseClickInActionReplay
 
 
-extern int C2_HOOK_FASTCALL GetNextIncident(tS32 pOffset, tS32* pMode, br_scalar* pTowards, undefined4* pData, tS32* pTime);
+extern int C2_HOOK_FASTCALL GetNextIncident(tS32 pOffset, tS32* pMode, br_scalar* pTowards, tIncident_data* pData, tS32* pTime);
 extern void C2_HOOK_FASTCALL PointCamera(br_vector3* pPos, br_matrix34* pMat);
 
 #endif // GUARD_59_CAMERA_H

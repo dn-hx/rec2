@@ -834,7 +834,7 @@ void C2_HOOK_FASTCALL CameraBugFix(tCar_spec* pCar, tU32 pTime) {
 extern int gCamera_incident_flag;
 extern int gCamera_incident_mode;
 extern int gCamera_incident_direction;
-extern tU32 gIncident_car_data[4];
+extern tIncident_data gIncident_car_data;
 extern br_scalar gIncident_towards;
 extern tS32 gIncident_time;
 extern tS32 gIncident_camera_stack;
@@ -871,7 +871,7 @@ int C2_HOOK_FASTCALL IncidentCam(tCar_spec* pCar, tU32 pTime) {
     br_scalar d;
     br_scalar ts;
     tU32 time_returned;
-    undefined4 scan_data[4];
+    tIncident_data scan_data;
     tS32 mode2;
     br_scalar towards2;
     tS32 time2;
@@ -887,14 +887,14 @@ int C2_HOOK_FASTCALL IncidentCam(tCar_spec* pCar, tU32 pTime) {
     gPed_actor = NULL;
     scan_index = 0;
     if (gCamera_incident_mode == 3) {
-        if (GetNextIncident(-1, &gCamera_incident_mode, &gIncident_towards, gIncident_car_data, &gIncident_time) == 0) {
+        if (GetNextIncident(-1, &gCamera_incident_mode, &gIncident_towards, &gIncident_car_data, &gIncident_time) == 0) {
             gCamera_incident_mode = 3;
         } else if (gIncident_time < 0 && ARGetReplayDirection() >= 0) {
             gCamera_incident_mode = 3;
         } else if (abs(gIncident_time) > 2500) {
             gCamera_incident_mode = 3;
         } else {
-            if (GetNextIncident(abs(gIncident_time), &mode2, &towards2, scan_data, &time2) != 0) {
+            if (GetNextIncident(abs(gIncident_time), &mode2, &towards2, &scan_data, &time2) != 0) {
                 do {
                     if (++scan_index > 10) {
                         break;
@@ -904,14 +904,11 @@ int C2_HOOK_FASTCALL IncidentCam(tCar_spec* pCar, tU32 pTime) {
                     }
                     if (mode2 < gCamera_incident_mode || (mode2 == gCamera_incident_mode && gIncident_towards <= towards2)) {
                         gCamera_incident_mode = mode2;
-                        gIncident_car_data[0] = scan_data[0];
-                        gIncident_car_data[1] = scan_data[1];
-                        gIncident_car_data[2] = scan_data[2];
-                        gIncident_car_data[3] = scan_data[3];
+                        gIncident_car_data = scan_data;
                         gIncident_towards = towards2;
                         gIncident_time = time2;
                     }
-                } while (GetNextIncident(abs(time2), &mode2, &towards2, scan_data, &time2) != 0);
+                } while (GetNextIncident(abs(time2), &mode2, &towards2, &scan_data, &time2) != 0);
             }
             if (abs(gIncident_time) > 2500) {
                 gCamera_incident_mode = 3;
@@ -925,8 +922,8 @@ int C2_HOOK_FASTCALL IncidentCam(tCar_spec* pCar, tU32 pTime) {
                 ScanCarsPositions(pCar, &pCar->pos, 100000.f, 0xffffffff, abs(gIncident_time), &scan_pos, &time_returned);
                 BrVector3Sub(&tv, &scan_pos, &pCar->pos);
                 if (time_returned != 0 && BrVector3LengthSquared(&tv) < 102.91955471539592) {
-                    BrVector3Sub(&tv, &scan_pos, (br_vector3*)gIncident_car_data);
-                    tv.v[1] = scan_pos.v[1] - -2.0f - ((br_vector3*)gIncident_car_data)->v[1];
+                    BrVector3Sub(&tv, &scan_pos, &gIncident_car_data.vec);
+                    tv.v[1] = scan_pos.v[1] - -2.0f - gIncident_car_data.vec.v[1];
                     BrVector3Normalise(&tv, &tv);
                     BrVector3Scale(&tv, &tv, 2.f);
                     BrVector3Set(&vertical, 0.f, 1.f, 0.f);
@@ -961,7 +958,7 @@ lab_fc76:
     }
     if (gCamera_incident_mode != 0) {
         if (gCamera_incident_mode == 1) {
-            car2 = (tCar_spec*)gIncident_car_data[0];
+            car2 = (tCar_spec*)gIncident_car_data.ptr0;
             BrVector3Sub(&tv, &car2->pos, &pCar->pos);
             tv.v[1] = 0.f;
             BrVector3Normalise(&tv, &tv);
@@ -1009,8 +1006,8 @@ lab_fc76:
         }
     } else {
         BrVector3Copy(&old_cam_pos, &gCamera->t.t.translate.t);
-        ped_actor = (br_actor*)gIncident_car_data[0];
-        murderer = (br_actor*)gIncident_car_data[1];
+        ped_actor = (br_actor*)gIncident_car_data.ptr0;
+        murderer = (br_actor*)gIncident_car_data.ptr1;
         gPed_actor = ped_actor;
         XZToColumnXZ(&col_x, &col_z, murderer->t.t.translate.t.v[0], murderer->t.t.translate.t.v[2], &gProgram_state.track_spec);
         if (gProgram_state.track_spec.columns[col_z][col_x].actor_0x0 == murderer->parent) {
@@ -1020,7 +1017,7 @@ lab_fc76:
             removed = 0;
         }
         BrVector3Copy(&cam1, &ped_actor->t.t.translate.t);
-        gIncident_car_data[1] = (tU32)pCar->car_master_actor;
+        gIncident_car_data.ptr1 = pCar->car_master_actor;
         if (pCar->car_master_actor != NULL) {
             BrVector3Copy(&camP, &pCar->pos);
         } else if (pCar->car_master_actor->model != NULL) {
@@ -1048,7 +1045,7 @@ lab_fc76:
             CollideCamera2(&cam1, &gCamera->t.t.translate.t, NULL, 1, NULL);
         }
         PointCamera(&cam1, m2);
-        BrVector3Sub(&tv, &gCamera->t.t.translate.t, &((br_actor*)gIncident_car_data[1])->t.t.translate.t);
+        BrVector3Sub(&tv, &gCamera->t.t.translate.t, &((br_actor*)gIncident_car_data.ptr1)->t.t.translate.t);
         ts = BrVector3LengthSquared(&tv);
         if (abs((tS32)GetTotalTime() - gIncident_time) > 2500) {
             gCamera_incident_mode = 3;
@@ -1057,8 +1054,8 @@ lab_fc76:
             if (ts >= 25.f) {
                 gCamera_incident_mode = 3;
             } else {
-                BrVector3Sub(&dir, &gCamera->t.t.translate.t, &((br_actor*)gIncident_car_data[1])->t.t.translate.t);
-                FindFace(&((br_actor*)gIncident_car_data[1])->t.t.translate.t, &dir, &nor, &d, &material);
+                BrVector3Sub(&dir, &gCamera->t.t.translate.t, &((br_actor*)gIncident_car_data.ptr1)->t.t.translate.t);
+                FindFace(&((br_actor*)gIncident_car_data.ptr1)->t.t.translate.t, &dir, &nor, &d, &material);
                 if (d < 1.f) {
                     gCamera_incident_mode = 3;
                 }
@@ -1066,7 +1063,7 @@ lab_fc76:
         }
         if (removed) {
             XZToColumnXZ(&col_x, &col_z, murderer->t.t.translate.t.v[0], murderer->t.t.translate.t.v[2], &gProgram_state.track_spec);
-            BrActorAdd(gProgram_state.track_spec.columns[col_z][col_x].actor_0x0, (br_actor*)gIncident_car_data[1]);
+            BrActorAdd(gProgram_state.track_spec.columns[col_z][col_x].actor_0x0, (br_actor*)gIncident_car_data.ptr1);
         }
         tv.v[0] = cam1.v[0] - gCamera->t.t.translate.t.v[0];
         tv.v[2] = cam1.v[2] - gCamera->t.t.translate.t.v[2];
@@ -2133,7 +2130,7 @@ void C2_HOOK_FASTCALL GetAverageGridPosition(tRace_info* pThe_race) {
 }
 
 // GLOBAL: CARMA2_HW 0x006792a0
-tU32 gIncident_car_data[4];
+tIncident_data gIncident_car_data;
 
 // GLOBAL: CARMA2_HW 0x006792b0
 br_scalar gIncident_towards;
@@ -2158,7 +2155,7 @@ tU8* gPipe_car_state_chunk;
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004c6c90
-int C2_HOOK_FASTCALL GetNextIncident(tS32 pOffset, tS32* pMode, br_scalar* pTowards, undefined4* pData, tS32* pTime) {
+int C2_HOOK_FASTCALL GetNextIncident(tS32 pOffset, tS32* pMode, br_scalar* pTowards, tIncident_data* pData, tS32* pTime) {
     tU8* temp_ptr;
 
     temp_ptr = ARGetPipePlayPtr();
@@ -2176,14 +2173,14 @@ int C2_HOOK_FASTCALL GetNextIncident(tS32 pOffset, tS32* pMode, br_scalar* pTowa
         switch (*pMode) {
         case 0:
             {
-                tPedestrian* ped = *(tPedestrian**)(gPipe_car_state_chunk + 8);
+                tPedestrian* ped = (tPedestrian*)PipeHandleValue(*(tU32*)(gPipe_car_state_chunk + 8));
                 br_actor* actor = GetCharacterActorPtr(ped->character);
 
-                pData[0] = (undefined4)(uintptr_t)actor;
+                pData->ptr0 = actor;
                 if (actor == NULL) {
                     gTrigger_time = 0;
                 }
-                pData[1] = *(undefined4*)(gPipe_car_state_chunk + 0xc);
+                pData->ptr1 = (void*)PipeHandleValue(*(tU32*)(gPipe_car_state_chunk + 0xc));
             }
             break;
         case 1:
@@ -2196,16 +2193,12 @@ int C2_HOOK_FASTCALL GetNextIncident(tS32 pOffset, tS32* pMode, br_scalar* pTowa
                 } else {
                     car = GetCarSpec(car_id >> 8, car_id & 0xff);
                 }
-                pData[0] = (undefined4)(uintptr_t)car;
-                pData[1] = *(undefined4*)(gPipe_car_state_chunk + 0xc);
-                pData[2] = *(undefined4*)(gPipe_car_state_chunk + 0x10);
-                pData[3] = *(undefined4*)(gPipe_car_state_chunk + 0x14);
+                pData->ptr0 = car;
+                memcpy(&pData->vec, gPipe_car_state_chunk + 0xc, sizeof(br_vector3));
             }
             break;
         case 2:
-            pData[0] = *(undefined4*)(gPipe_car_state_chunk + 8);
-            pData[1] = *(undefined4*)(gPipe_car_state_chunk + 0xc);
-            pData[2] = *(undefined4*)(gPipe_car_state_chunk + 0x10);
+            memcpy(&pData->vec, gPipe_car_state_chunk + 8, sizeof(br_vector3));
             break;
         default:
             break;
