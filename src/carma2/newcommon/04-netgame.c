@@ -2570,38 +2570,36 @@ extern int gNumber_of_icons;
 
 // FUNCTION: CARMA2_HW 0x004def00
 void C2_HOOK_FASTCALL LoseAllLocalPowerups(tCar_spec* pCar) {
-    int powerup_address;
-    int message_address;
+    tPowerup* powerup_address;
+    char* message_address;
     tU32 total_time;
     int* active_powerup;
-    int* picked_up_powerup;
-    int powerup_offset;
+    tHeadup_icon* picked_up_powerup;
     int i;
     int j;
 
     if (((pCar != NULL) && (pCar->driver == eDriver_local_human)) && (i = 0, 0 < gNumber_of_powerups)) {
-        powerup_offset = 0;
         active_powerup = pCar->powerups;
         do {
-            if ((*active_powerup != 0) && (powerup_address = (int)((char*)gPowerup_array + powerup_offset), (((tPowerup*)powerup_address)->net_type & 1) == 0)) {
-                if (((tPowerup*)powerup_address)->got_time != 0 && ((tPowerup*)powerup_address)->lose_proc != NULL) {
-                    ((tPowerup*)powerup_address)->lose_proc((tPowerup*)powerup_address, ((tPowerup*)powerup_address)->car);
+            if ((*active_powerup != 0) && (powerup_address = &gPowerup_array[i], (powerup_address->net_type & 1) == 0)) {
+                if (powerup_address->got_time != 0 && powerup_address->lose_proc != NULL) {
+                    powerup_address->lose_proc(powerup_address, powerup_address->car);
                 }
-                if (((tPowerup*)powerup_address)->net_type & 0x80) {
-                    PipeSinglePowerupLose((tPowerup*)powerup_address, ((tPowerup*)powerup_address)->car);
+                if (powerup_address->net_type & 0x80) {
+                    PipeSinglePowerupLose(powerup_address, powerup_address->car);
                 }
                 if (gNet_mode != 0) {
-                    message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+                    message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
                     *(int*)(message_address + 0x28) = 2;
                     *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
-                    *(int*)(message_address + 0x20) = (powerup_address - (int)gPowerup_array) / 0xac;
+                    *(int*)(message_address + 0x20) = (powerup_address - gPowerup_array);
                     NetGuaranteedSendMessageToAllPlayers(gCurrent_net_game, (tNet_message*)message_address, 0);
                 }
-                gProgram_state.current_car.powerups[(powerup_address - (int)gPowerup_array) / 0xac] = 0;
-                if (((tPowerup*)powerup_address)->initial_value == 0 && (j = 0, 0 < gNumber_of_icons)) {
-                    picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+                gProgram_state.current_car.powerups[(powerup_address - gPowerup_array)] = 0;
+                if (powerup_address->initial_value == 0 && (j = 0, 0 < gNumber_of_icons)) {
+                    picked_up_powerup = &gPickedup_powerups[0];
                     while (j < gNumber_of_icons) {
-                        if (powerup_address == *picked_up_powerup) {
+                        if (powerup_address == picked_up_powerup->powerup) {
                             gPickedup_powerups[j].fizzle_stage = 3;
                             gPickedup_powerups[j].fizzle_direction = -1;
                             total_time = GetTotalTime();
@@ -2609,14 +2607,13 @@ void C2_HOOK_FASTCALL LoseAllLocalPowerups(tCar_spec* pCar) {
                             break;
                         }
                         j++;
-                        picked_up_powerup += 5;
+                        picked_up_powerup++;
                     }
                 }
-                ((tPowerup*)powerup_address)->got_time = 0;
+                powerup_address->got_time = 0;
             }
             i++;
             active_powerup++;
-            powerup_offset += 0xac;
         } while (i < gNumber_of_powerups);
     }
 }

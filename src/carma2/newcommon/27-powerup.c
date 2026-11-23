@@ -1407,8 +1407,8 @@ int C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage,
     int index;
     int i;
     int flag;
-    int message_address;
-    int* picked_up_powerup;
+    char* message_address;
+    tHeadup_icon* picked_up_powerup;
     int* pInventory;
     tPowerup* powerup;
     tPowerup* old_powerup;
@@ -1498,7 +1498,7 @@ int C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage,
                     PipeSinglePowerupLose(old_powerup, old_powerup->car);
                 }
                 if (gNet_mode != 0) {
-                    message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+                    message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
                     *(int*)(message_address + 0x28) = 2;
                     *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
                     *(int*)(message_address + 0x20) = old_powerup - gPowerup_array;
@@ -1506,9 +1506,9 @@ int C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage,
                 }
                 gProgram_state.current_car.powerups[old_powerup - gPowerup_array] = 0;
                 if (old_powerup->initial_value == 0 && (i = 0, 0 < gNumber_of_icons)) {
-                    picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+                    picked_up_powerup = &gPickedup_powerups[0];
                     while (i < gNumber_of_icons) {
-                        if (old_powerup == (tPowerup*)*picked_up_powerup) {
+                        if (old_powerup == picked_up_powerup->powerup) {
                             gPickedup_powerups[i].fizzle_stage = 3;
                             gPickedup_powerups[i].fizzle_direction = -1;
                             total_time = GetTotalTime();
@@ -1516,7 +1516,7 @@ int C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage,
                             break;
                         }
                         i++;
-                        picked_up_powerup += 5;
+                        picked_up_powerup++;
                     }
                 }
                 old_powerup->got_time = 0;
@@ -1565,9 +1565,8 @@ int C2_HOOK_FASTCALL GotPowerupX(tCar_spec* pCar, int pIndex, int pArg3, int pMe
     tPowerup* newpowerup;
     char* p;
     int i;
-    int powerup_address;
-    int powerup_offset;
-    int message_address;
+    tPowerup* powerup_address;
+    char* message_address;
     tU32 lose_time;
 
     index = pIndex;
@@ -1613,32 +1612,30 @@ reset:
 after_reset:
     powerup->current_value = -1;
     if (i = 0, 0 < gNumber_of_powerups) {
-        powerup_offset = 0;
         do {
-            powerup_address = (int)((char*)gPowerup_array + powerup_offset);
-            if (powerup != (tPowerup*)powerup_address && ((tPowerup*)powerup_address)->got_time != 0
-                    && (*(unsigned short*)&((tPowerup*)powerup_address)->group_inclusion & *(unsigned short*)&powerup->group_inclusion) != 0) {
-                if (((tPowerup*)powerup_address)->lose_proc != NULL) {
-                    ((tPowerup*)powerup_address)->lose_proc((tPowerup*)powerup_address, ((tPowerup*)powerup_address)->car);
+            powerup_address = &gPowerup_array[i];
+            if (powerup != powerup_address && powerup_address->got_time != 0
+                    && (*(unsigned short*)&powerup_address->group_inclusion & *(unsigned short*)&powerup->group_inclusion) != 0) {
+                if (powerup_address->lose_proc != NULL) {
+                    powerup_address->lose_proc(powerup_address, powerup_address->car);
                 }
-                if (((tPowerup*)powerup_address)->net_type & 0x80) {
-                    PipeSinglePowerupLose((tPowerup*)powerup_address, ((tPowerup*)powerup_address)->car);
+                if (powerup_address->net_type & 0x80) {
+                    PipeSinglePowerupLose(powerup_address, powerup_address->car);
                 }
                 if (gNet_mode != 0) {
-                    message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+                    message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
                     *(int*)(message_address + 0x28) = 2;
                     *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
-                    *(int*)(message_address + 0x20) = (powerup_address - (int)gPowerup_array) / 0xac;
+                    *(int*)(message_address + 0x20) = (powerup_address - gPowerup_array);
                     NetGuaranteedSendMessageToAllPlayers(gCurrent_net_game, (tNet_message*)message_address, 0);
                 }
-                gProgram_state.current_car.powerups[(powerup_address - (int)gPowerup_array) / 0xac] = 0;
-                if (((tPowerup*)powerup_address)->initial_value == 0) {
-                    QueueIconGoing((tPowerup*)powerup_address, gPickedup_powerups, &gNumber_of_icons);
+                gProgram_state.current_car.powerups[(powerup_address - gPowerup_array)] = 0;
+                if (powerup_address->initial_value == 0) {
+                    QueueIconGoing(powerup_address, gPickedup_powerups, &gNumber_of_icons);
                 }
-                ((tPowerup*)powerup_address)->got_time = 0;
+                powerup_address->got_time = 0;
             }
             i++;
-            powerup_offset += 0xac;
         } while (i < gNumber_of_powerups);
     }
     if (gNet_mode != 0 && powerup->got_proc == GotTimeOrPower) {
@@ -1697,7 +1694,7 @@ after_reset:
         PratcamEvent(newpowerup->prat_cam_event);
     }
     if (gNet_mode != 0 && pArg3 != 0 && old_index == index && !bVar1 && newpowerup->got_proc != RepulseOpponents) {
-        message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+        message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
         *(int*)(message_address + 0x28) = 0;
         *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
         *(int*)(message_address + 0x20) = index;
@@ -2902,8 +2899,8 @@ void C2_HOOK_FASTCALL LosePowerupX(tPowerup* pPowerup, int pArg2) {
     extern int gNumber_of_icons;
     extern tPlayer_ID gLocal_net_ID;
     int i;
-    int message_address;
-    int* picked_up_powerup;
+    char* message_address;
+    tHeadup_icon* picked_up_powerup;
     tU32 total_time;
 
     if (pPowerup->got_time != 0 && pPowerup->lose_proc != NULL) {
@@ -2913,7 +2910,7 @@ void C2_HOOK_FASTCALL LosePowerupX(tPowerup* pPowerup, int pArg2) {
         PipeSinglePowerupLose(pPowerup, pPowerup->car);
     }
     if (gNet_mode != 0) {
-        message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+        message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
         *(int*)(message_address + 0x28) = 2;
         *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
         *(int*)(message_address + 0x20) = pPowerup - gPowerup_array;
@@ -2921,9 +2918,9 @@ void C2_HOOK_FASTCALL LosePowerupX(tPowerup* pPowerup, int pArg2) {
     }
     gProgram_state.current_car.powerups[pPowerup - gPowerup_array] = 0;
     if (pPowerup->initial_value == 0 && (i = 0, 0 < gNumber_of_icons)) {
-        picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+        picked_up_powerup = &gPickedup_powerups[0];
         while (i < gNumber_of_icons) {
-            if (pPowerup == (tPowerup*)*picked_up_powerup) {
+            if (pPowerup == picked_up_powerup->powerup) {
                 gPickedup_powerups[i].fizzle_stage = 3;
                 gPickedup_powerups[i].fizzle_direction = -1;
                 total_time = GetTotalTime();
@@ -2931,7 +2928,7 @@ void C2_HOOK_FASTCALL LosePowerupX(tPowerup* pPowerup, int pArg2) {
                 break;
             }
             i++;
-            picked_up_powerup += 5;
+            picked_up_powerup++;
         }
     }
     pPowerup->got_time = 0;
@@ -2945,8 +2942,8 @@ __inline static void C2_HOOK_FASTCALL LosePowerup(tPowerup* pPowerup) {
     extern int gNumber_of_icons;
     extern tPlayer_ID gLocal_net_ID;
     int i;
-    int message_address;
-    int* picked_up_powerup;
+    char* message_address;
+    tHeadup_icon* picked_up_powerup;
     tU32 total_time;
 
     if (pPowerup->lose_proc != NULL) {
@@ -2956,7 +2953,7 @@ __inline static void C2_HOOK_FASTCALL LosePowerup(tPowerup* pPowerup) {
         PipeSinglePowerupLose(pPowerup, pPowerup->car);
     }
     if (gNet_mode != 0) {
-        message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+        message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
         *(int*)(message_address + 0x28) = 2;
         *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
         *(int*)(message_address + 0x20) = pPowerup - gPowerup_array;
@@ -2964,9 +2961,9 @@ __inline static void C2_HOOK_FASTCALL LosePowerup(tPowerup* pPowerup) {
     }
     gProgram_state.current_car.powerups[pPowerup - gPowerup_array] = 0;
     if (pPowerup->initial_value == 0 && (i = 0, 0 < gNumber_of_icons)) {
-        picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+        picked_up_powerup = &gPickedup_powerups[0];
         while (i < gNumber_of_icons) {
-            if (pPowerup == (tPowerup*)*picked_up_powerup) {
+            if (pPowerup == picked_up_powerup->powerup) {
                 gPickedup_powerups[i].fizzle_stage = 3;
                 gPickedup_powerups[i].fizzle_direction = -1;
                 total_time = GetTotalTime();
@@ -2974,7 +2971,7 @@ __inline static void C2_HOOK_FASTCALL LosePowerup(tPowerup* pPowerup) {
                 break;
             }
             i++;
-            picked_up_powerup += 5;
+            picked_up_powerup++;
         }
     }
     pPowerup->got_time = 0;
@@ -2999,8 +2996,8 @@ void C2_HOOK_FASTCALL KeyboardPowerupFinished(tPowerup* pPowerup, int pSelect_ne
     extern tPlayer_ID gLocal_net_ID;
     int i;
     int old_selected;
-    int message_address;
-    int* picked_up_powerup;
+    char* message_address;
+    tHeadup_icon* picked_up_powerup;
     int* pInventory;
     tU32 total_time;
 
@@ -3012,7 +3009,7 @@ void C2_HOOK_FASTCALL KeyboardPowerupFinished(tPowerup* pPowerup, int pSelect_ne
             PipeSinglePowerupLose(pPowerup, pPowerup->car);
         }
         if (gNet_mode != 0) {
-            message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+            message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
             *(int*)(message_address + 0x28) = 2;
             *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
             *(int*)(message_address + 0x20) = pPowerup - gPowerup_array;
@@ -3020,9 +3017,9 @@ void C2_HOOK_FASTCALL KeyboardPowerupFinished(tPowerup* pPowerup, int pSelect_ne
         }
         gProgram_state.current_car.powerups[pPowerup - gPowerup_array] = 0;
         if (pPowerup->initial_value == 0 && (i = 0, 0 < gNumber_of_icons)) {
-            picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+            picked_up_powerup = &gPickedup_powerups[0];
             while (i < gNumber_of_icons) {
-                if (pPowerup == (tPowerup*)*picked_up_powerup) {
+                if (pPowerup == picked_up_powerup->powerup) {
                     gPickedup_powerups[i].fizzle_stage = 3;
                     gPickedup_powerups[i].fizzle_direction = -1;
                     total_time = GetTotalTime();
@@ -3030,7 +3027,7 @@ void C2_HOOK_FASTCALL KeyboardPowerupFinished(tPowerup* pPowerup, int pSelect_ne
                     break;
                 }
                 i++;
-                picked_up_powerup += 5;
+                picked_up_powerup++;
             }
         }
         pPowerup->got_time = 0;
@@ -5614,9 +5611,9 @@ int C2_HOOK_FASTCALL PowerupCancel(tPowerup* pPowerup, tCar_spec* pCar) {
     int i;
     int j;
     int any;
-    int message_address;
+    char* message_address;
     tU32 total_time;
-    int* picked_up_powerup;
+    tHeadup_icon* picked_up_powerup;
     tPowerup* powerup;
     tPowerup* tailp;
 
@@ -5633,7 +5630,7 @@ int C2_HOOK_FASTCALL PowerupCancel(tPowerup* pPowerup, tCar_spec* pCar) {
                 PipeSinglePowerupLose(powerup, powerup->car);
             }
             if (gNet_mode != 0) {
-                message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+                message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
                 *(int*)(message_address + 0x28) = 2;
                 *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
                 *(int*)(message_address + 0x20) = powerup - gPowerup_array;
@@ -5641,9 +5638,9 @@ int C2_HOOK_FASTCALL PowerupCancel(tPowerup* pPowerup, tCar_spec* pCar) {
             }
             gProgram_state.current_car.powerups[powerup - gPowerup_array] = 0;
             if (powerup->initial_value == 0 && (j = 0, 0 < gNumber_of_icons)) {
-                picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+                picked_up_powerup = &gPickedup_powerups[0];
                 while (j < gNumber_of_icons) {
-                    if (powerup == (tPowerup*)*picked_up_powerup) {
+                    if (powerup == picked_up_powerup->powerup) {
                         gPickedup_powerups[j].fizzle_stage = 3;
                         gPickedup_powerups[j].fizzle_direction = -1;
                         total_time = GetTotalTime();
@@ -5651,7 +5648,7 @@ int C2_HOOK_FASTCALL PowerupCancel(tPowerup* pPowerup, tCar_spec* pCar) {
                         break;
                     }
                     j++;
-                    picked_up_powerup += 5;
+                    picked_up_powerup++;
                 }
             }
             powerup->got_time = 0;
@@ -5679,7 +5676,7 @@ int C2_HOOK_FASTCALL PowerupCancel(tPowerup* pPowerup, tCar_spec* pCar) {
             PipeSinglePowerupLose(tailp, tailp->car);
         }
         if (gNet_mode != 0) {
-            message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+            message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
             *(int*)(message_address + 0x28) = 2;
             *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
             *(int*)(message_address + 0x20) = tailp - gPowerup_array;
@@ -5687,9 +5684,9 @@ int C2_HOOK_FASTCALL PowerupCancel(tPowerup* pPowerup, tCar_spec* pCar) {
         }
         gProgram_state.current_car.powerups[tailp - gPowerup_array] = 0;
         if (tailp->initial_value == 0 && (j = 0, 0 < gNumber_of_icons)) {
-            picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+            picked_up_powerup = &gPickedup_powerups[0];
             while (j < gNumber_of_icons) {
-                if (tailp == (tPowerup*)*picked_up_powerup) {
+                if (tailp == picked_up_powerup->powerup) {
                     gPickedup_powerups[j].fizzle_stage = 3;
                     gPickedup_powerups[j].fizzle_direction = -1;
                     total_time = GetTotalTime();
@@ -5697,7 +5694,7 @@ int C2_HOOK_FASTCALL PowerupCancel(tPowerup* pPowerup, tCar_spec* pCar) {
                     break;
                 }
                 j++;
-                picked_up_powerup += 5;
+                picked_up_powerup++;
             }
         }
         tailp->got_time = 0;
@@ -5757,9 +5754,9 @@ int C2_HOOK_FASTCALL GrowATail(tPowerup* pPowerup, tCar_spec* pCar) {
 // FUNCTION: CARMA2_HW 0x004e04c0
 int C2_HOOK_FASTCALL CutOffTail(tPowerup* pPowerup, tCar_spec* pCar) {
     int i;
-    int message_address;
+    char* message_address;
     tU32 total_time;
-    int* picked_up_powerup;
+    tHeadup_icon* picked_up_powerup;
     tPowerup* tailp;
 
     if (gMutant_tail_state == 2) {
@@ -5778,7 +5775,7 @@ int C2_HOOK_FASTCALL CutOffTail(tPowerup* pPowerup, tCar_spec* pCar) {
             PipeSinglePowerupLose(tailp, tailp->car);
         }
         if (gNet_mode != 0) {
-            message_address = (int)NetBuildGuaranteedMessage(0x16, 0);
+            message_address = (char*)NetBuildGuaranteedMessage(0x16, 0);
             *(int*)(message_address + 0x28) = 2;
             *(tPlayer_ID*)(message_address + 0x1c) = gLocal_net_ID;
             *(int*)(message_address + 0x20) = tailp - gPowerup_array;
@@ -5786,9 +5783,9 @@ int C2_HOOK_FASTCALL CutOffTail(tPowerup* pPowerup, tCar_spec* pCar) {
         }
         gProgram_state.current_car.powerups[tailp - gPowerup_array] = 0;
         if (tailp->initial_value == 0 && (i = 0, 0 < gNumber_of_icons)) {
-            picked_up_powerup = (int*)&gPickedup_powerups[0].powerup;
+            picked_up_powerup = &gPickedup_powerups[0];
             while (i < gNumber_of_icons) {
-                if (tailp == (tPowerup*)*picked_up_powerup) {
+                if (tailp == picked_up_powerup->powerup) {
                     gPickedup_powerups[i].fizzle_stage = 3;
                     gPickedup_powerups[i].fizzle_direction = -1;
                     total_time = GetTotalTime();
@@ -5796,7 +5793,7 @@ int C2_HOOK_FASTCALL CutOffTail(tPowerup* pPowerup, tCar_spec* pCar) {
                     break;
                 }
                 i++;
-                picked_up_powerup += 5;
+                picked_up_powerup++;
             }
         }
         tailp->got_time = 0;
