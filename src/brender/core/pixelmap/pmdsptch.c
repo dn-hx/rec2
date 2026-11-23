@@ -678,7 +678,7 @@ void C2_HOOK_CDECL BrPixelmapPaletteEntrySet(br_pixelmap* pm, br_int_32 index, b
     br_device_clut* clut;
 
     CheckDispatch((br_device_pixelmap*)pm);
-    if (((br_device_pixelmap*)pm)->dispatch->_query((br_object*)pm, (br_uint_32 *)&clut, BRT_CLUT_O) != 0) {
+    if (((br_device_pixelmap*)pm)->dispatch->_query((br_object*)pm, (br_value_slot*)&clut, BRT_CLUT_O) != 0) {
         return;
     }
     if (clut == NULL) {
@@ -692,7 +692,7 @@ void C2_HOOK_CDECL BrPixelmapPaletteEntrySetMany(br_pixelmap* pm, br_int_32 inde
     br_device_clut* clut;
 
     CheckDispatch((br_device_pixelmap*)pm);
-    if (((br_device_pixelmap*)pm)->dispatch->_query((br_object*)pm, (br_uint_32*)&clut, BRT_CLUT_O) != 0) {
+    if (((br_device_pixelmap*)pm)->dispatch->_query((br_object*)pm, (br_value_slot*)&clut, BRT_CLUT_O) != 0) {
         return;
     }
     if (clut == NULL) {

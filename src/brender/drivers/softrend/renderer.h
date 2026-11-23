@@ -19,7 +19,7 @@ size_t C2_HOOK_CDECL _M_br_soft_renderer_space(br_soft_renderer* self);
 
 br_tv_template* C2_HOOK_CDECL _M_br_soft_renderer_templateQuery(br_soft_renderer* self);
 
-br_error C2_HOOK_CDECL softrend_renderer_customPartsQuery(br_uint_32* pvalue, void** pextra, br_size_t* pextra_size, void*, br_tv_template_entry* tep);
+br_error C2_HOOK_CDECL softrend_renderer_customPartsQuery(br_value_slot* pvalue, void** pextra, br_size_t* pextra_size, void*, br_tv_template_entry* tep);
 
 br_size_t C2_HOOK_CDECL softrend_renderer_customPartsExtra(void* block, br_tv_template_entry* tep);
 

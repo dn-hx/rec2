@@ -41,7 +41,7 @@ static int TokenHoldsPointer(br_token pToken) {
 #endif
 
 // FUNCTION: CARMA2_HW 0x0052d780
-br_error C2_HOOK_CDECL BrTokenValueQuery(br_uint_32* pvalue, br_uint_32* extra, br_size_t extra_size, br_token t, void* block, br_tv_template* template) {
+br_error C2_HOOK_CDECL BrTokenValueQuery(br_value_slot* pvalue, br_uint_32* extra, br_size_t extra_size, br_token t, void* block, br_tv_template* template) {
     br_int_32 o;
     br_tv_template_entry* tep;
     br_token_value tv;
@@ -58,7 +58,8 @@ br_error C2_HOOK_CDECL BrTokenValueQuery(br_uint_32* pvalue, br_uint_32* extra, 
     if (tep != NULL) {
         r = ValueQuery(&tv, (void**)&extra, &extra_size, block, tep);
 #if defined(__LP64__) || defined(_WIN64)
-        /* Pointer-valued tokens (pointers, objects, vectors, matrices, strings, lists) fill a whole pointer */
+        /* R0.3: the 32-bit build must keep the plain u32 store (matching); on 64-bit pointer-valued tokens (pointers, objects,
+         * vectors, matrices, strings, lists) fill a whole br_value_slot. */
         if (TokenHoldsPointer(t)) {
             *(void**)pvalue = tv.v.p;
             return r;
@@ -210,7 +211,7 @@ br_error C2_HOOK_STDCALL ValueQuery(br_token_value* tv, void** pextra, br_size_t
         if (custp == NULL || custp->query == NULL) {
             return 0x1001;
         }
-        return custp->query(&tv->v.u32, pextra, pextra_size, block, tep);
+        return custp->query((br_value_slot*)&tv->v, pextra, pextra_size, block, tep);
     case 3:
         /* void* */
 #if defined(__LP64__) || defined(_WIN64)

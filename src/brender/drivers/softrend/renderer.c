@@ -108,10 +108,10 @@ const br_token RendererPartsTokens[] = {
 
 
 // FUNCTION: CARMA2_HW 0x00540940
-br_error C2_HOOK_CDECL softrend_renderer_customPartsQuery(br_uint_32* pvalue, void** pextra, br_size_t* pextra_size, void* block, br_tv_template_entry* tep) {
+br_error C2_HOOK_CDECL softrend_renderer_customPartsQuery(br_value_slot* pvalue, void** pextra, br_size_t* pextra_size, void* block, br_tv_template_entry* tep) {
     br_soft_renderer *self = block;
     int i;
-    br_uint_32 dummy;
+    br_value_slot dummy;
     br_error r;
     br_token **ppt = (br_token **) pextra;
 
@@ -160,7 +160,7 @@ br_size_t C2_HOOK_CDECL softrend_renderer_customPartsExtra(void* block, br_tv_te
 // FUNCTION: CARMA2_HW 0x00540a40
 br_renderer* C2_HOOK_STDCALL RendererSoftAllocate(br_device *dev, br_soft_renderer_facility *type, br_primitive_library *prims) {
     br_soft_renderer* self;
-    br_uint_32 m;
+    br_value_slot m;
 
     C2_HOOK_BUG_ON(sizeof(br_soft_renderer) != 0xf8ac);
     self = BrResAllocate(dev, sizeof(br_soft_renderer), BR_MEMORY_OBJECT_DATA);

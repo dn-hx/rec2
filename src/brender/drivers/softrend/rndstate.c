@@ -91,7 +91,7 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_partSetMany(br_soft_renderer* self, b
 }
 
 // FUNCTION: CARMA2_HW 0x005419c0
-br_error C2_HOOK_CDECL _M_br_soft_renderer_partQuery(br_soft_renderer* self, br_token part, br_int_32 index, br_uint_32* pvalue, br_token t) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_partQuery(br_soft_renderer* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_token t) {
     br_error r;
     soft_state_all* sp = &self->state;
     br_tv_template* tp;
@@ -110,7 +110,7 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_partQuery(br_soft_renderer* self, br_
 }
 
 // FUNCTION: CARMA2_HW 0x00541a60
-br_error C2_HOOK_CDECL _M_br_soft_renderer_partQueryBuffer(br_soft_renderer* self, br_token part, br_int_32 index, br_uint_32* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_partQueryBuffer(br_soft_renderer* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t) {
     br_error r;
     soft_state_all* sp = &self->state;
     br_tv_template* tp;

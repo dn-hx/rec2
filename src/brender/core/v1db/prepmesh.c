@@ -613,7 +613,7 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
 
         br_error r;
         br_geometry_stored *sg;
-        br_boolean b;
+        br_value_slot b;
         br_token_value tv[] = {
             { BRT_CAN_SHARE_B, { 1 } },
             { 0 },
@@ -629,7 +629,7 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
         if (r == 0 && sg != NULL) {
             model->stored = (br_object*)sg;
 
-            r = sg->dispatch->_query((br_object*)sg, (br_uint_32 *)&b, BRT_SHARED_B);
+            r = sg->dispatch->_query((br_object*)sg, &b, BRT_SHARED_B);
 
             if (r == 0 && !b) {
                 BrResFree(model->prepared);

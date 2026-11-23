@@ -168,7 +168,7 @@ void C2_HOOK_CDECL BrDbSceneRenderBegin(br_actor* world, br_actor* camera) {
     br_actor* a;
     int i;
     br_token vtos_type;
-    uintptr_t dummy; /* the query stores a full pointer for matrix tokens on 64-bit */
+    br_value_slot dummy;
 
     vtos_type = CameraToScreenMatrix4(&vtos, camera);
     v1db.renderer->dispatch->_partSet(v1db.renderer, BRT_MATRIX, 0, BRT_VIEW_TO_SCREEN_M4_F, (uintptr_t)&vtos);
@@ -192,7 +192,7 @@ void C2_HOOK_CDECL BrDbSceneRenderBegin(br_actor* world, br_actor* camera) {
     v1db.ttype = v1db.camera_path[i].transform_type;
     v1db.renderer->dispatch->_partSet(v1db.renderer, BRT_MATRIX, 0, BRT_MODEL_TO_VIEW_HINT_T, v1db.ttype != BR_TRANSFORM_MATRIX34 ? BRT_LENGTH_PRESERVING : BRT_NONE);
     v1db.renderer->dispatch->_modelInvert(v1db.renderer);
-    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, (br_uint_32*)&dummy, (br_uint_32*)&tfm, sizeof(tfm), BRT_MODEL_TO_VIEW_M34_F);
+    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, &dummy, (br_uint_32*)&tfm, sizeof(tfm), BRT_MODEL_TO_VIEW_M34_F);
     BrSetupLights(world, &tfm, v1db.ttype);
     BrSetupClipPlanes(world, &tfm, v1db.ttype, &vtos);
     BrSetupEnvironment(world, &tfm, v1db.ttype);

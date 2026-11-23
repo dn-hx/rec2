@@ -325,8 +325,8 @@ typedef struct {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*,br_uint_32*,br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*,br_uint_32*,br_uint_32*,br_size_t,br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*,br_value_slot*,br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*,br_value_slot*,br_uint_32*,br_size_t,br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*,br_token_value*,void*,br_size_t,br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*,br_size_t*,br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*,br_token_value*,br_size_t);

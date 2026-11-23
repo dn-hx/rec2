@@ -49,20 +49,20 @@ static br_uint_32 calculate_outcode(const br_vector4* v) {
 
 // FUNCTION: CARMA2_HW 0x005269f0
 void C2_HOOK_CDECL BrModelToScreenQuery(br_matrix4* dest) {
-    uintptr_t dummy; /* the query stores a full pointer for matrix tokens on 64-bit */
+    br_value_slot dummy;
     br_matrix4 v2s;
     br_matrix34 m2v;
 
-    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, (br_uint_32*)&dummy, (br_uint_32*)&v2s, sizeof(v2s), BRT_VIEW_TO_SCREEN_M4_F);
-    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, (br_uint_32*)&dummy, (br_uint_32*)&m2v, sizeof(m2v), BRT_MODEL_TO_VIEW_M34_F);
+    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, &dummy, (br_uint_32*)&v2s, sizeof(v2s), BRT_VIEW_TO_SCREEN_M4_F);
+    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, &dummy, (br_uint_32*)&m2v, sizeof(m2v), BRT_MODEL_TO_VIEW_M34_F);
     BrMatrix4Mul34(dest, &m2v, &v2s);
 }
 
 // FUNCTION: CARMA2_HW 0x00526a60
 void C2_HOOK_CDECL BrModelToViewQuery(br_matrix34* dest) {
-    uintptr_t dummy; /* the query stores a full pointer for matrix tokens on 64-bit */
+    br_value_slot dummy;
 
-    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, (br_uint_32*)&dummy, (br_uint_32*)dest, sizeof(*dest), BRT_MODEL_TO_VIEW_M34_F);
+    v1db.renderer->dispatch->_partQueryBuffer(v1db.renderer, BRT_MATRIX, 0, &dummy, (br_uint_32*)dest, sizeof(*dest), BRT_MODEL_TO_VIEW_M34_F);
 }
 
 // FUNCTION: CARMA2_HW 0x00526a90

@@ -24,9 +24,9 @@ br_error C2_HOOK_CDECL  C2_HOOK_CDECL _M_br_primitive_state_d3d_partSet(br_primi
 
 br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partSetMany(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_token_value* tv, br_int_32* pcount);
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQuery(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_uint_32* pvalue, br_token t);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQuery(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_token t);
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQueryBuffer(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_uint_32* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQueryBuffer(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t);
 
 br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQueryMany(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_token_value* tv, void* extra, br_size_t extra_size, br_int_32* pcount);
 

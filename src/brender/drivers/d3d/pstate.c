@@ -261,7 +261,7 @@ br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partSetMany(br_primitive_state_
 }
 
 // FUNCTION: D3D 0x10006cf0
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQuery(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_uint_32* pvalue, br_token t) {
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQuery(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_token t) {
     br_tv_template* tp = findTemplate(part);
 
     if (tp == NULL) {
@@ -271,7 +271,7 @@ br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQuery(br_primitive_state_d3
 }
 
 // FUNCTION: D3D 0x10006d30
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQueryBuffer(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_uint_32* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t) {
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQueryBuffer(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t) {
     br_tv_template* tp = findTemplate(part);
 
     if (tp == NULL) {

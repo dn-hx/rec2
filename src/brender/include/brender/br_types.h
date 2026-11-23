@@ -8,6 +8,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* One token-value slot: large enough for a pointer (32-bit on Win32, 64-bit on LP64). Query functions store values here.
+ * A macro, not a typedef: an extra typedef in this header flips MSVC5 register allocation in unrelated brender math
+ * functions (declaration lottery, measured 2026-11-23: 15 exact matches lost), a macro does not. */
+#define br_value_slot uintptr_t
+
 typedef int64_t br_int_64;
 typedef uint64_t br_uint_64;
 typedef int32_t br_int_32;
@@ -1743,8 +1748,8 @@ typedef struct br_object_container_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -1773,8 +1778,8 @@ typedef struct br_device_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -1808,8 +1813,8 @@ typedef struct br_object_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -1833,8 +1838,8 @@ typedef struct br_renderer_state_stored_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -1862,8 +1867,8 @@ typedef struct br_device_pixelmap_dispatch {                                    
     br_device* (C2_HOOK_CDECL*_device)(br_object*);                                                                             // @0x20
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);                                                                               // @0x24
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);                                                                 // @0x28
-    br_error (C2_HOOK_CDECL*_query)(br_object*, void*, br_token);                                                               // @0x2c
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);                                 // @0x30
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);                                                               // @0x2c
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);                                 // @0x30
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);                             // @0x34
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);                                           // @0x38
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);                                                 // @0x3c
@@ -1921,8 +1926,8 @@ typedef struct br_buffer_stored_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -1973,8 +1978,8 @@ typedef struct br_renderer_dispatch {
     br_device* (C2_HOOK_CDECL *_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL *_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL *_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL *_query)(br_object*, void*, br_token);
-    br_error (C2_HOOK_CDECL *_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL *_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL *_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL *_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL *_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL *_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -1996,8 +2001,8 @@ typedef struct br_renderer_dispatch {
     br_error (C2_HOOK_CDECL *_bufferStoredAvail)(br_renderer*, br_int_32*, br_token, br_token_value*);
     br_error (C2_HOOK_CDECL *_partSet)(br_renderer*, br_token, br_int_32, br_token, uintptr_t);
     br_error (C2_HOOK_CDECL *_partSetMany)(br_renderer*, br_token, br_int_32, br_token_value*, br_int_32*);
-    br_error (C2_HOOK_CDECL *_partQuery)(br_renderer*, br_token, br_int_32, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL *_partQueryBuffer)(br_renderer*, br_token, br_int_32, br_uint_32*, br_uint_32*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL *_partQuery)(br_renderer*, br_token, br_int_32, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL *_partQueryBuffer)(br_renderer*, br_token, br_int_32, br_value_slot*, br_uint_32*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL *_partQueryMany)(br_renderer*, br_token, br_int_32, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL *_partQueryManySize)(br_renderer*, br_token, br_int_32, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL *_partQueryAll)(br_renderer*, br_token, br_int_32, br_token_value*, br_size_t);
@@ -2044,8 +2049,8 @@ typedef struct br_geometry_stored_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2072,8 +2077,8 @@ struct br_geometry_v1_model_dispatch {
     br_device* (C2_HOOK_CDECL *_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL *_space)(br_object*);
     struct br_tv_template*  (C2_HOOK_CDECL *_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL *_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL *_queryBuffer)(br_object*, br_uint_32*, br_uint_32*, br_token);
+    br_error (C2_HOOK_CDECL *_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL *_queryBuffer)(br_object*, br_value_slot*, br_uint_32*, br_token);
     br_error (C2_HOOK_CDECL *_queryMany)(br_object*, br_token_value*, void*, size_t, br_int_32*);
     br_error (C2_HOOK_CDECL *_queryManySize)(br_object*, size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL *_queryAll)(br_object*, br_token_value*, size_t);
@@ -2101,8 +2106,8 @@ typedef struct br_geometry_v1_buckets_dispatch {
     br_device* (C2_HOOK_CDECL *_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL *_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL *_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL *_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL *_queryBuffer)(br_object*, br_uint_32*, br_uint_32* ,br_size_t, br_token);
+    br_error (C2_HOOK_CDECL *_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL *_queryBuffer)(br_object*, br_value_slot*, br_uint_32* ,br_size_t, br_token);
     br_error (C2_HOOK_CDECL *_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL *_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL *_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2194,8 +2199,8 @@ typedef struct br_device_clut_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2218,8 +2223,8 @@ typedef struct br_geometry_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2243,8 +2248,8 @@ typedef struct br_geometry_lighting_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2331,8 +2336,8 @@ typedef struct br_renderer_facility_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2368,8 +2373,8 @@ typedef struct br_output_facility_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, void*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2423,16 +2428,16 @@ typedef struct br_primitive_state_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
     br_error (C2_HOOK_CDECL*_queryAllSize)(br_object*, br_size_t*);
     br_error (C2_HOOK_CDECL*_partSet)(br_primitive_state*, br_token, br_int_32, br_token, uintptr_t);
     br_error (C2_HOOK_CDECL*_partSetMany)(br_primitive_state*, br_token, br_int_32, br_token_value*, br_int_32*);
-    br_error (C2_HOOK_CDECL*_partQuery)(br_primitive_state*, br_token, br_int_32, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_partQueryBuffer)(br_primitive_state*, br_token, br_int_32, br_uint_32*, br_uint_32*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_partQuery)(br_primitive_state*, br_token, br_int_32, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_partQueryBuffer)(br_primitive_state*, br_token, br_int_32, br_value_slot*, br_uint_32*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_partQueryMany)(br_primitive_state*, br_token, br_int_32, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_partQueryManySize)(br_primitive_state*, br_token, br_int_32, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_partQueryAll)(br_primitive_state*, br_token, br_int_32, br_token_value*, br_size_t);
@@ -2460,8 +2465,8 @@ typedef struct br_primitive_library_dispatch {
     br_device* (C2_HOOK_CDECL*_device)(br_object*);
     br_int_32 (C2_HOOK_CDECL*_space)(br_object*);
     br_tv_template* (C2_HOOK_CDECL*_templateQuery)(br_object*);
-    br_error (C2_HOOK_CDECL*_query)(br_object*, br_uint_32*, br_token);
-    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_uint_32*, void*, br_size_t, br_token);
+    br_error (C2_HOOK_CDECL*_query)(br_object*, br_value_slot*, br_token);
+    br_error (C2_HOOK_CDECL*_queryBuffer)(br_object*, br_value_slot*, void*, br_size_t, br_token);
     br_error (C2_HOOK_CDECL*_queryMany)(br_object*, br_token_value*, void*, br_size_t, br_int_32*);
     br_error (C2_HOOK_CDECL*_queryManySize)(br_object*, br_size_t*, br_token_value*);
     br_error (C2_HOOK_CDECL*_queryAll)(br_object*, br_token_value*, br_size_t);
@@ -2573,7 +2578,7 @@ typedef struct br_lexer {
     br_lexer_error_cbfn* error;
 } br_lexer;
 
-typedef br_error C2_HOOK_CDECL br_tv_custom_query_cbfn(br_uint_32*, void**, br_size_t*, void*, br_tv_template_entry*);
+typedef br_error C2_HOOK_CDECL br_tv_custom_query_cbfn(br_value_slot*, void**, br_size_t*, void*, br_tv_template_entry*);
 typedef br_error C2_HOOK_CDECL br_tv_custom_set_cbfn(void*, br_uint_32*, br_tv_template_entry*);
 typedef br_size_t C2_HOOK_CDECL br_tv_custom_extra_size_cbfn(void*, br_tv_template_entry*);
 typedef struct br_tv_custom {

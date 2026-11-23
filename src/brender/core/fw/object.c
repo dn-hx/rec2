@@ -3,13 +3,13 @@
 #include "tokenval.h"
 
 // FUNCTION: CARMA2_HW 0x0052d060
-br_error C2_HOOK_CDECL _M_br_object_query(br_object* self, br_uint_32* pvalue, br_token t) {
+br_error C2_HOOK_CDECL _M_br_object_query(br_object* self, br_value_slot* pvalue, br_token t) {
 
     return BrTokenValueQuery(pvalue, NULL, 0, t, self, self->dispatch->_templateQuery(self));
 }
 
 // FUNCTION: CARMA2_HW 0x0052d090
-br_error C2_HOOK_CDECL _M_br_object_queryBuffer(br_object* self, br_uint_32* pvalue, br_uint_32* buffer, br_size_t buffer_size, br_token t) {
+br_error C2_HOOK_CDECL _M_br_object_queryBuffer(br_object* self, br_value_slot* pvalue, br_uint_32* buffer, br_size_t buffer_size, br_token t) {
 
     return BrTokenValueQuery(pvalue, buffer, buffer_size, t, self, self->dispatch->_templateQuery(self));
 }
