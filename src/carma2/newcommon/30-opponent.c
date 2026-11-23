@@ -337,14 +337,15 @@ int C2_HOOK_FASTCALL RematerialiseOpponentOnThisSection(tOpponent_spec* pOpponen
     if (pSection_no < 20000 || pOpponent_spec->nnext_sections <= (int)pSection_no - 20000) {
         if (pSection_no < 15000) {
             if (pSection_no == 10000) {
-                start = (const br_vector3*)((char*)pOpponent_spec + 0x12c);
+                start = &pOpponent_spec->pursue_car_data.direct_line_nodes[0].pos;
             } else {
                 DoNotDprintf_opponent("BIG ERROR - GetOpponentsSectionStartNodePoint() - section not found in next_section array for opponent %s", pOpponent_spec->car_spec->driver_name);
                 PDEnterDebugger("BIG ERROR - GetOpponentsSectionStartNodePoint()");
                 start = NULL;
             }
         } else {
-            start = (const br_vector3*)(*(int*)((char*)pOpponent_spec + 0x114) + ((int)pSection_no - 0x38ee) * 12);
+            /* raw +0x114 is pursue_car_data.pursuee (a pointer, 8 bytes on LP64) */
+            start = (const br_vector3*)((char*)pOpponent_spec->pursue_car_data.pursuee + ((int)pSection_no - 0x38ee) * 12);
         }
     } else {
         int node_index_index;
