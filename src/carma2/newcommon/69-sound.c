@@ -961,7 +961,7 @@ void C2_HOOK_FASTCALL DoAnEnvironmentalSound(void* pSrc_object, tEnvironment_sou
     tU32 time;
     tU32 last_time;
     int period;
-    int* env_src;
+    tEnvironment_sound_source* env_src;
     int found;
     int free_slot;
     int i;
@@ -997,31 +997,31 @@ void C2_HOOK_FASTCALL DoAnEnvironmentalSound(void* pSrc_object, tEnvironment_sou
     case kSoundFxPeriodicity_Continuous:
         free_slot = -1;
         i = 0;
-        env_src = (int*)&gEnvironment_sound_sources[0];
+        env_src = &gEnvironment_sound_sources[0];
         do {
-            if (env_src[4] == 1 && env_src[5] == (int)pSrc_object) {
+            if (env_src->field_0x10 == (void*)1 && env_src->field_0x14 == pSrc_object) {
                 break;
             }
-            if (env_src[4] == 0) {
+            if (env_src->field_0x10 == NULL) {
                 free_slot = i;
             }
             i++;
-            env_src += 7;
+            env_src++;
         } while (i < (int)REC2_ASIZE(gEnvironment_sound_sources));
         if (i == (int)REC2_ASIZE(gEnvironment_sound_sources)) {
             if (free_slot >= 0) {
-                env_src = (int*)&gEnvironment_sound_sources[free_slot];
-                env_src[4] = 1;
-                env_src[5] = (int)pSrc_object;
+                env_src = &gEnvironment_sound_sources[free_slot];
+                env_src->field_0x10 = (void*)1;
+                env_src->field_0x14 = pSrc_object;
             } else {
                 env_src = NULL;
             }
         }
         if (env_src != NULL) {
-            *(br_vector3*)(env_src + 1) = *pPos;
-            env_src[6] = 1;
+            env_src->position = *pPos;
+            env_src->field_0x18 = 1;
             pitch = IRandomPosNeg(soundfx->max_deviation) + 0x10000;
-            S3UpdateSoundSource(gXXX_outlet, (tU16)soundfx->sound_alternatives[IRandomBetween(0, soundfx->count_sound_alternatives - 1)], (tS3_sound_source*)env_src[0], -1.f, -1, -1, pVolume, pitch, -1);
+            S3UpdateSoundSource(gXXX_outlet, (tU16)soundfx->sound_alternatives[IRandomBetween(0, soundfx->count_sound_alternatives - 1)], env_src->source, -1.f, -1, -1, pVolume, pitch, -1);
         }
         gUNK_0079e140 = 1;
         goto done;
@@ -1049,27 +1049,23 @@ extern int gFaded_palette;
 
 // FUNCTION: CARMA2_HW 0x00456e20
 void C2_HOOK_FASTCALL MungeEnvironmentalSound(void) {
-    int* puVar1;
-    int* piVar2;
+    int i;
 
     if (gAmbient_sound != 0) {
-        puVar1 = (int*)&gEnvironment_sound_sources[0].field_0x18;
-        do {
-            *puVar1 = 0;
-            puVar1 = puVar1 + 7;
-        } while ((int)puVar1 < (int)&gXXX_outlet);
+        for (i = 0; i < (int)REC2_ASIZE(gEnvironment_sound_sources); i++) {
+            gEnvironment_sound_sources[i].field_0x18 = 0;
+        }
         if (gFaded_palette == 0) {
             FindSpecialVolume((br_vector3*)&gCamera_to_world.m[3], NULL, 1);
             MungeSoundGenerators();
         }
-        piVar2 = (int*)&gEnvironment_sound_sources[0].field_0x10;
-        do {
-            if (piVar2[2] == 0 && piVar2[0] != 0) {
-                S3UpdateSoundSource(gXXX_outlet, -1, (tS3_sound_source*)piVar2[-4], -1.f, -1, -1, 0, -1, -1);
-                piVar2[0] = 0;
+        for (i = 0; i < (int)REC2_ASIZE(gEnvironment_sound_sources); i++) {
+            tEnvironment_sound_source* env_src = &gEnvironment_sound_sources[i];
+            if (env_src->field_0x18 == 0 && env_src->field_0x10 != NULL) {
+                S3UpdateSoundSource(gXXX_outlet, -1, env_src->source, -1.f, -1, -1, 0, -1, -1);
+                env_src->field_0x10 = NULL;
             }
-            piVar2 = piVar2 + 7;
-        } while ((int)piVar2 < (int)&gPedestrians_outlet);
+        }
     }
 }
 
