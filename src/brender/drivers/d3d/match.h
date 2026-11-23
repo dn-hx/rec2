@@ -6,11 +6,11 @@
 #include "c2_hooks.h"
 
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderBegin(br_primitive_state_d3d* self, brp_block_d3d* *rpb, br_boolean* block_changed, br_boolean* ranges_changed, br_boolean no_render, br_token prim_type);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderBegin(br_primitive_state* pSelf, brp_block_d3d* *rpb, br_boolean* block_changed, br_boolean* ranges_changed, br_boolean no_render, br_token prim_type);
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderEnd(br_primitive_state_d3d* self, brp_block_d3d* pb);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderEnd(br_primitive_state* pSelf, brp_block_d3d* pb);
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_rangesQueryF(br_primitive_state_d3d* self, br_float* offset, br_float* scale, br_int_32 max_comp);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_rangesQueryF(br_primitive_state* pSelf, br_float* offset, br_float* scale, br_int_32 max_comp);
 
 br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_rangesQueryX(br_primitive_state_d3d* self, br_fixed_ls* offset, br_fixed_ls* scale, br_int_32 max_comp);
 

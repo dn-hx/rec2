@@ -177,7 +177,9 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_mem_allocateSub(br_device_pixelmap*
 }
 
 // FUNCTION: CARMA2_HW 0x005397f0
-void C2_HOOK_CDECL _M_br_device_pixelmap_mem_free(br_device_pixelmap* self) {
+void C2_HOOK_CDECL _M_br_device_pixelmap_mem_free(br_device_pixelmap* pSelf) {
+    br_device_pixelmap* self = (br_device_pixelmap*)pSelf;
+
     BrResFree(self);
 }
 
@@ -200,7 +202,8 @@ br_boolean C2_HOOK_CDECL _M_br_device_pixelmap_mem_isType(br_device_pixelmap* se
 }
 
 // FUNCTION: CARMA2_HW 0x00539840
-br_device* C2_HOOK_CDECL _M_br_device_pixelmap_mem_device(br_device_pixelmap* self) {
+br_device* C2_HOOK_CDECL _M_br_device_pixelmap_mem_device(br_device_pixelmap* pSelf) {
+
 
     return NULL;
 }

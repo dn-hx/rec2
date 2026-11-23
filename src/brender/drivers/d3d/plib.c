@@ -134,7 +134,9 @@ void * C2_HOOK_CDECL _M_br_primitive_d3d_library_listQuery(br_primitive_library_
 }
 
 // FUNCTION: D3D 0x10006a00
-br_error C2_HOOK_CDECL _M_br_primitive_d3d_library_stateNew(br_primitive_library_d3d* self, br_primitive_state_d3d** rps) {
+br_error C2_HOOK_CDECL _M_br_primitive_d3d_library_stateNew(br_primitive_library* pSelf, br_primitive_state_d3d** rps) {
+    br_primitive_library_d3d* self = (br_primitive_library_d3d*)pSelf;
+
     br_primitive_state_d3d* ps;
 
     ps = PrimitiveStateD3DAllocate(self);
@@ -146,7 +148,9 @@ br_error C2_HOOK_CDECL _M_br_primitive_d3d_library_stateNew(br_primitive_library
 }
 
 // FUNCTION: D3D 0x10006a20
-br_error C2_HOOK_CDECL _M_br_primitive_d3d_library_bufferStoredNew(br_primitive_library_d3d* self, br_buffer_stored_d3d** psm, br_token use, br_device_pixelmap_d3d* pm, br_token_value* tv) {
+br_error C2_HOOK_CDECL _M_br_primitive_d3d_library_bufferStoredNew(br_primitive_library* pSelf, br_buffer_stored_d3d** psm, br_token use, br_device_pixelmap_d3d* pm, br_token_value* tv) {
+    br_primitive_library_d3d* self = (br_primitive_library_d3d*)pSelf;
+
     br_buffer_stored_d3d *sm;
 
     sm = BufferStoredD3DAllocate(self, use, pm ,tv);

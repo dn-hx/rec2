@@ -152,7 +152,9 @@ br_tv_template* C2_HOOK_CDECL _M_br_device_d3d_templateQuery(br_device* self) {
 }
 
 // FUNCTION: D3D 0x10001310
-void* C2_HOOK_CDECL _M_br_device_d3d_listQuery(br_device* self) {
+void* C2_HOOK_CDECL _M_br_device_d3d_listQuery(br_device* pSelf) {
+    br_device* self = (br_device*)pSelf;
+
     br_device_d3d* dev = (br_device_d3d*)self;
     return dev->object_list;
 }

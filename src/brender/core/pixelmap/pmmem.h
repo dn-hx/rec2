@@ -13,7 +13,7 @@ void C2_HOOK_STDCALL CheckDispatch(br_device_pixelmap* pm);
 
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_mem_allocateSub(br_device_pixelmap* self, br_device_pixelmap** newpm, br_rectangle* rect);
 
-void C2_HOOK_CDECL _M_br_device_pixelmap_mem_free(br_device_pixelmap* self);
+void C2_HOOK_CDECL _M_br_device_pixelmap_mem_free(br_device_pixelmap* pSelf);
 
 char* C2_HOOK_CDECL _M_br_device_pixelmap_mem_identifier(br_device_pixelmap* self);
 
@@ -21,7 +21,7 @@ br_token C2_HOOK_CDECL _M_br_device_pixelmap_mem_type(br_device_pixelmap* self);
 
 br_boolean C2_HOOK_CDECL _M_br_device_pixelmap_mem_isType(br_device_pixelmap* self, br_token t);
 
-br_device* C2_HOOK_CDECL _M_br_device_pixelmap_mem_device(br_device_pixelmap* self);
+br_device* C2_HOOK_CDECL _M_br_device_pixelmap_mem_device(br_device_pixelmap* pSelf);
 
 br_int_32 C2_HOOK_CDECL _M_br_device_pixelmap_mem_space(br_device_pixelmap* self);
 

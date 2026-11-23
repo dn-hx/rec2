@@ -208,7 +208,9 @@ void C2_HOOK_CDECL FUN_10006570(br_primitive_state_d3d* self, local_block_d3d* b
 }
 
 // FUNCTION: D3D 0x10006310
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderBegin(br_primitive_state_d3d* self, brp_block_d3d* *rpb, br_boolean* block_changed, br_boolean* ranges_changed, br_boolean no_render, br_token prim_type) {
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderBegin(br_primitive_state* pSelf, brp_block_d3d* *rpb, br_boolean* block_changed, br_boolean* ranges_changed, br_boolean no_render, br_token prim_type) {
+    br_primitive_state_d3d* self = (br_primitive_state_d3d*)pSelf;
+
     int j, b;
     local_block_d3d* pb;
     br_uint_32 flags;
@@ -298,7 +300,8 @@ br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderBegin(br_primitive_state_
 }
 
 // FUNCTION: D3D 0x100065b0
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderEnd(br_primitive_state_d3d* self, brp_block_d3d* pb) {
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderEnd(br_primitive_state* pSelf, brp_block_d3d* pb) {
+
     local_block_d3d *lb = (local_block_d3d *) pb;
 
     if (lb->no_render) {
@@ -316,7 +319,9 @@ br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_renderEnd(br_primitive_state_d3
 }
 
 // FUNCTION: D3D 0x100065f0
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_rangesQueryF(br_primitive_state_d3d* self, br_float* offset, br_float* scale, br_int_32 max_comp) {
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_rangesQueryF(br_primitive_state* pSelf, br_float* offset, br_float* scale, br_int_32 max_comp) {
+    br_primitive_state_d3d* self = (br_primitive_state_d3d*)pSelf;
+
     int i;
 
     if (self->cache.timestamp_prim != self->prim.timestamp_major ||

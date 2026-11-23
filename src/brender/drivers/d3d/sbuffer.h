@@ -19,6 +19,6 @@ br_int_32 C2_HOOK_CDECL _M_br_buffer_stored_d3d_space(br_buffer_stored_d3d* self
 
 br_tv_template* C2_HOOK_CDECL _M_br_buffer_stored_d3d_templateQuery(br_buffer_stored_d3d* self);
 
-br_error C2_HOOK_CDECL _M_br_buffer_stored_d3d_update(br_buffer_stored_d3d* self, br_device_pixelmap_d3d* pm, br_token_value* tv);
+br_error C2_HOOK_CDECL _M_br_buffer_stored_d3d_update(br_buffer_stored* pSelf, br_device_pixelmap_d3d* pm, br_token_value* tv);
 
 #endif /* D3D_SBUFFER_H */

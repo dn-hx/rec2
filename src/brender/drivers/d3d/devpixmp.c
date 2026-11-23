@@ -284,7 +284,8 @@ br_int_32 C2_HOOK_CDECL _M_br_device_pixelmap_d3d_space(br_device_pixelmap_d3d* 
 }
 
 // FUNCTION: D3D 0x10001650
-br_tv_template * C2_HOOK_CDECL _M_br_device_pixelmap_d3d_queryTemplate(br_device_pixelmap_d3d* self) {
+br_tv_template * C2_HOOK_CDECL _M_br_device_pixelmap_d3d_queryTemplate(br_device_pixelmap* pSelf) {
+
     devicePixelmapD3DTemplate.res = DriverDeviceD3D.res;
     return &devicePixelmapD3DTemplate;
 }
@@ -294,7 +295,9 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_resize(br_device_pixelmap_d3d* 
 }
 
 // FUNCTION: D3D 0x10001660
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_match(br_device_pixelmap_d3d* self, br_device_pixelmap_d3d** newpm, br_token_value* tv) {
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_match(br_device_pixelmap* pSelf, br_device_pixelmap_d3d** newpm, br_token_value* tv) {
+    br_device_pixelmap_d3d* self = (br_device_pixelmap_d3d*)pSelf;
+
     struct match_d3d_tokens mt = { BRT_NONE, 0 };
     br_int_32 count;
     br_device_pixelmap_d3d* pm;
@@ -373,7 +376,9 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_match(br_device_pixelmap_d3d* s
 }
 
 // FUNCTION: D3D 0x10001c90
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_allocateSub(br_device_pixelmap_d3d* self, br_device_pixelmap_d3d** newpm, br_rectangle* rect) {
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_allocateSub(br_device_pixelmap* pSelf, br_device_pixelmap_d3d** newpm, br_rectangle* rect) {
+    br_device_pixelmap_d3d* self = (br_device_pixelmap_d3d*)pSelf;
+
     br_device_pixelmap_d3d* pm;
     br_rectangle out;
 
@@ -401,7 +406,9 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_fill(br_device_pixelmap *self, 
 }
 
 // FUNCTION: D3D 0x100018d0
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_doubleBuffer(br_device_pixelmap_d3d* self, br_device_pixelmap_d3d* src) {
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_doubleBuffer(br_device_pixelmap* pSelf, br_device_pixelmap_d3d* src) {
+    br_device_pixelmap_d3d* self = (br_device_pixelmap_d3d*)pSelf;
+
     br_device_d3d* dev = (br_device_d3d*)self->dispatch->_device((br_object*)self);
 
     if (self != dev->active_buffers[BT_FRONTSCREEN]) {
@@ -416,7 +423,9 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_doubleBuffer(br_device_pixelmap
 }
 
 // FUNCTION: D3D 0x10001b00
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopyTo(br_device_pixelmap_d3d* self, br_point* p, br_device_pixelmap_d3d* src, br_rectangle* r) {
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopyTo(br_device_pixelmap* pSelf, br_point* p, br_device_pixelmap_d3d* src, br_rectangle* r) {
+    br_device_pixelmap_d3d* self = (br_device_pixelmap_d3d*)pSelf;
+
     br_rectangle ar;
     br_point ap;
     br_int_32 y;
@@ -462,7 +471,7 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopyTo(br_device_pixel
 }
 
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopy(br_device_pixelmap_d3d* self, br_point* p, br_device_pixelmap_d3d* src, br_rectangle* r) {
-    return _M_br_device_pixelmap_d3d_rectangleCopyTo(self, p, src, r);
+    return _M_br_device_pixelmap_d3d_rectangleCopyTo((br_device_pixelmap*)self, p, src, r);
 }
 
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopyFrom(br_device_pixelmap_d3d* self, br_point* p, br_device_pixelmap_d3d* mem, br_rectangle* r) {

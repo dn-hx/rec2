@@ -204,7 +204,9 @@ br_tv_template* C2_HOOK_CDECL _M_br_buffer_stored_d3d_templateQuery(br_buffer_st
 }
 
 // FUNCTION: D3D 0x10008480
-br_error C2_HOOK_CDECL _M_br_buffer_stored_d3d_update(br_buffer_stored_d3d* self, br_device_pixelmap_d3d* pm, br_token_value* tv) {
+br_error C2_HOOK_CDECL _M_br_buffer_stored_d3d_update(br_buffer_stored* pSelf, br_device_pixelmap_d3d* pm, br_token_value* tv) {
+    br_buffer_stored_d3d* self = (br_buffer_stored_d3d*)pSelf;
+
     self->buffer.force_reload = 1;
     self->buffer.field_0x58 = 1;
     if (pm->pm_type == BR_PMT_INDEX_8) {

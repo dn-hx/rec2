@@ -108,7 +108,9 @@ int C2_HOOK_CDECL _M_br_renderer_facility_soft_validDestination(br_soft_renderer
 }
 
 // FUNCTION: CARMA2_HW 0x00540730
-int C2_HOOK_CDECL _M_br_renderer_facility_soft_rendererNew(br_soft_renderer_facility* self, br_renderer** prenderer, br_token_value* tv) {
+int C2_HOOK_CDECL _M_br_renderer_facility_soft_rendererNew(br_renderer_facility* pSelf, br_renderer** prenderer, br_token_value* tv) {
+    br_soft_renderer_facility* self = (br_soft_renderer_facility*)pSelf;
+
     newRendererTokens rt = { NULL, NULL };
     br_error r;
     br_int_32 count;
@@ -145,7 +147,9 @@ int C2_HOOK_CDECL _M_br_renderer_facility_soft_rendererNew(br_soft_renderer_faci
 }
 
 // FUNCTION: CARMA2_HW 0x00540800
-void* C2_HOOK_CDECL _M_br_renderer_facility_soft_listQuery(br_soft_renderer_facility* self) {
+void* C2_HOOK_CDECL _M_br_renderer_facility_soft_listQuery(br_renderer_facility* pSelf) {
+    br_soft_renderer_facility* self = (br_soft_renderer_facility*)pSelf;
+
 
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(br_soft_renderer_facility, object_list, 0xc);
 

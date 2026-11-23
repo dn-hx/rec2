@@ -697,7 +697,9 @@ void C2_HOOK_CDECL V1Face_Render(br_geometry* self, br_soft_renderer* renderer) 
 }
 
 // FUNCTION: CARMA2_HW 0x00543a10
-br_error C2_HOOK_CDECL _M_br_geometry_v1_model_soft_renderOnScreen(br_geometry_v1_model_soft* self, br_renderer* renderer, v11model* model, br_renderer_state_stored* default_state, br_token type) {
+br_error C2_HOOK_CDECL _M_br_geometry_v1_model_soft_renderOnScreen(br_geometry_v1_model* pSelf, br_renderer* renderer, v11model* model, br_renderer_state_stored* default_state, br_token type) {
+    br_geometry_v1_model_soft* self = (br_geometry_v1_model_soft*)pSelf;
+
     br_error r;
 
     r = V1Model_Render(self, (br_soft_renderer*)renderer, model, default_state, type, 1);

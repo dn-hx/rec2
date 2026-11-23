@@ -19,6 +19,6 @@ br_int_32 C2_HOOK_CDECL _M_br_device_d3d_space(br_device *self);
 
 br_tv_template* C2_HOOK_CDECL _M_br_device_d3d_templateQuery(br_device* self);
 
-void* C2_HOOK_CDECL _M_br_device_d3d_listQuery(br_device* self);
+void* C2_HOOK_CDECL _M_br_device_d3d_listQuery(br_device* pSelf);
 
 #endif /* D3D_DEVICE_H */

@@ -20,9 +20,9 @@ br_int_32 C2_HOOK_CDECL  C2_HOOK_CDECL _M_br_primitive_state_d3d_space(br_primit
 
 br_tv_template * C2_HOOK_CDECL  C2_HOOK_CDECL _M_br_primitive_state_d3d_templateQuery(br_primitive_state_d3d* self);
 
-br_error C2_HOOK_CDECL  C2_HOOK_CDECL _M_br_primitive_state_d3d_partSet(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_token t, uintptr_t value);
+br_error C2_HOOK_CDECL  C2_HOOK_CDECL _M_br_primitive_state_d3d_partSet(br_primitive_state* pSelf, br_token part, br_int_32 index, br_token t, uintptr_t value);
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partSetMany(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_token_value* tv, br_int_32* pcount);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partSetMany(br_primitive_state* pSelf, br_token part, br_int_32 index, br_token_value* tv, br_int_32* pcount);
 
 br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQuery(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_token t);
 
@@ -38,9 +38,9 @@ br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQueryAllSize(br_primitive_s
 
 br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partIndexQuery(br_primitive_state_d3d* self, br_token part, br_int_32* pnindex);
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_stateDefault(br_primitive_state_d3d* self, br_uint_32 mask);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_stateDefault(br_primitive_state* pSelf, br_uint_32 mask);
 
-br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_stateCopy(br_primitive_state_d3d *self, br_primitive_state_d3d *source, br_uint_32 mask);
+br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_stateCopy(br_primitive_state* pSelf, br_primitive_state_d3d *source, br_uint_32 mask);
 
 br_error C2_HOOK_CDECL _M_br_primitive_state_d3d_partQueryCapability(br_primitive_state_d3d* self, br_token part, br_int_32 index, br_token_value* buffer, br_size_t buffer_size);
 

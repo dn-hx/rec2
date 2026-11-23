@@ -28,7 +28,9 @@ br_error C2_HOOK_STDCALL CheckPrimitiveState(br_soft_renderer* self) {
 }
 
 // FUNCTION: CARMA2_HW 0x00541830
-br_error C2_HOOK_CDECL _M_br_soft_renderer_partSet(br_soft_renderer* self, br_token part, br_int_32 index, br_token t, uintptr_t value) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_partSet(br_renderer* pSelf, br_token part, br_int_32 index, br_token t, uintptr_t value) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
     br_error r;
     soft_state_all* sp;
     struct br_tv_template *tp;
@@ -57,7 +59,9 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_partSet(br_soft_renderer* self, br_to
 
 // PARTIAL 80.90%: _M_br_soft_renderer_partSetMany 0x005418f0 - sp/m move from the sibling gained 12 points; stack slots and push order still differ (68.51 -> 80.90)
 // FUNCTION: CARMA2_HW 0x005418f0
-br_error C2_HOOK_CDECL _M_br_soft_renderer_partSetMany(br_soft_renderer* self, br_token part, br_int_32 index, br_token_value* tv, br_int_32* pcount) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_partSetMany(br_renderer* pSelf, br_token part, br_int_32 index, br_token_value* tv, br_int_32* pcount) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
     br_error r;
     soft_state_all* sp;
     br_tv_template* tp;
@@ -110,7 +114,9 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_partQuery(br_soft_renderer* self, br_
 }
 
 // FUNCTION: CARMA2_HW 0x00541a60
-br_error C2_HOOK_CDECL _M_br_soft_renderer_partQueryBuffer(br_soft_renderer* self, br_token part, br_int_32 index, br_value_slot* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_partQueryBuffer(br_renderer* pSelf, br_token part, br_int_32 index, br_value_slot* pvalue, br_uint_32 *buffer, br_size_t buffer_size, br_token t) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
     br_error r;
     soft_state_all* sp = &self->state;
     br_tv_template* tp;
@@ -336,7 +342,9 @@ br_error C2_HOOK_STDCALL StateCopy(soft_state_all* dest, soft_state_all* src, br
 }
 
 // FUNCTION: CARMA2_HW 0x00542060
-br_error C2_HOOK_CDECL _M_br_soft_renderer_modelMulF(br_soft_renderer* self, br_matrix34_f* m) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_modelMulF(br_renderer* pSelf, br_matrix34_f* m) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
     br_matrix34 om;
 
     om = self->state.matrix.model_to_view;
@@ -402,7 +410,9 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_modelPopPushMulF(br_soft_renderer* se
 }
 
 // FUNCTION: CARMA2_HW 0x00542210
-br_error C2_HOOK_CDECL _M_br_soft_renderer_modelInvert(br_soft_renderer* self) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_modelInvert(br_renderer* pSelf) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
     br_matrix34 old;
 
     BrMatrix34Copy(&old, &self->state.matrix.model_to_view);
@@ -416,7 +426,9 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_modelInvert(br_soft_renderer* self) {
 }
 
 // FUNCTION: CARMA2_HW 0x00542280
-br_error C2_HOOK_CDECL _M_br_soft_renderer_statePush(br_soft_renderer* self, br_uint_32 mask) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_statePush(br_renderer* pSelf, br_uint_32 mask) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
     soft_state_all* sp;
 
     if (self->stack_top >= MAX_STATE_STACK) {
@@ -428,7 +440,9 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_statePush(br_soft_renderer* self, br_
 }
 
 // FUNCTION: CARMA2_HW 0x005422c0
-br_error C2_HOOK_CDECL _M_br_soft_renderer_statePop(br_soft_renderer* self, br_uint_32 mask) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_statePop(br_renderer* pSelf, br_uint_32 mask) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
     soft_state_all* sp;
     br_error r;
 
@@ -472,7 +486,9 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_boundsTestX(br_soft_renderer* self, b
 }
 
 // FUNCTION: CARMA2_HW 0x00542390
-br_error C2_HOOK_CDECL _M_br_soft_renderer_boundsTestF(br_soft_renderer* self, br_token* r, br_bounds3_f* bounds) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_boundsTestF(br_renderer* pSelf, br_token* r, br_bounds3_f* bounds) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
 
     if (!scache.valid_m2s) {
         ModelToScreenUpdate(self);
@@ -509,20 +525,26 @@ br_error C2_HOOK_CDECL _M_br_soft_renderer_viewDistanceX(br_soft_renderer* self,
 }
 
 // FUNCTION: CARMA2_HW 0x00542410
-br_error C2_HOOK_CDECL _M_br_soft_renderer_stateSave(br_soft_renderer* self, br_renderer_state_stored_soft* save, br_uint_32 mask) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_stateSave(br_renderer* pSelf, br_renderer_state_stored_soft* save, br_uint_32 mask) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
 
     return StateCopyToStored(save, &self->state, mask, save);
 }
 
 // FUNCTION: CARMA2_HW 0x00542430
-br_error C2_HOOK_CDECL _M_br_soft_renderer_stateRestore(br_soft_renderer* self, br_renderer_state_stored_soft* save, br_uint_32 mask) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_stateRestore(br_renderer* pSelf, br_renderer_state_stored_soft* save, br_uint_32 mask) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
 
     self->last_restored = save;
     return StateCopyFromStored(&self->state, save, mask, self);
 }
 
 // FUNCTION: CARMA2_HW 0x00542450
-br_error C2_HOOK_CDECL _M_br_soft_renderer_stateDefault(br_soft_renderer* self, br_uint_32 mask) {
+br_error C2_HOOK_CDECL _M_br_soft_renderer_stateDefault(br_renderer* pSelf, br_uint_32 mask) {
+    br_soft_renderer* self = (br_soft_renderer*)pSelf;
+
 
     if(self->state.pstate != NULL) {
         self->state.pstate->dispatch->_stateDefault(self->state.pstate, mask);

@@ -15,19 +15,19 @@ br_boolean C2_HOOK_CDECL _M_br_device_pixelmap_d3d_isType(br_device_pixelmap_d3d
 
 br_int_32 C2_HOOK_CDECL _M_br_device_pixelmap_d3d_space(br_device_pixelmap_d3d* self);
 
-br_tv_template* C2_HOOK_CDECL _M_br_device_pixelmap_d3d_queryTemplate(br_device_pixelmap_d3d* self);
+br_tv_template* C2_HOOK_CDECL _M_br_device_pixelmap_d3d_queryTemplate(br_device_pixelmap* pSelf);
 
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_resize(br_device_pixelmap_d3d* self, br_int_32 width, br_int_32 height);
 
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_match(br_device_pixelmap_d3d* self, br_device_pixelmap_d3d** newpm, br_token_value* tv);
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_match(br_device_pixelmap* pSelf, br_device_pixelmap_d3d** newpm, br_token_value* tv);
 
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_allocateSub(br_device_pixelmap_d3d* self, br_device_pixelmap_d3d** newpm, br_rectangle* rect);
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_allocateSub(br_device_pixelmap* pSelf, br_device_pixelmap_d3d** newpm, br_rectangle* rect);
 
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_fill(br_device_pixelmap *self, br_uint_32 colour);
 
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_doubleBuffer(br_device_pixelmap_d3d* self, br_device_pixelmap_d3d* src);
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_doubleBuffer(br_device_pixelmap* pSelf, br_device_pixelmap_d3d* src);
 
-br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopyTo(br_device_pixelmap_d3d* self, br_point* p, br_device_pixelmap_d3d* src, br_rectangle* r);
+br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopyTo(br_device_pixelmap* pSelf, br_point* p, br_device_pixelmap_d3d* src, br_rectangle* r);
 
 br_error C2_HOOK_CDECL _M_br_device_pixelmap_d3d_rectangleCopy(br_device_pixelmap_d3d* self, br_point* p, br_device_pixelmap_d3d* src, br_rectangle* r);
 

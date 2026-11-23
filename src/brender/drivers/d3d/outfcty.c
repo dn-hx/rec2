@@ -136,7 +136,8 @@ void C2_HOOK_CDECL _M_br_output_facility_d3d_free(br_output_facility_d3d* self) 
 }
 
 // FUNCTION: D3D 0x10006840
-br_token C2_HOOK_CDECL _M_br_output_facility_d3d_type(br_output_facility_d3d* self) {
+br_token C2_HOOK_CDECL _M_br_output_facility_d3d_type(br_output_facility* pSelf) {
+
     return BRT_OUTPUT_FACILITY;
 }
 
@@ -151,7 +152,8 @@ br_int_32 C2_HOOK_CDECL _M_br_output_facility_d3d_space(br_output_facility_d3d* 
 }
 
 // FUNCTION: D3D 0x10006880
-struct br_tv_template * C2_HOOK_CDECL _M_br_output_facility_d3d_queryTemplate(br_output_facility_d3d* self) {
+struct br_tv_template * C2_HOOK_CDECL _M_br_output_facility_d3d_queryTemplate(br_output_facility* pSelf) {
+
     outputFacilityD3DTemplate.res = DriverDeviceD3D.res;
     return &outputFacilityD3DTemplate;
 }
@@ -162,7 +164,9 @@ br_error C2_HOOK_CDECL _M_br_output_facility_d3d_validSource(br_output_facility_
 }
 
 // FUNCTION: D3D 0x10006890
-br_error C2_HOOK_CDECL _M_br_output_facility_d3d_pixelmapNew(br_output_facility_d3d* self, br_device_pixelmap_d3d** ppmap, br_token_value* tv) {
+br_error C2_HOOK_CDECL _M_br_output_facility_d3d_pixelmapNew(br_output_facility* pSelf, br_device_pixelmap_d3d** ppmap, br_token_value* tv) {
+    br_output_facility_d3d* self = (br_output_facility_d3d*)pSelf;
+
     br_error result;
     br_device_pixelmap_d3d* pm;
     // dev = ;
