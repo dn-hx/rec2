@@ -5516,7 +5516,7 @@ float C2_HOOK_FASTCALL RepairCar2(tCar_spec* pCar, tU32 pDelta, float* pOut) {
                         && (model = user->models[0]) != NULL) {
                     detach = (tCar_crush_detach_data*)bit->field_0xc;
                     vertices = model->vertices;
-                    if (Vector3DistanceSquared(&vertices[detach->min_vertex].p, (br_vector3*)&detach->field_0xc) < gCrushReattachDistanceSquared
+                    if (Vector3DistanceSquared(&vertices[detach->min_vertex].p, (br_vector3*)detach->field_0xc) < gCrushReattachDistanceSquared
                             && Vector3DistanceSquared(&vertices[detach->max_vertex].p, (br_vector3*)(detach->field_0xc + 12)) < gCrushReattachDistanceSquared) {
                         if (gNet_mode != eNet_mode_none) {
                             found = 0;
@@ -5543,7 +5543,7 @@ float C2_HOOK_FASTCALL RepairCar2(tCar_spec* pCar, tU32 pDelta, float* pOut) {
                         && (model = user->models[0]) != NULL) {
                     detach = (tCar_crush_detach_data*)bit->field_0xc;
                     vertices = model->vertices;
-                    if (Vector3DistanceSquared(&vertices[detach->min_vertex].p, (br_vector3*)&detach->field_0xc) < gCrushReattachDistanceSquared
+                    if (Vector3DistanceSquared(&vertices[detach->min_vertex].p, (br_vector3*)detach->field_0xc) < gCrushReattachDistanceSquared
                             && Vector3DistanceSquared(&vertices[detach->max_vertex].p, (br_vector3*)(detach->field_0xc + 12)) < gCrushReattachDistanceSquared) {
                         if (gNet_mode != eNet_mode_none) {
                             SendReAttachBit(pCar, bit->field_0x8);

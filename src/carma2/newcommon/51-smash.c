@@ -1,6 +1,7 @@
 #define REC2_EXPLOSION_SIGNED_FRAMES
 
 #include "51-smash.h"
+#include <stddef.h>
 
 #include <math.h>
 #include <stdlib.h>
@@ -530,10 +531,10 @@ void C2_HOOK_FASTCALL MungeExplosions(void) {
 }
 
 // FUNCTION: CARMA2_HW 0x004eace0
-void C2_HOOK_FASTCALL CopyExplosionData(int pIndex, tExplosion* pExplosion) {
+void C2_HOOK_FASTCALL CopyExplosionData(int pIndex, tExplosion* pActive) {
     C2_HOOK_BUG_ON(sizeof(tExplosion) != 0x78);
 
-    gExplosions[pIndex] = *pExplosion;
+    gExplosions[pIndex] = *pActive;
 }
 
 #ifdef REC2_MATCHING
@@ -542,7 +543,7 @@ void C2_HOOK_FASTCALL CopyExplosionData(int pIndex, tExplosion* pExplosion) {
 // GLOBAL: CARMA2_HW 0x006a82a0
 int gNext_explosion_slot = 0;
 // FUNCTION: CARMA2_HW 0x004ead00
-void C2_HOOK_FASTCALL Explode(tExplosion_animation* pExplosion_animation, br_actor* pActor, br_bounds3* pBounds, br_vector3* pPos) {
+void C2_HOOK_FASTCALL Explode(tExplosion_animation* pActive_animation, br_actor* pActor, br_bounds3* pBounds, br_vector3* pPos) {
     tExplosion_animation_group* group;
     tExplosion* slot;
     tU32 now;
@@ -572,8 +573,8 @@ void C2_HOOK_FASTCALL Explode(tExplosion_animation* pExplosion_animation, br_act
     if (pActor == NULL) {
         return;
     }
-    for (i = 0; i < pExplosion_animation->count_groups; i++) {
-        group = &pExplosion_animation->groups[i];
+    for (i = 0; i < pActive_animation->count_groups; i++) {
+        group = &pActive_animation->groups[i];
         count = IRandomBetween((tS16)group->min_count, (tS16)group->max_count);
         sx_min = group->min_xyz_factor.v[0] * pBounds->max.v[0];
         sx_max = group->max_xyz_factor.v[0] * pBounds->max.v[0];
@@ -1088,7 +1089,7 @@ void C2_HOOK_FASTCALL ActivateNonCarSideEffects(br_actor* pActor, tNon_car_cuboi
     br_bounds3 bounds;
     br_matrix34* matrix;
     tNon_car_cuboid_activation* activation;
-    int* pActive;
+    uintptr_t* pActive;
     tU32 time;
     tU32 min_column_x;
     tU32 min_column_z;
@@ -1103,9 +1104,9 @@ void C2_HOOK_FASTCALL ActivateNonCarSideEffects(br_actor* pActor, tNon_car_cuboi
 
     time = GetTotalTime();
     if (pActor == NULL || pActor->identifier == NULL || pActor->identifier[0] != '&') {
-        matrix = (br_matrix34*)((tU8*)pContext + 0x8c);
+        matrix = &((tPhysics_object*)pContext)->transform_matrix;
     } else {
-        matrix = (br_matrix34*)((tU8*)pActor + 0x2c);
+        matrix = &pActor->t.t.mat;
     }
     i = 0;
     activation = pActivations->activations;
@@ -1137,8 +1138,8 @@ void C2_HOOK_FASTCALL ActivateNonCarSideEffects(br_actor* pActor, tNon_car_cuboi
                 }
             }
         }
-        delayed.field_0x0 = *(br_vector3*)((tU8*)pContext + 0x68);
-        delayed.field_0xc = *(br_vector3*)((tU8*)matrix + 0x24);
+        delayed.field_0x0 = ((tPhysics_object*)pContext)->v;
+        delayed.field_0xc = *(br_vector3*)&matrix->m[3][0];
         delayed.field_0x18 = (undefined4*)&activation->field_0x24;
         delayed.count_actions = search.count;
         for (j = 0; j < delayed.count_actions; j++) {
@@ -1150,11 +1151,11 @@ void C2_HOOK_FASTCALL ActivateNonCarSideEffects(br_actor* pActor, tNon_car_cuboi
         for (;;) {
             if (*pActive == 0) {
                 gSmash_explosions[slot_index].type = 0;
-                gSmash_explosions[slot_index].active = (int)(intptr_t)pContext;
+                gSmash_explosions[slot_index].active = (uintptr_t)pContext;
                 gSmash_explosions[slot_index].what.non_car = delayed;
                 break;
             }
-            pActive = (int*)((tU8*)pActive + sizeof(tSmash_explosion));
+            pActive = (uintptr_t*)((tU8*)pActive + sizeof(tSmash_explosion));
             slot_index++;
             if ((intptr_t)pActive >= (intptr_t)&gSmash_explosions[REC2_ASIZE(gSmash_explosions)].active) {
                 break;
@@ -1256,7 +1257,7 @@ void C2_HOOK_FASTCALL ActivateSmashSideEffects(tSmashable_item_spec* pSpec, void
     int type;
     int axis;
     int slot_index;
-    int* pActive;
+    tSmash_explosion* pActive;
     tU32 time;
     tU32 random_time;
     float offset_x;
@@ -1270,8 +1271,8 @@ void C2_HOOK_FASTCALL ActivateSmashSideEffects(tSmashable_item_spec* pSpec, void
         if (eff->field_0x4 == 1) {
             bounds.original_bounds = eff->bounds;
         } else {
-            BrMatrix34ApplyP(&bounds.original_bounds.min, &eff->bounds.min, (br_matrix34*)((tU8*)pObject + 0x8c));
-            BrMatrix34ApplyP(&bounds.original_bounds.max, &eff->bounds.max, (br_matrix34*)((tU8*)pObject + 0x8c));
+            BrMatrix34ApplyP(&bounds.original_bounds.min, &eff->bounds.min, (br_matrix34*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix)));
+            BrMatrix34ApplyP(&bounds.original_bounds.max, &eff->bounds.max, (br_matrix34*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix)));
             for (axis = 0; axis < 3; axis++) {
                 if (bounds.original_bounds.min.v[axis] > bounds.original_bounds.max.v[axis]) {
                     br_scalar value = bounds.original_bounds.min.v[axis];
@@ -1281,7 +1282,7 @@ void C2_HOOK_FASTCALL ActivateSmashSideEffects(tSmashable_item_spec* pSpec, void
                 }
             }
         }
-        bounds.mat = (br_matrix34*)((tU8*)gTrack_actor + 0x2c);
+        bounds.mat = &gTrack_actor->t.t.mat;
         face_count = FindFacesInBox(&bounds, face_list, 400, NULL);
         if (eff->field_0x44 == 0) {
             direction.v[0] = direction.v[0] / pDistance;
@@ -1365,31 +1366,31 @@ check:
                 if (type == -1) {
                     goto next_face;
                 }
-                pActive = (int*)&gSmash_explosions[0].what.smash.field_0x80;
+                pActive = &gSmash_explosions[0];
                 do {
-                    if (*(pActive - 0x21) != 0 && *(pActive - 0x22) == 1) {
-                        if (type == 1 && *pActive == (int)(intptr_t)pFace->a) {
+                    if (pActive->active != 0 && pActive->type == 1) {
+                        if (type == 1 && pActive->what.smash.field_0x80 == pFace->a) {
                             spec = NULL;
                             break;
                         }
-                        if (type == 0 && *pActive == (int)(intptr_t)pFace->a
-                                && *(tS16*)((tU8*)pActive + 4) == pFace->g
-                                && *(tS16*)((tU8*)pActive + 6) == pFace->f) {
+                        if (type == 0 && pActive->what.smash.field_0x80 == pFace->a
+                                && *(tS16*)&pActive->what.smash.field_0x84[0] == pFace->g
+                                && *(tS16*)&pActive->what.smash.field_0x84[2] == pFace->f) {
                             spec = NULL;
                             break;
                         }
                     }
-                    pActive += 0x32;
-                } while ((tU8*)pActive < (tU8*)&gSmash_explosions[REC2_ASIZE(gSmash_explosions)].what.smash.field_0x80);
+                    pActive++;
+                } while (pActive < &gSmash_explosions[REC2_ASIZE(gSmash_explosions)]);
                 if (spec != NULL && pFace->a != *(br_actor**)pObject) {
-                        record.velocity = *(br_vector3*)((tU8*)pObject + 0x68);
+                        record.velocity = *(br_vector3*)((tU8*)pObject + offsetof(tPhysics_object, v));
                         random_time = IRandomBetween((tU16)eff->field_0x0, (tU16)eff->field_0x2);
                         record.type = type;
                         record.time = random_time + time;
                         if (eff->field_0x44 == 1) {
-                            offset_x = *(br_scalar*)((tU8*)pObject + 0xb0) - centroid.v[0];
-                            offset_y = *(br_scalar*)((tU8*)pObject + 0xb4) - centroid.v[1];
-                            offset_z = *(br_scalar*)((tU8*)pObject + 0xb8) - centroid.v[2];
+                            offset_x = *(br_scalar*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix.m[3][0])) - centroid.v[0];
+                            offset_y = *(br_scalar*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix.m[3][1])) - centroid.v[1];
+                            offset_z = *(br_scalar*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix.m[3][2])) - centroid.v[2];
                             length = sqrt(offset_x * offset_x + offset_y * offset_y + offset_z * offset_z);
                             if (length <= gFloat_0058aec4) {
                                 direction.v[0] = 1.0f;
@@ -1401,9 +1402,9 @@ check:
                                 direction.v[2] = offset_z * (gDouble_0058aec8 / length);
                             }
                         } else if (eff->field_0x44 == 2) {
-                            offset_x = centroid.v[0] - *(br_scalar*)((tU8*)pObject + 0xb0);
-                            offset_y = centroid.v[1] - *(br_scalar*)((tU8*)pObject + 0xb4);
-                            offset_z = centroid.v[2] - *(br_scalar*)((tU8*)pObject + 0xb8);
+                            offset_x = centroid.v[0] - *(br_scalar*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix.m[3][0]));
+                            offset_y = centroid.v[1] - *(br_scalar*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix.m[3][1]));
+                            offset_z = centroid.v[2] - *(br_scalar*)((tU8*)pObject + offsetof(tPhysics_object, transform_matrix.m[3][2]));
                             length = sqrt(offset_x * offset_x + offset_y * offset_y + offset_z * offset_z);
                             if (length <= gFloat_0058aec4) {
                                 direction.v[0] = 1.0f;
@@ -1430,16 +1431,16 @@ check:
                         record.spec = spec;
                         record.face = *pFace;
                         record.object = pObject;
-                        pActive = &gSmash_explosions[0].active;
-                        for (slot_index = 0; *pActive != 0; slot_index++) {
-                            pActive = (int*)((tU8*)pActive + sizeof(tSmash_explosion));
-                            if ((tU8*)pActive >= (tU8*)&gSmash_explosions[REC2_ASIZE(gSmash_explosions)].active) {
+                        pActive = &gSmash_explosions[0];
+                        for (slot_index = 0; pActive->active != 0; slot_index++) {
+                            pActive++;
+                            if (pActive >= &gSmash_explosions[REC2_ASIZE(gSmash_explosions)]) {
                                 break;
                             }
                         }
                         if (slot_index < (int)REC2_ASIZE(gSmash_explosions)) {
                             gSmash_explosions[slot_index].type = 1;
-                            gSmash_explosions[slot_index].active = (int)(intptr_t)pObject;
+                            gSmash_explosions[slot_index].active = (uintptr_t)pObject;
                             *(tSmash_record*)&gSmash_explosions[slot_index].what.smash = record;
                         }
                     }
@@ -2703,10 +2704,10 @@ void C2_HOOK_FASTCALL HitPowerup(tPhysics_object* pObject, int pMode, br_actor* 
     info = pObject->owner;
     if (pMode == 0xe) {
         if (pObject != NULL && info != NULL && pObject->flags_0x238 == 1) {
-            type = *(volatile int*)((tU8*)info + 0xc);
+            type = *(volatile int*)&((tCar_spec*)info)->driver;
             if ((type == 0 || (type != 2 && type != 3))
                     && gSize_powerup_queue < 0x32
-                    && *(volatile int*)((tU8*)info + 0xc) > 5) {
+                    && *(volatile int*)&((tCar_spec*)info)->driver > 5) {
                 gPowerup_queue[gSize_powerup_queue].actor = pActor;
                 gPowerup_queue[gSize_powerup_queue].car = pObject->owner;
                 gPowerup_queue[gSize_powerup_queue].powerup_index = 0xe;
@@ -2718,10 +2719,10 @@ void C2_HOOK_FASTCALL HitPowerup(tPhysics_object* pObject, int pMode, br_actor* 
         return;
     }
     if (pObject != NULL && info != NULL && pObject->flags_0x238 == 1) {
-        type = *(volatile int*)((tU8*)info + 0xc);
+        type = *(volatile int*)&((tCar_spec*)info)->driver;
         if ((type == 0 || (type != 2 && type != 3))
                 && gSize_powerup_queue < 0x32
-                && *(volatile int*)((tU8*)info + 0xc) == 8) {
+                && *(volatile int*)&((tCar_spec*)info)->driver == 8) {
             goto enqueue;
         }
     }
@@ -4283,7 +4284,7 @@ void C2_HOOK_FASTCALL SendNetSmash(tPhysics_object* pObject, tFace_ref* pFace, b
     }
     if (pObject != NULL && pObject->owner != NULL && pObject->flags_0x238 == 1) {
         owner = pObject->owner;
-        driver = *(int*)((char*)owner + 0xc);
+        driver = *(int*)&((tCar_spec*)owner)->driver;
         if (driver > 5) {
             if (owner == NULL || driver != eDriver_local_human) {
                 return;
@@ -4579,7 +4580,7 @@ intptr_t C2_HOOK_CDECL RepairModels_1(br_actor* pActor, void* pUser) {
 
 // FUNCTION: CARMA2_HW 0x004f5ec0
 // FUNCTION: CARMA2_SW 0x004f1b20
-void C2_HOOK_FASTCALL LoadWastedExplosion(FILE* pF, int* pChance_explosion, int* pExplosion_sound_id, tExplosion_animation* pExplosion_groups) {
+void C2_HOOK_FASTCALL LoadWastedExplosion(FILE* pF, int* pChance_explosion, int* pActive_sound_id, tExplosion_animation* pActive_groups) {
     tPath_name the_path;
     char* name;
     char s[256];
@@ -4589,7 +4590,7 @@ void C2_HOOK_FASTCALL LoadWastedExplosion(FILE* pF, int* pChance_explosion, int*
     /* Percentage chance of car exploding */
     *pChance_explosion = GetAnInt(pF);
     /* Sound ID */
-    *pExplosion_sound_id = GetAnInt(pF);
+    *pActive_sound_id = GetAnInt(pF);
 
     PathCat(the_path, gApplication_path, "COMMON");
     /* Name of pixelmap file */
@@ -4598,7 +4599,7 @@ void C2_HOOK_FASTCALL LoadWastedExplosion(FILE* pF, int* pChance_explosion, int*
     name[strlen(name) - 4] = '\0';
     PathCat(the_path, the_path, name);
     LoadAllImagesInDirectory(&gMisc_storage_space, the_path);
-    ReadExplosion(pF, pExplosion_groups);
+    ReadExplosion(pF, pActive_groups);
 }
 
 // FUNCTION: CARMA2_HW 0x004f5f60

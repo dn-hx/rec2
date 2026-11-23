@@ -1952,7 +1952,7 @@ typedef struct {
     undefined4 field_0x38;
     undefined field_0x3c[0x80 - 0x3c];
     br_actor *field_0x80;
-    undefined field_0x84[0x88 - 0x84];
+    undefined field_0x84[0x88 - 0x84]; /* two tS16: hit face g and f (accessed relative to this member) */
     undefined4 field_0x88;
     float field_0x8c;
     tPhysics_object* field_0x90;
@@ -1961,7 +1961,7 @@ typedef struct {
 
 typedef struct {
     int type; /* FIXME: enum (0: non_car, 1: smash)*/
-    int active;
+    uintptr_t active; /* owner pointer value while the slot is in use, 0 when free */
     union {
         tDelayed_non_car non_car;
         tDelayed_smash smash;
@@ -3780,7 +3780,8 @@ typedef struct  {
     float field_0x18;
     float field_0x1c;
     tU8 kev_o_flap;
-    undefined field_0x21[7];
+    undefined field_0x21[3];
+    tPhysics_object* field_0x24; /* attached flap bit object */
     tU8 is_door;
     undefined field_0x29[3];
 } tCar_crush_flap_data;
@@ -3826,7 +3827,7 @@ typedef struct  {
     float force;
     tU16 min_vertex;
     tU16 max_vertex;
-    undefined field_0xc[24];
+    undefined field_0xc[24]; /* two br_vector3: positions of min_vertex and max_vertex (accessed relative to this member) */
     tDetach_type type;
     undefined4 field_0x28;
     tCar_spec* field_0x2c;
@@ -3835,7 +3836,7 @@ typedef struct  {
     tU8 field_0x33;
     int count_shape_points; /* >0 if shape is poly, ==0 if box */
     int shape_points[16];
-    undefined field_0x78[16];
+    undefined field_0x78[16]; /* int shape index at +0, then two tCompressed_vector3 at +4 and +10 (accessed relative to this member) */
 } tCar_crush_detach_data;
 
 typedef struct tCar_crush_smashable_part {

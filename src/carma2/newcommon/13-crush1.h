@@ -245,7 +245,7 @@ extern void C2_HOOK_FASTCALL SetBitForDetachment(br_actor* pActor, tCar_spec* pC
 
 // SetUpSemiDetachedBitJoint
 
-extern void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_crush_detach_data* pDetach_data, void* pVertex_index1, br_model* pModel, tPhysics_object* pObject, const br_vector3* pOptional_pos);
+extern void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_crush_detach_data* pDetach_data, tCar_crush_flap_data* pVertex_index1, br_model* pModel, tPhysics_object* pObject, const br_vector3* pOptional_pos);
 
 // BitIsInBentPartOfCar
 

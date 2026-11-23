@@ -7,6 +7,7 @@
 #define REC2_NO_NET_MESSAGE_TYPEDEFS
 
 #include "13-crush1.h"
+#include <stddef.h>
 #include "57-drone.h"
 
 #include "08-loading1.h"
@@ -452,7 +453,7 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
 
 
     if (*(int*)pShape != 4) {
-        BrMatrix34ApplyP((br_vector3*)&local_70, (br_vector3*)((char*)pObject + 0x14), (br_matrix34*)((char*)pObject + 0x8c));
+        BrMatrix34ApplyP((br_vector3*)&local_70, (br_vector3*)&pObject->cmpos, (br_matrix34*)&pObject->transform_matrix);
         local_74 = 0;
         if (pPoints->edge_count != 0) {
             do {
@@ -556,13 +557,13 @@ LAB_00423aa6:
                             local_18 = local_90 - pObject->transform_matrix.m[3][0];
                             local_14 = local_8c - pObject->transform_matrix.m[3][1];
                             local_10 = local_88 - pObject->transform_matrix.m[3][2];
-                            BrMatrix34TApplyV((br_vector3*)local_c, (br_vector3*)&local_18, (br_matrix34*)((char*)pObject + 0x8c));
-                            BrMatrix34ApplyP((br_vector3*)&local_24, (br_vector3*)local_c, (br_matrix34*)((char*)pObject->actor + 0x2c));
+                            BrMatrix34TApplyV((br_vector3*)local_c, (br_vector3*)&local_18, (br_matrix34*)&pObject->transform_matrix);
+                            BrMatrix34ApplyP((br_vector3*)&local_24, (br_vector3*)local_c, &pObject->actor->t.t.mat);
                             local_60 = (local_88 - local_1c) * local_7c +
                                      (local_8c - local_20) * local_80 + (local_90 - local_24) * local_84;
                             if (0.0f < local_60) {
-                                BrMatrix34TApplyV((br_vector3*)&local_5c, (br_vector3*)&local_84, (br_matrix34*)((char*)pObject + 0x8c));
-                                pCount = AddObjectWallForce(NULL, (br_vector3*)&local_5c, local_60, (br_vector3*)((char*)pObject + 0xbc), 0, pCount, pObject, 0, NULL, NULL);
+                                BrMatrix34TApplyV((br_vector3*)&local_5c, (br_vector3*)&local_84, (br_matrix34*)&pObject->transform_matrix);
+                                pCount = AddObjectWallForce(NULL, (br_vector3*)&local_5c, local_60, (br_vector3*)&pObject->field_0xbc, 0, pCount, pObject, 0, NULL, NULL);
                             }
                             *pHas_collision = 1;
                         }
@@ -3369,7 +3370,7 @@ on_non_car_half:
                 phys_child = phys_child->next;
             } else {
                 next_phys_child = phys_child->next;
-                PipeSingleNonCar(*(tU16*)((tU8*)phys_child->actor->type_data + 0x80), phys_child->actor);
+                PipeSingleNonCar((tU16)((tNon_car_spec*)phys_child->actor->type_data)->car_ID, phys_child->actor);
                 PhysicsRemoveObject(phys_child);
                 TellPhysicsJointsHaveChanged(pCar->collision_info);
                 PhysicsAddObject(split_collision_info, phys_child);
@@ -3378,7 +3379,7 @@ on_non_car_half:
             }
         }
         if (gNum_active_non_cars != 99) {
-            *(tDriver*)((tU8*)split_car + 0xc) = gSplit_car_driver;
+            split_car->driver = gSplit_car_driver;
             gActive_non_car_list[gNum_active_non_cars] = (tNon_car_spec*)split_car;
             gNum_active_non_cars = gNum_active_non_cars + 1;
             PHILAddActiveObjectImmediately(split_collision_info, NULL, NULL, NULL);
@@ -3586,19 +3587,19 @@ void C2_HOOK_FASTCALL FullyDetachBit(tCar_spec* pCar, tPhysics_object* pObject) 
     if (bit == NULL) {
         return;
     }
-    b2 = *(void**)((tU8*)bit + 0x60);
+    b2 = *(void**)((tU8*)bit + offsetof(br_actor, user));
     if (b2 == NULL) {
         return;
     }
-    b3 = *(void**)((tU8*)b2 + 0x8);
+    b3 = *(void**)((tU8*)b2 + offsetof(tUser_crush_data, crush_data));
     if (b3 == NULL) {
         return;
     }
-    state = *(void**)((tU8*)b3 + 0x34);
+    state = *(void**)((tU8*)b3 + offsetof(tCar_crush_buffer_entry, detach_data));
     if (state == NULL) {
         return;
     }
-    if (*(int*)((tU8*)state + 0x28) != 1) {
+    if (*(int*)((tU8*)state + offsetof(tCar_crush_detach_data, field_0x28)) != 1) {
         return;
     }
 
@@ -3612,16 +3613,16 @@ void C2_HOOK_FASTCALL FullyDetachBit(tCar_spec* pCar, tPhysics_object* pObject) 
     }
     pObject->flags |= 0x100;
 
-    b2 = *(void**)((tU8*)bit + 0x5c);
+    b2 = *(void**)((tU8*)bit + offsetof(br_actor, type_data));
     if (gNum_active_non_cars != 0x63) {
-        *(int*)((tU8*)b2 + 0xc) = gDetached_bit_driver;
+        *(int*)((tU8*)b2 + offsetof(tNon_car_spec, driver)) = gDetached_bit_driver;
         gActive_non_car_list[gNum_active_non_cars] = (tNon_car_spec*)b2;
         gNum_active_non_cars += 1;
-        PHILAddActiveObjectImmediately(*(void**)((tU8*)b2 + 0x8), NULL, NULL, NULL);
+        PHILAddActiveObjectImmediately(*(void**)((tU8*)b2 + offsetof(tNon_car_spec, collision_info)), NULL, NULL, NULL);
     }
-    PipeSingleNonCar(*(tU16*)((tU8*)b2 + 0x80), bit);
-    *(tU8*)((tU8*)(*(void**)((tU8*)bit + 0x14)) + 0x3) = 0x21;
-    *(int*)((tU8*)state + 0x28) = 2;
+    PipeSingleNonCar(*(tU16*)((tU8*)b2 + offsetof(tNon_car_spec, car_ID)), bit);
+    *(tU8*)((tU8*)(*(void**)((tU8*)bit + offsetof(br_actor, identifier))) + 0x3) = 0x21;
+    *(int*)((tU8*)state + offsetof(tCar_crush_detach_data, field_0x28)) = 2;
     pCar->use_shell_model = 0;
 }
 // Global start of the split-polyhedron tables used by the model splitter.
@@ -4520,8 +4521,8 @@ void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
             if (found != 0) {
                 panel_actor = DetachBit(pCar_spec, model_actor, NULL);
                 if (panel_actor != NULL) {
-                    BrMatrix34ApplyP(&tmp1, &pCar_spec->collision_info->cmpos, (br_matrix34*)((tU8*)pCar_spec->collision_info->actor + 0x2c));
-                    BrMatrix34ApplyP(&tmp2, &panel_actor->cmpos, (br_matrix34*)((tU8*)panel_actor->actor + 0x2c));
+                    BrMatrix34ApplyP(&tmp1, &pCar_spec->collision_info->cmpos, &pCar_spec->collision_info->actor->t.t.mat);
+                    BrMatrix34ApplyP(&tmp2, &panel_actor->cmpos, &panel_actor->actor->t.t.mat);
                     tmp2.v[0] = tmp2.v[0] - tmp1.v[0];
                     tmp2.v[1] = tmp2.v[1] - tmp1.v[1];
                     tmp2.v[2] = tmp2.v[2] - tmp1.v[2];
@@ -5374,13 +5375,13 @@ tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, b
         return NULL;
     }
     bit_object = info->collision_info;
-    *(float*)((tU8*)detach_data + 0xc) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[0];
-    *(float*)((tU8*)detach_data + 0x10) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[1];
-    *(float*)((tU8*)detach_data + 0x14) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[2];
-    *(float*)((tU8*)detach_data + 0x18) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[0];
-    *(float*)((tU8*)detach_data + 0x1c) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[1];
+    ((float*)detach_data->field_0xc)[0] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[0];
+    ((float*)detach_data->field_0xc)[1] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[1];
+    ((float*)detach_data->field_0xc)[2] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[2];
+    ((float*)detach_data->field_0xc)[3] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[0];
+    ((float*)detach_data->field_0xc)[4] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[1];
     detach_data->field_0x28 = 2;
-    *(float*)((tU8*)detach_data + 0x20) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[2];
+    ((float*)detach_data->field_0xc)[5] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[2];
     bit_car = &pCar->car_crush_spec->field_0x2b4[pCar->car_crush_spec->field_0x2b0];
     bit_car->field_0x0 = pActor;
     bit_car->field_0x4 = pActor->parent;
@@ -5431,8 +5432,8 @@ tPhysics_object* C2_HOOK_FASTCALL DetachBit(tCar_spec* pCar, br_actor* pActor, b
         DisableGroovidelic(pActor, 3);
         PipeSingleGrooveOnOff(0, pActor, 3);
     }
-    CompressVector3((tCompressed_vector3*)((tU8*)detach_data + 0x7c), &bit_object->bb1.min, -10.f, 10.f);
-    CompressVector3((tCompressed_vector3*)((tU8*)detach_data + 0x82), &bit_object->bb1.max, -10.f, 10.f);
+    CompressVector3((tCompressed_vector3*)&detach_data->field_0x78[4], &bit_object->bb1.min, -10.f, 10.f);
+    CompressVector3((tCompressed_vector3*)&detach_data->field_0x78[10], &bit_object->bb1.max, -10.f, 10.f);
     return bit_object;
 }
 
@@ -5462,9 +5463,9 @@ void C2_HOOK_FASTCALL SetUpDetachedBitObject(tPhysics_object* pObject, br_actor*
             tPhysics_shape* old_shape;
 
             old_shape = pObject->shape;
-            pObject->shape = (tPhysics_shape*)pCar_crush->field_0x4[*(int*)((tU8*)pDetach_data + 0x78)].field_0x0;
-            pCar_crush->field_0x4[*(int*)((tU8*)pDetach_data + 0x78)].field_0x0 = (tCollision_shape_polyhedron*)old_shape;
-            pCar_crush->field_0x4[*(int*)((tU8*)pDetach_data + 0x78)].field_0x8 = 1;
+            pObject->shape = (tPhysics_shape*)pCar_crush->field_0x4[*(int*)pDetach_data->field_0x78].field_0x0;
+            pCar_crush->field_0x4[*(int*)pDetach_data->field_0x78].field_0x0 = (tCollision_shape_polyhedron*)old_shape;
+            pCar_crush->field_0x4[*(int*)pDetach_data->field_0x78].field_0x8 = 1;
             pCar_crush->expand_bounding_box |= 1;
             goto LAB_004337fa;
         }
@@ -5736,7 +5737,7 @@ detach:
         pCar->car_crush_spec->field_0x11c.max.v[0] = bb->max.v[0] - d.v[0];
         pCar->car_crush_spec->field_0x11c.max.v[1] = bb->max.v[1] - d.v[1];
         pCar->car_crush_spec->field_0x11c.max.v[2] = bb->max.v[2] - d.v[2];
-        *(int*)((char*)pCar->car_crush_spec + 0x1d0) = pCar->car_crush_spec->field_0x2b0;
+        *(int*)&pCar->car_crush_spec->field_0x1d0 = pCar->car_crush_spec->field_0x2b0;
         pCar->car_crush_spec->field_0x144 = 1;
         CrashEarnings(pCar, NULL);
     }
@@ -5796,9 +5797,9 @@ void C2_HOOK_FASTCALL ReAttachBit(tCar_spec* pCar_spec, br_actor* pParent_actor,
             }
             if (detach_data->type == 4) {
                 physics_shape = pObject->shape;
-                pObject->shape = (tPhysics_shape*)crush_spec->field_0x4[*(int*)((tU8*)detach_data + 0x78)].field_0x0;
-                crush_spec->field_0x4[*(int*)((tU8*)detach_data + 0x78)].field_0x0 = (tCollision_shape_polyhedron*)physics_shape;
-                crush_spec->field_0x4[*(int*)((tU8*)detach_data + 0x78)].field_0x8 = 0;
+                pObject->shape = (tPhysics_shape*)crush_spec->field_0x4[*(int*)detach_data->field_0x78].field_0x0;
+                crush_spec->field_0x4[*(int*)detach_data->field_0x78].field_0x0 = (tCollision_shape_polyhedron*)physics_shape;
+                crush_spec->field_0x4[*(int*)detach_data->field_0x78].field_0x8 = 0;
                 crush_spec->expand_bounding_box |= 1;
             }
         } else {
@@ -7217,12 +7218,12 @@ bit_found:
         goto fail;
     }
     bit_object->physics_joint1 = gTrack_crush_joints[i];
-    *(float*)((tU8*)detach_data + 0xc) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[0];
-    *(float*)((tU8*)detach_data + 0x10) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[1];
-    *(float*)((tU8*)detach_data + 0x14) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[2];
-    *(float*)((tU8*)detach_data + 0x18) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[0];
-    *(float*)((tU8*)detach_data + 0x1c) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[1];
-    *(float*)((tU8*)detach_data + 0x20) = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[2];
+    ((float*)detach_data->field_0xc)[0] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[0];
+    ((float*)detach_data->field_0xc)[1] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[1];
+    ((float*)detach_data->field_0xc)[2] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->min_vertex].p.v[2];
+    ((float*)detach_data->field_0xc)[3] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[0];
+    ((float*)detach_data->field_0xc)[4] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[1];
+    ((float*)detach_data->field_0xc)[5] = ((tUser_crush_data*)pActor->parent->user)->models[0]->vertices[detach_data->max_vertex].p.v[2];
     PhysicsAddObject(pCar->collision_info, bit_object);
     detach_data->field_0x28 = 1;
     bit_car = &pCar->car_crush_spec->field_0x274[pCar->car_crush_spec->field_0x270];
@@ -7236,14 +7237,14 @@ bit_found:
     PipeSingleRelink((br_actor*)gNon_track_actor, pActor);
     ActorRelink(gNon_track_actor, pActor);
     BrMatrix34Copy(&bit_object->transform_matrix, &pActor->t.t.mat);
-    PipeSingleNonCar(*(tU16*)((tU8*)pActor->type_data + 0x80), bit_object->actor);
+    PipeSingleNonCar((tU16)((tNon_car_spec*)pActor->type_data)->car_ID, bit_object->actor);
     SetUpDetachedBitObject(bit_object, pActor, user->models[0], detach_data, pCar->car_crush_spec, pArg6, pCar->collision_info);
     flap_data = crush_data->flap_data;
     if (flap_data == NULL) {
         SetUpSemiDetachedBitJoint(bit_object->physics_joint1, detach_data, 0, user->models[0], bit_object, pArg5);
     } else {
         SetUpFlapJoint(bit_object->physics_joint1, flap_data, user->models[0], bit_object, pArg5, pArg7, pArg8);
-        *(tPhysics_object**)((tU8*)flap_data + 0x24) = bit_object;
+        flap_data->field_0x24 = bit_object;
     }
     if (pArg3 != gCrushZero) {
         centre.v[0] = bit_object->physics_joint1->hinge_axis.v[0] * pArg3;
@@ -7286,8 +7287,8 @@ bit_found:
         flap_data->field_0x0 = 1;
     }
     if (gNet_mode != eNet_mode_none) {
-        CompressVector3((tCompressed_vector3*)((tU8*)detach_data + 0x7c), &bit_object->bb1.min, -10.f, 10.f);
-        CompressVector3((tCompressed_vector3*)((tU8*)detach_data + 0x82), &bit_object->bb1.max, -10.f, 10.f);
+        CompressVector3((tCompressed_vector3*)&detach_data->field_0x78[4], &bit_object->bb1.min, -10.f, 10.f);
+        CompressVector3((tCompressed_vector3*)&detach_data->field_0x78[10], &bit_object->bb1.max, -10.f, 10.f);
     }
     if (user->groove != NULL) {
         DisableGroovidelic(pActor, 3);
@@ -7323,7 +7324,7 @@ fail:
 // addresses [esp+0x24]/[esp+0x28] vs original [esp+0x28]/[esp+0x2c]; one extra pModel load in the
 // vertex-index branch. See state/findings/SetUpSemiDetachedBitJoint.md.
 // FUNCTION: CARMA2_HW 0x00437480
-void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_crush_detach_data* pDetach_data, void* pVertex_index1, br_model* pModel, tPhysics_object* pObject, const br_vector3* pOptional_pos) {
+void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_crush_detach_data* pDetach_data, tCar_crush_flap_data* pVertex_index1, br_model* pModel, tPhysics_object* pObject, const br_vector3* pOptional_pos) {
     br_vector3 local_c;
     br_scalar fVar3;
     br_scalar fVar4;
@@ -7344,9 +7345,9 @@ void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_cru
         uVar7 = ((const tU32*)pOptional_pos)[2];
     } else {
         if (pVertex_index1 != 0) {
-            pJoint->field_0x08.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10);
-            pJoint->field_0x08.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 1);
-            pJoint->field_0x08.v[2] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 2);
+            pJoint->field_0x08.v[0] = pModel->vertices[pVertex_index1->hinge0].p.v[0];
+            pJoint->field_0x08.v[1] = pModel->vertices[pVertex_index1->hinge0].p.v[1];
+            pJoint->field_0x08.v[2] = pModel->vertices[pVertex_index1->hinge0].p.v[2];
             goto LAB_0043752a;
         }
         pJoint->field_0x08.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)pDetach_data->field_0x30 * 10);
@@ -7367,13 +7368,13 @@ LAB_0043752a:
         pLimit = pLimit + 8;
     } while (iVar8 < pJoint->count_limits);
     if (pVertex_index1 != 0) {
-        pJoint->limits[0].child.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0xe) * 10) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10);
-        pJoint->limits[0].child.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0xe) * 10 + 1) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 1);
-        pJoint->limits[0].child.v[2] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0xe) * 10 + 2) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 2);
+        pJoint->limits[0].child.v[0] = pModel->vertices[pVertex_index1->hinge1].p.v[0] - pModel->vertices[pVertex_index1->hinge0].p.v[0];
+        pJoint->limits[0].child.v[1] = pModel->vertices[pVertex_index1->hinge1].p.v[1] - pModel->vertices[pVertex_index1->hinge0].p.v[1];
+        pJoint->limits[0].child.v[2] = pModel->vertices[pVertex_index1->hinge1].p.v[2] - pModel->vertices[pVertex_index1->hinge0].p.v[2];
         NormaliseVector3InPlace(&pJoint->limits[0].child, &pJoint->limits[0].child);
-        pJoint->limits[1].child.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0x10) * 10) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10);
-        pJoint->limits[1].child.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0x10) * 10 + 1) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 1);
-        pJoint->limits[1].child.v[2] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 0x10) * 10 + 2) - *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 2);
+        pJoint->limits[1].child.v[0] = pModel->vertices[pVertex_index1->hinge2].p.v[0] - pModel->vertices[pVertex_index1->hinge0].p.v[0];
+        pJoint->limits[1].child.v[1] = pModel->vertices[pVertex_index1->hinge2].p.v[1] - pModel->vertices[pVertex_index1->hinge0].p.v[1];
+        pJoint->limits[1].child.v[2] = pModel->vertices[pVertex_index1->hinge2].p.v[2] - pModel->vertices[pVertex_index1->hinge0].p.v[2];
         NormaliseVector3InPlace(&pJoint->limits[1].child, &pJoint->limits[1].child);
         pJoint->limits[0].parent.v[0] = pJoint->limits[1].child.v[2] * pJoint->limits[0].child.v[1] - pJoint->limits[1].child.v[1] * pJoint->limits[0].child.v[2];
         fVar3 = pJoint->limits[0].child.v[2] * pJoint->limits[1].child.v[0] - pJoint->limits[0].child.v[0] * pJoint->limits[1].child.v[2];
@@ -7848,7 +7849,7 @@ void C2_HOOK_FASTCALL StopFlapping(br_actor* pActor, tCar_spec* pCar_spec) {
                 tPhysics_object* object;
                 tNet_message* message;
 
-                object = *(tPhysics_object**)((char*)flap_data + 0x24);
+                object = flap_data->field_0x24;
                 message = NetBuildGuaranteedMessage(0x26, 0);
                 message->guaranteed.contents.detach_bit.ID = NetPlayerFromCar(pCar_spec)->ID;
                 message->guaranteed.contents.detach_bit.field_0x4 = object->uid;
@@ -7856,7 +7857,7 @@ void C2_HOOK_FASTCALL StopFlapping(br_actor* pActor, tCar_spec* pCar_spec) {
                 NetGuaranteedSendMessageToEverybody(gCurrent_net_game, message, 0);
             }
         } else {
-            ReAttachBit(pCar_spec, pCar_spec->car_model_actor, pActor, *(tPhysics_object**)((char*)flap_data + 0x24));
+            ReAttachBit(pCar_spec, pCar_spec->car_model_actor, pActor, flap_data->field_0x24);
             MungeDetachLists(pCar_spec->car_crush_spec);
         }
     } else {
@@ -8547,7 +8548,7 @@ br_scalar C2_HOOK_FASTCALL UnBendCar(tCar_spec* pCar_spec, tU32 pDelta_time, br_
 
     car_crush = pCar_spec->car_crush_spec;
     angle_step = (br_angle)(pDelta_time * 8u);
-    original_x = *(br_angle*)((char*)car_crush + 0x190);
+    original_x = *(br_angle*)&car_crush->field_0x190;
     if (original_x < BR_ANGLE_DEG(90)) {
         if (original_x < angle_step) {
             repair_x = (br_angle)-original_x;
@@ -8560,7 +8561,7 @@ br_scalar C2_HOOK_FASTCALL UnBendCar(tCar_spec* pCar_spec, tU32 pDelta_time, br_
             repair_x = angle_step;
         }
     }
-    original_y = *(br_angle*)((char*)car_crush + 0x192);
+    original_y = *(br_angle*)&car_crush->field_0x192;
     if (original_y < BR_ANGLE_DEG(90)) {
         if (original_y < angle_step) {
             repair_y = (br_angle)-original_y;
@@ -8573,7 +8574,7 @@ br_scalar C2_HOOK_FASTCALL UnBendCar(tCar_spec* pCar_spec, tU32 pDelta_time, br_
             repair_y = angle_step;
         }
     }
-    original_z = *(br_angle*)((char*)car_crush + 0x194);
+    original_z = *(br_angle*)&car_crush->field_0x194;
     if (original_z < BR_ANGLE_DEG(90)) {
         if (original_z < angle_step) {
             repair_z = (br_angle)-original_z;
@@ -8622,9 +8623,9 @@ br_scalar C2_HOOK_FASTCALL UnBendCar(tCar_spec* pCar_spec, tU32 pDelta_time, br_
     pCar_spec->collision_info->cmpos.v[2] = pCar_spec->car_crush_spec->field_0x264.v[2];
     BendPoint(&pCar_spec->collision_info->cmpos, &context);
 
-    if (*(br_angle*)((char*)car_crush + 0x190) == 0
-        && *(br_angle*)((char*)car_crush + 0x192) == 0
-        && *(br_angle*)((char*)car_crush + 0x194) == 0) {
+    if (*(br_angle*)&car_crush->field_0x190 == 0
+        && *(br_angle*)&car_crush->field_0x192 == 0
+        && *(br_angle*)&car_crush->field_0x194 == 0) {
         i = 0;
         pCar_spec->car_crush_spec->field_0x144 = 0;
         for (; i < pCar_spec->car_crush_spec->count_shapes; i++) {
@@ -9054,7 +9055,7 @@ void C2_HOOK_FASTCALL WeldCar(tCar_spec* pCar_spec) {
         }
         object = non_car->collision_info->child;
         while (object != NULL) {
-            PipeSingleNonCar(*(tU16*)((tU8*)object->actor->type_data + 0x80), object->actor);
+            PipeSingleNonCar((tU16)((tNon_car_spec*)object->actor->type_data)->car_ID, object->actor);
             next_object = object->next;
             PhysicsRemoveObject(object);
             PhysicsAddObject(pCar_spec->collision_info, object);
