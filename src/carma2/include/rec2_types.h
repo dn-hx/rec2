@@ -2602,8 +2602,9 @@ typedef struct tCar_spec {
     br_vector3 pre_car_col_velocity;
     br_vector3 pre_car_col_velocity_car_space;
     br_vector3 vel;
-    undefined field_0x13cc[8];
-    float field_0x13e0;
+    float field_0x13d8; /* impact direction x, set in DamageSystems */
+    float field_0x13dc; /* impact direction y */
+    float field_0x13e0; /* impact direction z (read by DoCrashEarnings) */
     int time_last_hit;
     int time_last_victim;
     tCar_spec* last_hit_by;

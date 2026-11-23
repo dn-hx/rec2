@@ -1704,7 +1704,7 @@ int C2_HOOK_FASTCALL GetOpponentMood(tCar_spec* pCar) {
     }
     opponent = NULL;
 found:
-    if (*(int*)((char*)pCar + 0x1d4) != 0) {
+    if (pCar->knackered != 0) { /* 32-bit offset 0x1d4 */
         return eOpponent_status_Wasted;
     }
     if (gCountdown != 0) {

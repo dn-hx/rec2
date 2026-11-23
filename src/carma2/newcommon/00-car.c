@@ -6121,9 +6121,10 @@ void C2_HOOK_FASTCALL DamageSystems(tCar_spec* pCar, br_vector3* pPoint, br_vect
         normalized_z = x_from_min;
     }
     if (pCars_touch != 0 && pCar->last_impact_location == eImpact_unknown) {
-        *(float*)((char*)pCar + 0x13d8) = normalized_x;
-        *(float*)((char*)pCar + 0x13dc) = normalized_y;
-        *(float*)((char*)pCar + 0x13e0) = normalized_z;
+        /* named fields, not the original's raw 32-bit offsets: on 64-bit, pCar + 0x13dc is pCar->keys */
+        pCar->field_0x13d8 = normalized_x;
+        pCar->field_0x13dc = normalized_y;
+        pCar->field_0x13e0 = normalized_z;
         pCar->last_impact_location = (tImpact_location)impact_location;
     }
     if (impact_strength == gFloat_00589b64 || pCar->invulnerable_no_damage != 0) {
