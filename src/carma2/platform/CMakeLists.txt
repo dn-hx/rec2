@@ -73,6 +73,8 @@ foreach(edition ${REC2_EDITIONS})
             sdl3/sdl3_input.h
             sdl3/sdl3_net.c
             sdl3/sdl3_net.h
+            sdl3/sdl3_sound.c
+            sdl3/sdl3_sound.h
             sdl3/sdl3_ssdx.c
             sdl3/sdl3_ssdx.h
         )

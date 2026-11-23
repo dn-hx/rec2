@@ -24,6 +24,23 @@
 #include <mmsystem.h>
 #endif
 
+#ifndef _WIN32
+#include <brender/brender.h>
+
+/* The game data is written for case-insensitive file names */
+static int S3OpenIgnoringCase(const char* pPath, int pFlags) {
+    char resolved[512];
+
+    if (BrResolvePathIgnoringCase(pPath, resolved, sizeof(resolved))) {
+        return open(resolved, pFlags);
+    }
+    return open(pPath, pFlags);
+}
+#define S3_OPEN S3OpenIgnoringCase
+#else
+#define S3_OPEN c2_open
+#endif
+
 
 // GLOBAL: CARMA2_HW 0x007a06c0
 int gS3_enabled;
@@ -2058,9 +2075,9 @@ void* C2_HOOK_FASTCALL S3LoadSoundBankFile(const char* pPath) {
 
             PDExtractFilename(path, pPath);
             sprintf(line, "%s%s%s", gS3_sound_dirname, gS3_path_separator, path);
-            fd = c2_open(line, _O_BINARY);
+            fd = S3_OPEN(line, _O_BINARY);
         } else {
-            fd = c2_open(pPath, _O_BINARY);
+            fd = S3_OPEN(pPath, _O_BINARY);
         }
         if (fd == -1) {
             gS3_last_error = eS3_error_readfile;

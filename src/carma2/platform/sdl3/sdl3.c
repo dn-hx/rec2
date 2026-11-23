@@ -826,11 +826,11 @@ void PDExtractFilename(char *pDest, const char *pPath) {
     _splitpath(pPath, NULL, NULL, filename, extension);
     sprintf(pDest, "%s%s", filename, extension);
 #else
-    tPath_name buffer;
+    const char* last_separator;
 
-    SDL_strlcpy(buffer, pPath, SDL_arraysize(buffer));
-    basename(buffer);
-    SDL_strlcpy(pDest, buffer, 256);
+    /* basename() returns a pointer into its argument and may not modify it, so use the result */
+    last_separator = strrchr(pPath, '/');
+    SDL_strlcpy(pDest, last_separator != NULL ? last_separator + 1 : pPath, 256);
 #endif
 }
 
@@ -842,11 +842,17 @@ void C2_HOOK_FASTCALL PDExtractDirectory(char *pDest, const char *pPath) {
     _splitpath(pPath, drive, dirname, NULL, NULL);
     sprintf(pDest, "%s%s", drive, dirname);
 #else
-    tPath_name buffer;
+    const char* last_separator;
+    size_t length;
 
-    SDL_strlcpy(buffer, pPath, SDL_arraysize(buffer));
-    dirname(buffer);
-    SDL_strlcpy(pDest, buffer, 256);
+    /* like _splitpath(): the directory part keeps its trailing separator */
+    last_separator = strrchr(pPath, '/');
+    length = last_separator != NULL ? (size_t)(last_separator - pPath) + 1 : 0;
+    if (length > 255) {
+        length = 255;
+    }
+    memcpy(pDest, pPath, length);
+    pDest[length] = '\0';
 #endif
 }
 

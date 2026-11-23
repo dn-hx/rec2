@@ -7,10 +7,17 @@
 #ifdef _WIN32
 #include <dsound.h>
 #else
-/* No DirectSound outside Windows: sample playback is a no-op until an SDL audio backend exists. */
+/* No DirectSound outside Windows: the platform layer plays samples through PDS3PlaySample(). */
 typedef struct IDirectSoundBuffer IDirectSoundBuffer;
 #define IDirectSoundBuffer_Play(pBuffer, pReserved, pPriority, pFlags) ((void)(pBuffer), (void)(pFlags))
 #define IDirectSoundBuffer_SetCurrentPosition(pBuffer, pPosition) ((void)(pBuffer))
+#endif
+
+#ifdef _WIN32
+#define S3_FOPEN fopen
+#else
+/* The game data is written for case-insensitive file names */
+#define S3_FOPEN BrFopenIgnoringCase
 #endif
 
 #include <brender/brender.h>
@@ -191,10 +198,10 @@ void* C2_HOOK_FASTCALL S3BufferWav(const char* pPath, tS3_buffer_desc* pBuffer_d
             char filename[512];
 
             PDExtractFilename(filename, pPath);
-            sprintf(wav_path, "%s\\%s", gS3_sound_dirname, filename);
-            f = fopen(wav_path, "rb");
+            sprintf(wav_path, "%s%s%s", gS3_sound_dirname, gS3_path_separator, filename);
+            f = S3_FOPEN(wav_path, "rb");
         } else {
-            f = fopen(pPath, "rb");
+            f = S3_FOPEN(pPath, "rb");
         }
     }
     if (f == NULL) {
@@ -247,6 +254,11 @@ int C2_HOOK_FASTCALL S3PlaySample(tS3_channel* pChannel, tS3_descriptor* pDesc) 
     unused = 0;
     looping = 0;
     (void)unused;
+#ifndef _WIN32
+    (void)looping;
+    (void)sound_buffer;
+    return PDS3PlaySample(pChannel);
+#endif
     if (pChannel->descriptor != NULL && pChannel->descriptor->type == pChannel->type) {
         sound_buffer = pChannel->descriptor->pd_handle;
         if (sound_buffer != NULL) {
