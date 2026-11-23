@@ -43,7 +43,6 @@ int gINT_006940a4;
 
 extern int gINT_00692dc8;
 
-typedef int C2_HOOK_FASTCALL tQuickHinge_moved_cbfn(tPhysics_object* pObject);
 
 extern float gFLOAT_00692dd0;
 extern float gFLOAT_00692dd4;
@@ -4263,15 +4262,9 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
                         }
                         TranslateAndRotateJointedObject(obj, 0.04f);
                         GetWorldBoundingBoxForObject(obj, NULL);
-#if defined(__LP64__) || defined(_WIN64)
-                        if (obj->field_0x194 != 0) {
-                            cb_flags |= CallNonCarSnapCallback(obj, obj->field_0x194);
+                        if (obj->field_0x194 != NULL) {
+                            cb_flags |= obj->field_0x194(obj);
                         }
-#else
-                        if (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3] != NULL) {
-                            cb_flags |= (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3])(obj);
-                        }
-#endif
                     }
                     obj = (tPhysics_object*)obj->field183_0x1d8;
                 } while (obj != pObject);
@@ -4647,15 +4640,9 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
             }
             TranslateAndRotateJointedObject(obj, 0.04f);
             GetWorldBoundingBoxForObject(obj, NULL);
-#if defined(__LP64__) || defined(_WIN64)
-            if (obj->field_0x194 != 0) {
-                cb_flags |= CallNonCarSnapCallback(obj, obj->field_0x194);
+            if (obj->field_0x194 != NULL) {
+                cb_flags |= obj->field_0x194(obj);
             }
-#else
-            if (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3] != NULL) {
-                cb_flags |= (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3])(obj);
-            }
-#endif
         }
         obj = (tPhysics_object*)obj->field183_0x1d8;
     } while (obj != pObject);
@@ -5213,15 +5200,9 @@ int C2_HOOK_FASTCALL ClampObjectSpin(tPhysics_object* pObject) {
             other->omega.v[2] = other->omega.v[2] / (2.f * t);
         }
         FUN_004bc8e0(pObject, t * t);
-#if defined(__LP64__) || defined(_WIN64)
-        if (pObject->field_0x198 != 0) {
-            CallNonCarSnapCallback(pObject, pObject->field_0x198);
-        }
-#else
         if (pObject->field_0x198 != NULL) {
             pObject->field_0x198(pObject);
         }
-#endif
         return 1;
     }
     return 0;

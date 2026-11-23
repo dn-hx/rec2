@@ -438,13 +438,46 @@ void C2_HOOK_FASTCALL ARAddDataToSession(int pType, uintptr_t pOwner, void* pDat
 #endif
 // FUNCTION: CARMA2_HW 0x00402930
 #if defined(__LP64__) || defined(_WIN64)
-/* Handle table for pipe pointers. Values below 2^31 are stored unchanged; larger ones (every 64-bit pointer in
- * practice) are stored in a ring of slots and the record keeps the tagged slot number. Records are applied within
- * the frame that wrote them, far fewer than PIPE_HANDLE_SLOTS pointers are written per frame. */
+/* Handle table for pipe pointers (64-bit hosts). Pipe records have a fixed 32-bit slot per pointer (the record sizes are
+ * part of the pipe format), so a pointer is stored as a handle: values below 2^31 are stored unchanged, larger ones (every
+ * 64-bit pointer in practice) get a permanent entry in a table and the record keeps the tagged index. The same pointer always
+ * gets the same handle (hash lookup), so records that are replayed long after they were written still resolve. The table only
+ * grows by the number of distinct pointers ever piped; running out is a fatal error, not silent corruption. */
 #define PIPE_HANDLE_TAG 0x80000000u
-#define PIPE_HANDLE_SLOTS 16384
-static uintptr_t gPipe_handle_values[PIPE_HANDLE_SLOTS];
-static tU32 gPipe_handle_next;
+#define PIPE_HANDLE_MAX_ENTRIES 0x7ffffff0u
+static uintptr_t* gPipe_handle_values;
+static tU32 gPipe_handle_count;
+static tU32 gPipe_handle_capacity;
+static tU32* gPipe_handle_hash; /* open addressing, entry = index + 1, 0 = empty */
+static tU32 gPipe_handle_hash_size;
+
+static tU32 PipeHandleHash(uintptr_t pValue) {
+
+    pValue ^= pValue >> 17;
+    pValue *= (uintptr_t)0x9e3779b97f4a7c15ull;
+    return (tU32)(pValue >> 32);
+}
+
+static void PipeHandleRehash(tU32 pNew_size) {
+    tU32* hash;
+    tU32 i;
+
+    hash = calloc(pNew_size, sizeof(tU32));
+    if (hash == NULL) {
+        rec2_error("Out of memory for the pipe handle table", "PipeHandle", __FILE__, __LINE__);
+    }
+    for (i = 0; i < gPipe_handle_count; i++) {
+        tU32 slot = PipeHandleHash(gPipe_handle_values[i]) & (pNew_size - 1);
+
+        while (hash[slot] != 0) {
+            slot = (slot + 1) & (pNew_size - 1);
+        }
+        hash[slot] = i + 1;
+    }
+    free(gPipe_handle_hash);
+    gPipe_handle_hash = hash;
+    gPipe_handle_hash_size = pNew_size;
+}
 
 tU32 PipeHandle(uintptr_t pValue) {
     tU32 slot;
@@ -452,14 +485,41 @@ tU32 PipeHandle(uintptr_t pValue) {
     if (pValue < PIPE_HANDLE_TAG) {
         return (tU32)pValue;
     }
-    slot = gPipe_handle_next % PIPE_HANDLE_SLOTS;
-    gPipe_handle_next += 1;
-    gPipe_handle_values[slot] = pValue;
-    return PIPE_HANDLE_TAG | slot;
+    if (gPipe_handle_hash == NULL) {
+        PipeHandleRehash(1u << 12);
+    }
+    slot = PipeHandleHash(pValue) & (gPipe_handle_hash_size - 1);
+    while (gPipe_handle_hash[slot] != 0) {
+        if (gPipe_handle_values[gPipe_handle_hash[slot] - 1] == pValue) {
+            return PIPE_HANDLE_TAG | (gPipe_handle_hash[slot] - 1);
+        }
+        slot = (slot + 1) & (gPipe_handle_hash_size - 1);
+    }
+    if (gPipe_handle_count >= PIPE_HANDLE_MAX_ENTRIES) {
+        rec2_error("Pipe handle table full", "PipeHandle", __FILE__, __LINE__);
+    }
+    if (gPipe_handle_count == gPipe_handle_capacity) {
+        gPipe_handle_capacity = gPipe_handle_capacity != 0 ? gPipe_handle_capacity * 2 : 1024;
+        gPipe_handle_values = realloc(gPipe_handle_values, gPipe_handle_capacity * sizeof(uintptr_t));
+        if (gPipe_handle_values == NULL) {
+            rec2_error("Out of memory for the pipe handle table", "PipeHandle", __FILE__, __LINE__);
+        }
+    }
+    gPipe_handle_values[gPipe_handle_count] = pValue;
+    gPipe_handle_count += 1;
+    if (gPipe_handle_count * 2 > gPipe_handle_hash_size) {
+        PipeHandleRehash(gPipe_handle_hash_size * 2);
+    } else {
+        gPipe_handle_hash[slot] = gPipe_handle_count;
+    }
+    return PIPE_HANDLE_TAG | (gPipe_handle_count - 1);
 }
 
 uintptr_t PipeHandleValue(tU32 pHandle) {
     if ((pHandle & PIPE_HANDLE_TAG) != 0) {
+        if ((pHandle & ~PIPE_HANDLE_TAG) >= gPipe_handle_count) {
+            rec2_error("Invalid pipe handle", "PipeHandleValue", __FILE__, __LINE__);
+        }
         return gPipe_handle_values[pHandle & ~PIPE_HANDLE_TAG];
     }
     return pHandle;

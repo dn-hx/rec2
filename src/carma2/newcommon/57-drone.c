@@ -54,18 +54,6 @@ int gCurrent_selected_drone;
 // GLOBAL: CARMA2_HW 0x00684508
 tDrone_path_node* gDrone_path_nodes;
 
-/* field_0x10/field_0x14 are 32-bit fields holding a tDrone_path_node_section*, but many
- * later members of tDrone_spec are reached through raw offsets, so the fields cannot be
- * widened. On 64-bit hosts store the section's byte offset from gDrone_path_nodes (plus
- * one, so zero keeps meaning "none") and decode at use sites. */
-#if defined(__LP64__) || defined(_WIN64)
-#define DRONE_SECTION_STORE(P) ((undefined4)((tU8*)(P) - (tU8*)gDrone_path_nodes + 1))
-#define DRONE_SECTION_LOAD(V) ((tDrone_path_node_section*)((V) != 0 ? (tU8*)gDrone_path_nodes + (V) - 1 : NULL))
-#else
-#define DRONE_SECTION_STORE(P) ((undefined4)(P))
-#define DRONE_SECTION_LOAD(V) ((tDrone_path_node_section*)(V))
-#endif
-
 // GLOBAL: CARMA2_HW 0x00682178
 tDrone_form gDrone_forms[64];
 
@@ -340,7 +328,7 @@ void C2_HOOK_FASTCALL DroneStateFuncControlledMovement(tDrone_spec* pDrone, tDro
                 break;
             }
             if (pDrone->field_0xdc == 1) {
-                PipeSingleDroneStraightPos(pDrone, pDrone->field_0x10,
+                PipeSingleDroneStraightPos(pDrone, PipeHandle((uintptr_t)pDrone->field_0x10),
                     DRScalarToU16(pDrone->field_0x48, -500.f, 500.f),
                     DRScalarToU16(pDrone->field_0x4c, 0.f, 255.f));
                 return;
@@ -363,8 +351,8 @@ void C2_HOOK_FASTCALL DroneStateFuncControlledMovement(tDrone_spec* pDrone, tDro
 #pragma auto_inline(off)
 #endif
 
-#define DRONE_SEC(p) DRONE_SECTION_LOAD((p)->field_0x10)
-#define DRONE_SEC2(p) DRONE_SECTION_LOAD((p)->field_0x14)
+#define DRONE_SEC(p) ((p)->field_0x10)
+#define DRONE_SEC2(p) ((p)->field_0x14)
 
 // PARTIAL 67.47%: MoveThisDronePlane 0x0044d2a0 - x87 scheduling/reg alloc differences (corner angle compare, type if-chain layout, rem kept in memory)
 #define DRONE_F(p, off) (*(float*)((char*)(p) + (off)))
@@ -785,7 +773,7 @@ int C2_HOOK_FASTCALL AdvanceDroneSection(tDrone_spec* pDrone) {
     if (pDrone->field_0xc < 0) {
         if (gDrone_path_nodes[(tS16)pDrone->field_0xa_pathnode_id].count_sections != 0) {
             pick = IRandomBetween(0, MAX(0, gDrone_path_nodes[(tS16)pDrone->field_0xa_pathnode_id].count_sections - 1));
-            pDrone->field_0x10 = DRONE_SECTION_STORE(&gDrone_path_nodes[(tS16)pDrone->field_0xa_pathnode_id].sections[pick]);
+            pDrone->field_0x10 = (&gDrone_path_nodes[(tS16)pDrone->field_0xa_pathnode_id].sections[pick]);
         } else {
             pDrone->field_0x14 = 0;
             pDrone->field_0x10 = 0;
@@ -810,7 +798,7 @@ int C2_HOOK_FASTCALL AdvanceDroneSection(tDrone_spec* pDrone) {
     if (gDrone_path_nodes[pDrone->field_0xc].count_sections != 0) {
         pick = IRandomBetween(0, MAX(0, gDrone_path_nodes[pDrone->field_0xc].count_sections - 1));
         section = &gDrone_path_nodes[pDrone->field_0xc].sections[pick];
-        pDrone->field_0x14 = DRONE_SECTION_STORE(section);
+        pDrone->field_0x14 = (section);
         pDrone->field_0xe = section->node1;
         return 1;
     }

@@ -4263,15 +4263,8 @@ typedef struct tPhysics_object {
     tPhysics_joint* physics_joint2;
     tU8 uid;
     undefined field_0x191[3];
-#if defined(__LP64__) || defined(_WIN64)
-    /* The original stores two 32-bit function pointers here; on LP64 they become ids
-     * dispatched through CallNonCarSnapCallback() (00-car.c). */
-    tU32 field_0x194;
-    tU32 field_0x198;
-#else
     tNonCarSnapOffCallback* field_0x194;
     tNonCarSnapOffCallback* field_0x198;
-#endif
     int flags;
     int field_0x1a0;
     undefined4 field_0x1a4;
@@ -5137,8 +5130,8 @@ typedef struct tDrone_spec {
     tU16 field_0xa_pathnode_id;
     tS16 field_0xc;
     tS16 field_0xe;
-    undefined4 field_0x10;
-    undefined4 field_0x14;
+    tDrone_path_node_section* field_0x10; /* current path section */
+    tDrone_path_node_section* field_0x14; /* next path section */
     br_vector3 field_0x18;
     br_vector3 pos;
     tU32 time_last_munge;

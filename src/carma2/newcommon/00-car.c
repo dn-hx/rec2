@@ -4761,28 +4761,6 @@ tNon_car_spec* C2_HOOK_FASTCALL PullActorFromWorld(br_actor* actor) {
 extern tS8 gNon_car_spec_indices[100];
 extern tNon_car_spec* gActive_non_car_list[99];
 
-#if defined(__LP64__) || defined(_WIN64)
-/* 32-bit tPhysics_object stores two function pointers at 0x194/0x198; on LP64 the slots
- * hold ids into this table (see tNonCarSnapOffCallback in rec2_types.h). */
-typedef enum {
-    eNonCarSnapCb_None = 0,
-    eNonCarSnapCb_TestNonCarSnapOff = 1,
-    eNonCarSnapCb_NonCarSnapOff = 2,
-} tNonCarSnapCbId;
-
-static tNonCarSnapOffCallback* gNonCarSnapCallbacks[] = {
-    NULL,
-    TestNonCarSnapOff,
-    NonCarSnapOff,
-};
-
-int C2_HOOK_FASTCALL CallNonCarSnapCallback(tPhysics_object* pObject, tU32 pCallbackId) {
-    if (pCallbackId != 0 && (int)pCallbackId < (int)REC2_ASIZE(gNonCarSnapCallbacks)) {
-        return gNonCarSnapCallbacks[pCallbackId](pObject);
-    }
-    return 0;
-}
-#endif
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
@@ -4870,13 +4848,8 @@ tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
         if (non_car->snap_off_cosine < 1.0f) {
             non_car->collision_info->physics_joint2 = NULL;
         }
-#if defined(__LP64__) || defined(_WIN64)
-        non_car->collision_info->field_0x194 = eNonCarSnapCb_None;
-        non_car->collision_info->field_0x198 = eNonCarSnapCb_None;
-#else
         non_car->collision_info->field_0x194 = NULL;
         non_car->collision_info->field_0x198 = NULL;
-#endif
         if (non_car->collision_info->physics_joint2 != NULL) {
             BrMatrix34ApplyP(&non_car->collision_info->field_0x17c, (br_vector3*)((tU8*)non_car->collision_info->physics_joint2 + 8), &non_car->collision_info->transform_matrix);
         }
@@ -4885,13 +4858,8 @@ tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
         *(br_scalar*)non_car->field_0x14 = non_car->min_torque_squared;
         non_car->collision_info->field_0xed = 0;
         non_car->collision_info->physics_joint2 = non_car->field_0xf0;
-#if defined(__LP64__) || defined(_WIN64)
-        non_car->collision_info->field_0x194 = eNonCarSnapCb_TestNonCarSnapOff;
-        non_car->collision_info->field_0x198 = eNonCarSnapCb_NonCarSnapOff;
-#else
         non_car->collision_info->field_0x194 = TestNonCarSnapOff;
         non_car->collision_info->field_0x198 = NonCarSnapOff;
-#endif
         BrMatrix34ApplyP(&non_car->collision_info->field_0x17c, (br_vector3*)((tU8*)non_car->collision_info->physics_joint2 + 8), &non_car->collision_info->transform_matrix);
     }
     non_car->collision_info->I.v[0] = non_car->I_over_M.v[0] * non_car->collision_info->M;
@@ -4956,13 +4924,8 @@ int C2_HOOK_FASTCALL NonCarSnapOff(tPhysics_object* pObject) {
 
     non_car = (tNon_car_spec*)pObject->owner;
     pObject->field_0xed = 1;
-#if defined(__LP64__) || defined(_WIN64)
-    pObject->field_0x194 = eNonCarSnapCb_None;
-    pObject->field_0x198 = eNonCarSnapCb_None;
-#else
     pObject->field_0x194 = NULL;
     pObject->field_0x198 = NULL;
-#endif
     if (non_car->snap_off_cosine < 1.0f) {
         pObject->physics_joint2 = NULL;
     }
@@ -4982,13 +4945,8 @@ int C2_HOOK_FASTCALL TestNonCarSnapOff(tPhysics_object* pObject) {
        DWARF offset probe); m[1][0] would be 0x38. */
     if (pObject->actor->t.t.mat.m[1][1] < non_car->snap_off_cosine) {
         pObject->field_0xed = 1;
-#if defined(__LP64__) || defined(_WIN64)
-        pObject->field_0x194 = eNonCarSnapCb_None;
-        pObject->field_0x198 = eNonCarSnapCb_None;
-#else
         pObject->field_0x194 = NULL;
         pObject->field_0x198 = NULL;
-#endif
         if (non_car->snap_off_cosine < 1.0f) {
             pObject->physics_joint2 = NULL;
         }
