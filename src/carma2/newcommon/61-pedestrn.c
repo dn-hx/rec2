@@ -4061,7 +4061,12 @@ void C2_HOOK_FASTCALL SetPedMove(tPedestrian* pPed, int pMove_action, int pWalk_
 
     original_action = pPed->action;
     i = 0;
+#ifdef REC2_MATCHING
     original_move_id = pPed->character->personality->form->moves[pPed->character->field_0x7].id;
+#else
+    /* R5: a freshly built pedestrian has field_0x7 == -1; the original reads moves[-1] (the heap block header) here. Use -1 instead. */
+    original_move_id = pPed->character->field_0x7 >= 0 ? pPed->character->personality->form->moves[pPed->character->field_0x7].id : -1;
+#endif
     original_field_0x1e = (tS16)pPed->character->field_0x1e;
     original_field_0x1c = (tS16)pPed->character->field_0x1c;
     new_pos = (br_vector3*)GetCharacterMatrixPtr(pPed->character)->m[3];
@@ -6266,7 +6271,11 @@ void C2_HOOK_FASTCALL SetCharacterMoveAR(tPed_character_instance* pCharacter, in
         original_pos.v[0] = matrix->m[3][0];
         original_pos.v[1] = matrix->m[3][1];
         original_pos.v[2] = matrix->m[3][2];
+#ifdef REC2_MATCHING
         original_move_id = pCharacter->personality->form->moves[pCharacter->field_0x7].id;
+#else
+        original_move_id = pCharacter->field_0x7 >= 0 ? pCharacter->personality->form->moves[pCharacter->field_0x7].id : -1; /* R5: see SetPedMove */
+#endif
         original_field_0x1c = (tS16)pCharacter->field_0x1c;
         move_anim = (float)(tS16)pCharacter->field_0x1e;
         SetCharacterMove(pCharacter, pMove_action, pSpeed, pArg4, pArg5, pTime);

@@ -171,7 +171,7 @@ void C2_HOOK_CDECL FUN_10005e30(br_primitive_state_d3d* self, br_uint_32 flags_c
         QUEUE_RENDER_STATE(0x29, 0);
         if (self->prim.flags & 0x80) {
             gINT_1001dc30 = (int)self->prim.alpha_val;
-            gCOLOUR_100156e8 = gINT_1001dc30 << 24;
+            gCOLOUR_100156e8 = (br_uint_32)gINT_1001dc30 << 24;
             QUEUE_RENDER_STATE(0x13, 5);
             QUEUE_RENDER_STATE(0x14, 6);
             QUEUE_RENDER_STATE(0x1b, 1);

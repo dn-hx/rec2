@@ -587,12 +587,12 @@ void C2_HOOK_FASTCALL RenderSparks(br_pixelmap* pRender_screen, br_pixelmap* pDe
     ARStartPipingSession(ePipe_chunk_spark);
     for (i = 0; i < (int)REC2_ASIZE(gSparks); i++) {
         spark = &gSparks[i];
-        if (!(gSpark_flags & (1 << i))) {
+        if (!(gSpark_flags & (1u << i))) {
             continue;
         }
         if (spark->count <= 0) {
             spark->count = 0;
-            gSpark_flags &= ~(1 << i);
+            gSpark_flags &= ~(1u << i);
         }
         ts = BrVector3Dot(&spark->normal, &spark->v);
         BrVector3Scale(&tv, &spark->normal, ts);
@@ -3081,7 +3081,7 @@ void C2_HOOK_FASTCALL SingleSplash(tPhysics_object* pObject, const br_matrix34* 
         size = size * .5f;
     }
     gSplash[gSplash_next].size = SRandomBetween(size * .5f, size);
-    if (!(gSplash_flags & (1 << gSplash_next))) {
+    if (!(gSplash_flags & (1u << gSplash_next))) {
         BrActorAdd(gNon_track_actor, gSplash[gSplash_next].actor);
     }
     gSplash_flags |= 1 << gSplash_next;

@@ -521,6 +521,11 @@ void C2_HOOK_FASTCALL UpdateTintedPolyByMaterial(int pIndex) {
 
 // FUNCTION: CARMA2_HW 0x004d8220
 void C2_HOOK_FASTCALL TurnTintedPolyOn(int pTintedIndex) {
+#ifndef REC2_MATCHING
+    if (pTintedIndex < 0) {
+        return;
+    }
+#endif
     if (gTintedPolys[pTintedIndex].used) {
         gTintedPolys[pTintedIndex].actor->render_style = BR_RSTYLE_FACES;
         gTintedPolys[pTintedIndex].visible = 1;
@@ -529,6 +534,12 @@ void C2_HOOK_FASTCALL TurnTintedPolyOn(int pTintedIndex) {
 
 // FUNCTION: CARMA2_HW 0x004d8250
 void C2_HOOK_FASTCALL TurnTintedPolyOff(int pTintedIndex) {
+#ifndef REC2_MATCHING
+    /* R5: the HUD tinted polys are -1 until they are created; the original indexes gTintedPolys[-1] here */
+    if (pTintedIndex < 0) {
+        return;
+    }
+#endif
     if (gTintedPolys[pTintedIndex].used) {
         (gTintedPolys[pTintedIndex].actor)->render_style = BR_RSTYLE_NONE;
         gTintedPolys[pTintedIndex].color_red = 0;

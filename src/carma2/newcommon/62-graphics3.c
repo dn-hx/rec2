@@ -1108,7 +1108,11 @@ void C2_HOOK_FASTCALL DrawMapBlip(br_pixelmap* pScreen, tCar_spec* pCar, tU32 pT
             colours[0] = PaletteEntry16Bit(gRender_palette, pColour);
             colours[1] = PaletteEntry16Bit(gRender_palette, colours[1]);
         }
+#ifdef REC2_MATCHING
         colour = colours[pTime & 0x100];
+#else
+        colour = colours[(pTime & 0x100) != 0]; /* R5: the original indexes colours[2] with 0 or 0x100 */
+#endif
         if (gNet_mode != eNet_mode_none
                 && gCurrent_net_game->type == eNet_game_type_foxy
                 && pCar == gNet_players[gIt_or_fox].car) {

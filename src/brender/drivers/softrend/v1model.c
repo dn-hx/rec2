@@ -288,7 +288,7 @@ br_error C2_HOOK_STDCALL V1Model_Render(br_geometry_v1_model_soft* self, br_soft
         divert = z_sort || z_sort_blended;
 
         scache.colour = renderer->state.surface.colour & 0xffffff;
-        scache.colour |= ((int)(renderer->state.surface.opacity * 256.f)) << 24;
+        scache.colour |= ((unsigned int)(int)(renderer->state.surface.opacity * 256.f)) << 24;
 
         renderer->state.cache.face_blocks[0].chain = rend.block;
         renderer->state.cache.face_blocks_onscreen[0].chain = rend.block;

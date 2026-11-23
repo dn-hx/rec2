@@ -1263,7 +1263,12 @@ int C2_HOOK_FASTCALL AddObjectObjectForce(tPhysics_joint_force* pForces, const b
     for (i = 0, force = pForces; i < pCount; i++, force++) {
         if (pT < force->field_0x0) {
             for (j = MIN(3, pCount); j >= i; j--) {
-                pForces[j] = pForces[j - 1];
+#ifndef REC2_MATCHING
+                if (j > 0) /* R5: the original also copies pForces[-1] when i == 0 (reads before the buffer) */
+#endif
+                {
+                    pForces[j] = pForces[j - 1];
+                }
             }
             force->field_0x10 = pValue;
             force->object_a = pObject_a;
@@ -1806,6 +1811,7 @@ int C2_HOOK_FASTCALL FUN_004287a0(tPhysics_object* pObject1, tPhysics_object* pO
     tPolyhedron_edge_indexes* edges1;
     int count1;
     tPolyhedron_edge_indexes* edges2;
+    tPolyhedron_edge_indexes* edges2_base; /* R5: edges2 is advanced by the first loop; later code must index from the start */
     int record_count;
     int count2;
     br_vector3 vertex;
@@ -1867,6 +1873,7 @@ int C2_HOOK_FASTCALL FUN_004287a0(tPhysics_object* pObject1, tPhysics_object* pO
         break;
     }
     record_count = 0;
+    edges2_base = edges2;
     for (i = 0; i < count2; i++, edges2++) {
         if ((pFlags2[edges2->index2] & pFlags2[edges2->index1]) != 0) {
             continue;
@@ -1932,7 +1939,7 @@ int C2_HOOK_FASTCALL FUN_004287a0(tPhysics_object* pObject1, tPhysics_object* pO
         for (j = 0; j < record_count; j++) {
             if (CheckTwoEdges(&points[j], &diffs[j], &pVertices1[edges1->index1 * 2], &delta, &direction, &diff, &hit_rec.t, NULL, pObject1, pObject2) != 0) {
                 if (ShapeRayCast(&pVertices1[edges1->index1 * 2], &pVertices1[edges1->index2 * 2], pShape2, &hit, &t2, NULL) == 0) {
-                    if (ShapeRayCast(&pVertices2[edges2[edge_ids[j]].index1 * 2], &pVertices2[edges2[edge_ids[j]].index2 * 2], pShape1, &hit, &t2, NULL) == 0) {
+                    if (ShapeRayCast(&pVertices2[edges2_base[edge_ids[j]].index1 * 2], &pVertices2[edges2_base[edge_ids[j]].index2 * 2], pShape1, &hit, &t2, NULL) == 0) {
                         pRecord_count = AddObjectObjectForce(pRecords, &hit_rec.point, hit_rec.t, &hit_rec.vector, &hit_rec.normal, pRecord_count, pObject1, pObject2, 6, NULL, 0.f);
                         hit_rec.t = 2.f;
                     }

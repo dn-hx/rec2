@@ -791,7 +791,9 @@ void PDAllocateScreenAndBack(void) {
     gDouble_back_screen = BrPixelmapMatch(gBack_screen, BR_PMMATCH_OFFSCREEN);
     gHas_double_back_screen = 1;
 
-    SDL_memset(gBack_screen->pixels, 0, gBack_screen->height * gBack_screen->row_bytes);
+    if (gBack_screen->pixels != NULL) {
+        SDL_memset(gBack_screen->pixels, 0, gBack_screen->height * gBack_screen->row_bytes);
+    }
 
     BrPixelmapDoubleBuffer(gScreen, gBack_screen);
 
