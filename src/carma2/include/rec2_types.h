@@ -3936,15 +3936,27 @@ typedef struct tCar_crush_spec {
     tCar_bit_spec field_0x274[3];
     int field_0x2b0;
     tCar_bit_spec field_0x2b4[3];
-    undefined field_0x2f0[456];
+    undefined field_0x2f0[420];
+    int detached_count;         /* 32-bit offset 0x494 */
+    br_actor* detached_actors[8]; /* 32-bit offset 0x498 */
     tU8 field_0x4b8;
     undefined field_0x4b9[3];
     float snappability_factor;
     float split_y_pos;
-    undefined field_0x4c4[8];
+    br_model* split_models[2]; /* 32-bit offset 0x4c4 */
     br_actor* actor; /* ->user is tCar_spec pointer */
     br_actor* model_actor;
-    undefined field_0x4d4[0x548 - 0x4d4];
+    struct {                    /* 32-bit offset 0x4d4, size 0x74: collision state saved while the car is split */
+        br_actor* actor;
+        float M;
+        br_vector3 I;
+        br_vector3 cmpos;
+        br_bounds3 bb1;
+        br_bounds3 bb2;
+        br_vector3 field_0x54;
+        br_vector3 v;
+        br_vector3 omega;
+    } saved;
     br_vector3 field_0x548;
     float field_0x554;
     br_vector3 driver_position;

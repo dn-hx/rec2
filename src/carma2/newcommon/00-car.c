@@ -6988,7 +6988,7 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
         }
         if (*((tU8*)car->collision_info + 0x292) & 4) {
             CopySplitInMessage(car);
-        } else if (*((tU8*)car->car_crush_spec + 0x4b8) != 0) {
+        } else if (car->car_crush_spec->field_0x4b8 != 0) {
             WeldCar(car);
         }
         DecodeNetShapeData(car, (tU8*)car->collision_info + 0x2fc);

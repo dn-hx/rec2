@@ -409,12 +409,12 @@ void C2_HOOK_FASTCALL ARApplySplitWeld(void* roadMachine, br_vector3* pVector) {
     crush = car->car_crush_spec;
     user = car->car_model_actor->user;
     split_plane.v[3] = split_plane.v[3] - (car->car_model_actor->t.t.translate.t.v[1] * split_plane.v[1] + car->car_model_actor->t.t.translate.t.v[0] * split_plane.v[0] + car->car_model_actor->t.t.translate.t.v[2] * split_plane.v[2]);
-    SplitModel(user->models[0], (br_model**)crush->field_0x4c4, &crush->model_actor->model, split_plane.v, 0);
+    SplitModel(user->models[0], crush->split_models, &crush->model_actor->model, split_plane.v, 0);
     i = 1;
     if (1 < car->count_detail_levels) {
         do {
             if (user->models[i] != NULL) {
-                SplitModel(user->models[i], (br_model**)crush->field_0x4c4 + i, &model, split_plane.v, 1);
+                SplitModel(user->models[i], crush->split_models + i, &model, split_plane.v, 1);
             }
             i++;
         } while (i < car->count_detail_levels);
@@ -423,8 +423,8 @@ void C2_HOOK_FASTCALL ARApplySplitWeld(void* roadMachine, br_vector3* pVector) {
     if (0 < car->count_detail_levels) {
         do {
             swap_model = user->models[i];
-            user->models[i] = ((br_model**)crush->field_0x4c4)[i];
-            ((br_model**)crush->field_0x4c4)[i] = swap_model;
+            user->models[i] = crush->split_models[i];
+            crush->split_models[i] = swap_model;
             i++;
         } while (i < car->count_detail_levels);
     }
@@ -460,7 +460,7 @@ void C2_HOOK_FASTCALL ARUndoSplitWeld(void* roadMachine) {
     for (i = 0; i < car->count_detail_levels; i++) {
         if (user->models[i] != NULL) {
             BrModelFree(BrModelRemove(user->models[i]));
-            user->models[i] = (br_model*)*(undefined4*)&spec->field_0x4c4[i * 4];
+            user->models[i] = spec->split_models[i];
         }
     }
     car->car_model_actor->model = user->models[0];

@@ -3063,9 +3063,6 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
     int i;
     int count;
     int shape_index;
-    int axis_offset;
-    int next_offset;
-    int other_offset;
 
     if (((pCar->invulnerable_no_crushage == 0) || (pCar->knackered != 0)) && (pCar->field_0x4c8 == 1.0)) {
         collision_info = pCar->collision_info;
@@ -3098,12 +3095,12 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
         split_plane.v[2] = pPlane->v[2];
         user = pCar->car_model_actor->user;
         split_plane.v[3] = pPlane->v[3] - (pCar->car_model_actor->t.t.translate.t.v[2] * split_plane.v[2] + pCar->car_model_actor->t.t.translate.t.v[1] * split_plane.v[1] + pCar->car_model_actor->t.t.translate.t.v[0] * split_plane.v[0]);
-        SplitModel(user->models[0], (br_model**)crush->field_0x4c4, &crush->model_actor->model, split_plane.v, 0);
+        SplitModel(user->models[0], crush->split_models, &crush->model_actor->model, split_plane.v, 0);
         i = 1;
         if (1 < pCar->count_detail_levels) {
             do {
                 if (user->models[i] != NULL) {
-                    SplitModel(user->models[i], (br_model**)crush->field_0x4c4 + i, &model, split_plane.v, 1);
+                    SplitModel(user->models[i], crush->split_models + i, &model, split_plane.v, 1);
                 }
                 i++;
             } while (i < pCar->count_detail_levels);
@@ -3113,7 +3110,7 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
             i = 0;
             if (0 < pCar->count_detail_levels) {
                 do {
-                    BrModelFree(BrModelRemove(((br_model**)crush->field_0x4c4)[i]));
+                    BrModelFree(BrModelRemove((crush->split_models)[i]));
                     i++;
                 } while (i < pCar->count_detail_levels);
             }
@@ -3129,8 +3126,8 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
         if (0 < pCar->count_detail_levels) {
             do {
                 swap_model = user->models[i];
-                user->models[i] = ((br_model**)crush->field_0x4c4)[i];
-                ((br_model**)crush->field_0x4c4)[i] = swap_model;
+                user->models[i] = (crush->split_models)[i];
+                (crush->split_models)[i] = swap_model;
                 i++;
             } while (i < pCar->count_detail_levels);
         }
@@ -3174,11 +3171,11 @@ void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag) {
                             BrActorAdd(crush->model_actor, child);
                             child->model = model;
                         }
-                    } else if (*(int*)((tU8*)crush + 0x494) != 8) {
+                    } else if (crush->detached_count != 8) {
                         PipeSingleRelink(0, child);
                         BrActorRemove(child);
-                        ((br_actor**)((tU8*)crush + 0x498))[*(int*)((tU8*)crush + 0x494)] = child;
-                        (*(int*)((tU8*)crush + 0x494))++;
+                        (crush->detached_actors)[crush->detached_count] = child;
+                        (crush->detached_count)++;
                     }
                 }
             } else {
@@ -3194,25 +3191,25 @@ on_non_car_half:
         }
         gCount_crush_detach_list = 0;
         collision_info = pCar->collision_info;
-        *(br_actor**)((tU8*)crush + 0x4d4) = collision_info->actor;
-        *(br_scalar*)((tU8*)crush + 0x4d8) = collision_info->M / pCar->field_0x4c8;
-        *(br_scalar*)((tU8*)crush + 0x4dc) = collision_info->I.v[0] / pCar->field_0x4c8;
-        *(br_scalar*)((tU8*)crush + 0x4e0) = collision_info->I.v[1] / pCar->field_0x4c8;
-        *(br_scalar*)((tU8*)crush + 0x4e4) = collision_info->I.v[2] / pCar->field_0x4c8;
-        *(br_scalar*)((tU8*)crush + 0x4e8) = collision_info->cmpos.v[0];
-        *(br_scalar*)((tU8*)crush + 0x4ec) = collision_info->cmpos.v[1];
-        *(br_scalar*)((tU8*)crush + 0x4f0) = collision_info->cmpos.v[2];
-        DRBoundsCopy((br_bounds3*)((tU8*)crush + 0x4f4), &collision_info->bb1);
-        DRBoundsCopy((br_bounds3*)((tU8*)crush + 0x50c), &collision_info->bb2);
-        *(br_scalar*)((tU8*)crush + 0x524) = collision_info->field_0x54.v[0];
-        *(br_scalar*)((tU8*)crush + 0x528) = collision_info->field_0x54.v[1];
-        *(br_scalar*)((tU8*)crush + 0x52c) = collision_info->field_0x54.v[2];
-        *(br_scalar*)((tU8*)crush + 0x530) = collision_info->v.v[0];
-        *(br_scalar*)((tU8*)crush + 0x534) = collision_info->v.v[1];
-        *(br_scalar*)((tU8*)crush + 0x538) = collision_info->v.v[2];
-        *(br_scalar*)((tU8*)crush + 0x53c) = collision_info->omega.v[0];
-        *(br_scalar*)((tU8*)crush + 0x540) = collision_info->omega.v[1];
-        *(br_scalar*)((tU8*)crush + 0x544) = collision_info->omega.v[2];
+        crush->saved.actor = collision_info->actor;
+        crush->saved.M = collision_info->M / pCar->field_0x4c8;
+        crush->saved.I.v[0] = collision_info->I.v[0] / pCar->field_0x4c8;
+        crush->saved.I.v[1] = collision_info->I.v[1] / pCar->field_0x4c8;
+        crush->saved.I.v[2] = collision_info->I.v[2] / pCar->field_0x4c8;
+        crush->saved.cmpos.v[0] = collision_info->cmpos.v[0];
+        crush->saved.cmpos.v[1] = collision_info->cmpos.v[1];
+        crush->saved.cmpos.v[2] = collision_info->cmpos.v[2];
+        DRBoundsCopy(&crush->saved.bb1, &collision_info->bb1);
+        DRBoundsCopy(&crush->saved.bb2, &collision_info->bb2);
+        crush->saved.field_0x54.v[0] = collision_info->field_0x54.v[0];
+        crush->saved.field_0x54.v[1] = collision_info->field_0x54.v[1];
+        crush->saved.field_0x54.v[2] = collision_info->field_0x54.v[2];
+        crush->saved.v.v[0] = collision_info->v.v[0];
+        crush->saved.v.v[1] = collision_info->v.v[1];
+        crush->saved.v.v[2] = collision_info->v.v[2];
+        crush->saved.omega.v[0] = collision_info->omega.v[0];
+        crush->saved.omega.v[1] = collision_info->omega.v[1];
+        crush->saved.omega.v[2] = collision_info->omega.v[2];
         split_collision_info = split_car->collision_info;
         BrMatrix34Copy(&split_collision_info->transform_matrix, &collision_info->transform_matrix);
         split_collision_info->last_special_volume = collision_info->last_special_volume;
@@ -3220,22 +3217,22 @@ on_non_car_half:
         split_collision_info->water_normal = collision_info->water_normal;
         split_collision_info->water_d = collision_info->water_d;
         split_collision_info->water_depth_factor = collision_info->water_depth_factor;
-        dist_max = *(br_scalar*)((tU8*)crush + 0x500 + axis * 4) - split_distance;
-        dist_min = split_distance - *(br_scalar*)((tU8*)crush + 0x4f4 + axis * 4);
-        size_along = *(br_scalar*)((tU8*)crush + 0x4e8 + axis * 4) - *(br_scalar*)((tU8*)crush + 0x4f4 + axis * 4);
+        dist_max = crush->saved.bb1.max.v[axis] - split_distance;
+        dist_min = split_distance - crush->saved.bb1.min.v[axis];
+        size_along = crush->saved.cmpos.v[axis] - crush->saved.bb1.min.v[axis];
         weight = (size_along * dist_min) / (dist_max + dist_min);
         weight1 = (dist_min - weight) * dist_min;
-        mass_positive = (*(br_scalar*)((tU8*)crush + 0x4d8) * weight1) / (weight * dist_max + weight1);
-        mass_remaining = *(br_scalar*)((tU8*)crush + 0x4d8);
-        collision_info->cmpos.v[0] = *(br_scalar*)((tU8*)crush + 0x4e8);
+        mass_positive = (crush->saved.M * weight1) / (weight * dist_max + weight1);
+        mass_remaining = crush->saved.M;
+        collision_info->cmpos.v[0] = crush->saved.cmpos.v[0];
         mass_remaining = mass_remaining - mass_positive;
-        collision_info->cmpos.v[1] = *(br_scalar*)((tU8*)crush + 0x4ec);
-        collision_info->cmpos.v[2] = *(br_scalar*)((tU8*)crush + 0x4f0);
-        split_collision_info->cmpos.v[0] = *(br_scalar*)((tU8*)crush + 0x4e8);
-        split_collision_info->cmpos.v[1] = *(br_scalar*)((tU8*)crush + 0x4ec);
-        split_collision_info->cmpos.v[2] = *(br_scalar*)((tU8*)crush + 0x4f0);
-        weight = *(br_scalar*)((tU8*)crush + 0x4f4 + axis * 4) + weight;
-        dist_max = (dist_max * size_along) / (dist_max + dist_min) + dist_min + *(br_scalar*)((tU8*)crush + 0x4f4 + axis * 4);
+        collision_info->cmpos.v[1] = crush->saved.cmpos.v[1];
+        collision_info->cmpos.v[2] = crush->saved.cmpos.v[2];
+        split_collision_info->cmpos.v[0] = crush->saved.cmpos.v[0];
+        split_collision_info->cmpos.v[1] = crush->saved.cmpos.v[1];
+        split_collision_info->cmpos.v[2] = crush->saved.cmpos.v[2];
+        weight = crush->saved.bb1.min.v[axis] + weight;
+        dist_max = (dist_max * size_along) / (dist_max + dist_min) + dist_min + crush->saved.bb1.min.v[axis];
         if (split_distance - 0.014492754f < weight) {
             weight = split_distance - 0.014492754f;
         }
@@ -3253,62 +3250,59 @@ on_non_car_half:
             weight = dist_max;
         }
         split_collision_info->cmpos.v[axis] = weight;
-        collision_info->omega.v[0] = *(br_scalar*)((tU8*)crush + 0x53c);
-        collision_info->omega.v[1] = *(br_scalar*)((tU8*)crush + 0x540);
-        collision_info->omega.v[2] = *(br_scalar*)((tU8*)crush + 0x544);
-        split_collision_info->omega.v[0] = *(br_scalar*)((tU8*)crush + 0x53c);
-        split_collision_info->omega.v[1] = *(br_scalar*)((tU8*)crush + 0x540);
-        split_collision_info->omega.v[2] = *(br_scalar*)((tU8*)crush + 0x544);
-        offset.v[1] = collision_info->cmpos.v[1] - *(br_scalar*)((tU8*)crush + 0x4ec);
-        offset.v[2] = collision_info->cmpos.v[2] - *(br_scalar*)((tU8*)crush + 0x4f0);
-        offset.v[0] = collision_info->cmpos.v[0] - *(br_scalar*)((tU8*)crush + 0x4e8);
-        collision_info->v.v[0] = *(br_scalar*)((tU8*)crush + 0x540) * offset.v[2] - *(br_scalar*)((tU8*)crush + 0x544) * offset.v[1];
-        collision_info->v.v[1] = *(br_scalar*)((tU8*)crush + 0x544) * offset.v[0] - *(br_scalar*)((tU8*)crush + 0x53c) * offset.v[2];
-        collision_info->v.v[2] = *(br_scalar*)((tU8*)crush + 0x53c) * offset.v[1] - *(br_scalar*)((tU8*)crush + 0x540) * offset.v[0];
-        BrMatrix34ApplyV(&offset, &collision_info->v, &(*(br_actor**)((tU8*)crush + 0x4d4))->t.t.mat);
-        collision_info->v.v[0] = offset.v[0] + *(br_scalar*)((tU8*)crush + 0x530);
-        collision_info->v.v[1] = offset.v[1] + *(br_scalar*)((tU8*)crush + 0x534);
-        collision_info->v.v[2] = offset.v[2] + *(br_scalar*)((tU8*)crush + 0x538);
+        collision_info->omega.v[0] = crush->saved.omega.v[0];
+        collision_info->omega.v[1] = crush->saved.omega.v[1];
+        collision_info->omega.v[2] = crush->saved.omega.v[2];
+        split_collision_info->omega.v[0] = crush->saved.omega.v[0];
+        split_collision_info->omega.v[1] = crush->saved.omega.v[1];
+        split_collision_info->omega.v[2] = crush->saved.omega.v[2];
+        offset.v[1] = collision_info->cmpos.v[1] - crush->saved.cmpos.v[1];
+        offset.v[2] = collision_info->cmpos.v[2] - crush->saved.cmpos.v[2];
+        offset.v[0] = collision_info->cmpos.v[0] - crush->saved.cmpos.v[0];
+        collision_info->v.v[0] = crush->saved.omega.v[1] * offset.v[2] - crush->saved.omega.v[2] * offset.v[1];
+        collision_info->v.v[1] = crush->saved.omega.v[2] * offset.v[0] - crush->saved.omega.v[0] * offset.v[2];
+        collision_info->v.v[2] = crush->saved.omega.v[0] * offset.v[1] - crush->saved.omega.v[1] * offset.v[0];
+        BrMatrix34ApplyV(&offset, &collision_info->v, &(crush->saved.actor)->t.t.mat);
+        collision_info->v.v[0] = offset.v[0] + crush->saved.v.v[0];
+        collision_info->v.v[1] = offset.v[1] + crush->saved.v.v[1];
+        collision_info->v.v[2] = offset.v[2] + crush->saved.v.v[2];
         BrMatrix34TApplyV(&collision_info->velocity_car_space, &collision_info->v, &collision_info->actor->t.t.mat);
-        offset.v[1] = split_collision_info->cmpos.v[1] - *(br_scalar*)((tU8*)crush + 0x4ec);
-        offset.v[2] = split_collision_info->cmpos.v[2] - *(br_scalar*)((tU8*)crush + 0x4f0);
-        offset.v[0] = split_collision_info->cmpos.v[0] - *(br_scalar*)((tU8*)crush + 0x4e8);
-        split_collision_info->v.v[0] = *(br_scalar*)((tU8*)crush + 0x540) * offset.v[2] - *(br_scalar*)((tU8*)crush + 0x544) * offset.v[1];
-        split_collision_info->v.v[1] = *(br_scalar*)((tU8*)crush + 0x544) * offset.v[0] - *(br_scalar*)((tU8*)crush + 0x53c) * offset.v[2];
-        split_collision_info->v.v[2] = *(br_scalar*)((tU8*)crush + 0x53c) * offset.v[1] - *(br_scalar*)((tU8*)crush + 0x540) * offset.v[0];
-        BrMatrix34ApplyV(&offset, &split_collision_info->v, &(*(br_actor**)((tU8*)crush + 0x4d4))->t.t.mat);
-        split_collision_info->v.v[0] = offset.v[0] + *(br_scalar*)((tU8*)crush + 0x530);
-        split_collision_info->v.v[1] = offset.v[1] + *(br_scalar*)((tU8*)crush + 0x534);
-        split_collision_info->v.v[2] = offset.v[2] + *(br_scalar*)((tU8*)crush + 0x538);
+        offset.v[1] = split_collision_info->cmpos.v[1] - crush->saved.cmpos.v[1];
+        offset.v[2] = split_collision_info->cmpos.v[2] - crush->saved.cmpos.v[2];
+        offset.v[0] = split_collision_info->cmpos.v[0] - crush->saved.cmpos.v[0];
+        split_collision_info->v.v[0] = crush->saved.omega.v[1] * offset.v[2] - crush->saved.omega.v[2] * offset.v[1];
+        split_collision_info->v.v[1] = crush->saved.omega.v[2] * offset.v[0] - crush->saved.omega.v[0] * offset.v[2];
+        split_collision_info->v.v[2] = crush->saved.omega.v[0] * offset.v[1] - crush->saved.omega.v[1] * offset.v[0];
+        BrMatrix34ApplyV(&offset, &split_collision_info->v, &(crush->saved.actor)->t.t.mat);
+        split_collision_info->v.v[0] = offset.v[0] + crush->saved.v.v[0];
+        split_collision_info->v.v[1] = offset.v[1] + crush->saved.v.v[1];
+        split_collision_info->v.v[2] = offset.v[2] + crush->saved.v.v[2];
         BrMatrix34TApplyV(&split_collision_info->velocity_car_space, &split_collision_info->v, &split_collision_info->actor->t.t.mat);
-        axis_offset = (axis + 2) * 4;
-        next_offset = ((axis + 1) % 3) * 4 + 8;
-        other_offset = ((axis + 2) % 3) * 4 + 8;
-        *(br_scalar*)((tU8*)collision_info + axis_offset) = (*(br_scalar*)((tU8*)crush + 0x4d4 + axis_offset) * collision_info->M) / *(br_scalar*)((tU8*)crush + 0x4d8);
-        *(br_scalar*)((tU8*)split_collision_info + axis_offset) = (split_collision_info->M * *(br_scalar*)((tU8*)crush + 0x4d4 + axis_offset)) / *(br_scalar*)((tU8*)crush + 0x4d8);
-        moment = split_collision_info->cmpos.v[axis] - *(br_scalar*)((tU8*)crush + 0x4e8 + axis * 4);
-        second_moment = collision_info->cmpos.v[axis] - *(br_scalar*)((tU8*)crush + 0x4e8 + axis * 4);
+        collision_info->I.v[axis] = (crush->saved.I.v[axis] * collision_info->M) / crush->saved.M;
+        split_collision_info->I.v[axis] = (split_collision_info->M * crush->saved.I.v[axis]) / crush->saved.M;
+        moment = split_collision_info->cmpos.v[axis] - crush->saved.cmpos.v[axis];
+        second_moment = collision_info->cmpos.v[axis] - crush->saved.cmpos.v[axis];
         moment = split_collision_info->M * moment * moment + collision_info->M * second_moment * second_moment;
         mass_remaining = collision_info->M;
-        weight1 = *(br_scalar*)((tU8*)crush + 0x4d4 + next_offset) - moment;
-        scale = *(br_scalar*)((tU8*)crush + 0x4d8);
+        weight1 = crush->saved.I.v[(axis + 1) % 3] - moment;
+        scale = crush->saved.M;
         offset.v[(axis + 1) % 3] = weight1;
         mass_positive = offset.v[(axis + 1) % 3];
-        *(br_scalar*)((tU8*)collision_info + next_offset) = (mass_remaining * weight1) / scale;
-        *(br_scalar*)((tU8*)split_collision_info + next_offset) = (split_collision_info->M * mass_positive) / *(br_scalar*)((tU8*)crush + 0x4d8);
-        moment = *(br_scalar*)((tU8*)crush + 0x4d4 + other_offset) - moment;
+        collision_info->I.v[(axis + 1) % 3] = (mass_remaining * weight1) / scale;
+        split_collision_info->I.v[(axis + 1) % 3] = (split_collision_info->M * mass_positive) / crush->saved.M;
+        moment = crush->saved.I.v[(axis + 2) % 3] - moment;
         mass_remaining = collision_info->M;
         shape_index = 0;
         count = 0;
-        scale = *(br_scalar*)((tU8*)crush + 0x4d8);
+        scale = crush->saved.M;
         offset.v[(axis + 2) % 3] = moment;
         mass_positive = offset.v[(axis + 2) % 3];
-        *(br_scalar*)((tU8*)collision_info + other_offset) = (mass_remaining * moment) / scale;
-        *(br_scalar*)((tU8*)split_collision_info + other_offset) = (split_collision_info->M * mass_positive) / *(br_scalar*)((tU8*)crush + 0x4d8);
-        *(tU8*)((tU8*)collision_info + 0xed) = 1;
-        *(tU8*)((tU8*)split_collision_info + 0xed) = 1;
-        *(tU8*)((tU8*)collision_info + 0xec) = 0;
-        *(tU8*)((tU8*)split_collision_info + 0xec) = 0;
+        collision_info->I.v[(axis + 2) % 3] = (mass_remaining * moment) / scale;
+        split_collision_info->I.v[(axis + 2) % 3] = (split_collision_info->M * mass_positive) / crush->saved.M;
+        collision_info->field_0xed = 1;
+        split_collision_info->field_0xed = 1;
+        collision_info->disable_move_rotate = 0;
+        split_collision_info->disable_move_rotate = 0;
         shape_info = crush->field_0x4;
         shape = split_car->collision_info->shape;
         prev_shape = NULL;
@@ -3472,11 +3466,11 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
             child_info = child_actor->type_data;
             child_actor->type_data = NULL;
             child_car = *(tCar_spec**)(*(char**)(*(char**)((char*)child_actor->user + 8) + 0x34) + 0x2c);
-            if (*(int*)((tU8*)child_car->car_crush_spec + 0x494) != 8) {
+            if (child_car->car_crush_spec->detached_count != 8) {
                 PipeSingleRelink(0, child_actor);
                 BrActorRemove(child_actor);
-                ((br_actor**)((tU8*)child_car->car_crush_spec + 0x498))[*(int*)((tU8*)child_car->car_crush_spec + 0x494)] = child_actor;
-                (*(int*)((tU8*)child_car->car_crush_spec + 0x494))++;
+                child_car->car_crush_spec->detached_actors[child_car->car_crush_spec->detached_count] = child_actor;
+                (child_car->car_crush_spec->detached_count)++;
             }
             child_info->driver = 0;
             PhysicsRemoveObject(object);
@@ -7152,11 +7146,11 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
             child_actor->type_data = (void*)zero;
             child_car = *(tCar_spec**)(*(char**)(*(char**)((char*)child_actor->user + 8) + 0x34) + 0x2c);
             child_crush_spec = child_car->car_crush_spec;
-            if (*(int*)((tU8*)child_crush_spec + 0x494) != 8) {
+            if (child_crush_spec->detached_count != 8) {
                 PipeSingleRelink(0, child_actor);
                 BrActorRemove(child_actor);
-                ((br_actor**)((tU8*)child_crush_spec + 0x498))[*(int*)((tU8*)child_crush_spec + 0x494)] = child_actor;
-                (*(int*)((tU8*)child_crush_spec + 0x494))++;
+                (child_crush_spec->detached_actors)[child_crush_spec->detached_count] = child_actor;
+                (child_crush_spec->detached_count)++;
             }
             child_info->driver = eDriver_non_car_unused_slot;
             PhysicsRemoveObject(object);
@@ -9084,20 +9078,20 @@ void C2_HOOK_FASTCALL WeldCar(tCar_spec* pCar_spec) {
         BrActorAdd(pCar_spec->car_model_actor, actor);
     }
     i = 0;
-    if (0 < *(int*)((tU8*)car_crush + 0x494)) {
-        actor_ptr = (br_actor**)((tU8*)car_crush + 0x498);
+    if (0 < car_crush->detached_count) {
+        actor_ptr = car_crush->detached_actors;
         do {
             PipeSingleRelink((br_actor*)pCar_spec->car_model_actor, *actor_ptr);
             BrActorAdd(pCar_spec->car_model_actor, *actor_ptr);
             i++;
             actor_ptr++;
-        } while (i < *(int*)((tU8*)car_crush + 0x494));
+        } while (i < car_crush->detached_count);
     }
     i = 0;
-    *(int*)((tU8*)car_crush + 0x494) = 0;
+    car_crush->detached_count = 0;
     models = (br_model**)pCar_spec->car_model_actor->user;
     if (0 < pCar_spec->count_detail_levels) {
-        model_source = (br_model**)((tU8*)car_crush + 0x4c4);
+        model_source = car_crush->split_models;
         /* The original keeps this walked-but-unused cursor in memory; taking its address
            (never executed) is what makes MSVC 5.0 materialise the slot and the add/store. */
         if (0) {
@@ -9144,17 +9138,17 @@ void C2_HOOK_FASTCALL WeldCar(tCar_spec* pCar_spec) {
     pCar_spec->collision_info->bb2.min.v[1] = GetCarOverallBoundsMinY(pCar_spec);
     collision_info = pCar_spec->collision_info;
     pCar_spec->number_of_wheels_on_ground = 0;
-    collision_info->actor = *(br_actor**)((tU8*)car_crush + 0x4d4);
-    collision_info->M = *(float*)((tU8*)car_crush + 0x4d8);
-    collision_info->I.v[0] = *(float*)((tU8*)car_crush + 0x4dc);
-    collision_info->I.v[1] = *(float*)((tU8*)car_crush + 0x4e0);
-    collision_info->I.v[2] = *(float*)((tU8*)car_crush + 0x4e4);
-    collision_info->cmpos.v[0] = *(float*)((tU8*)car_crush + 0x4e8);
-    collision_info->cmpos.v[1] = *(float*)((tU8*)car_crush + 0x4ec);
-    collision_info->cmpos.v[2] = *(float*)((tU8*)car_crush + 0x4f0);
-    collision_info->field_0x54.v[0] = *(float*)((tU8*)car_crush + 0x524);
-    collision_info->field_0x54.v[1] = *(float*)((tU8*)car_crush + 0x528);
-    collision_info->field_0x54.v[2] = *(float*)((tU8*)car_crush + 0x52c);
+    collision_info->actor = car_crush->saved.actor;
+    collision_info->M = car_crush->saved.M;
+    collision_info->I.v[0] = car_crush->saved.I.v[0];
+    collision_info->I.v[1] = car_crush->saved.I.v[1];
+    collision_info->I.v[2] = car_crush->saved.I.v[2];
+    collision_info->cmpos.v[0] = car_crush->saved.cmpos.v[0];
+    collision_info->cmpos.v[1] = car_crush->saved.cmpos.v[1];
+    collision_info->cmpos.v[2] = car_crush->saved.cmpos.v[2];
+    collision_info->field_0x54.v[0] = car_crush->saved.field_0x54.v[0];
+    collision_info->field_0x54.v[1] = car_crush->saved.field_0x54.v[1];
+    collision_info->field_0x54.v[2] = car_crush->saved.field_0x54.v[2];
     pCar_spec->collision_info->box_face_ref = (tU16)(gFace_num__car - 2);
     SetCarSuspGiveAndHeight(pCar_spec, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     pCar_spec->car_crush_spec->field_0x28 = 1;
