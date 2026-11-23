@@ -614,10 +614,36 @@ void C2_HOOK_FASTCALL CrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
-#define DCE_I(p, o) (*(int*)((char*)(p) + (o)))
-#define DCE_U(p, o) (*(tU32*)((char*)(p) + (o)))
-#define DCE_F(p, o) (*(float*)((char*)(p) + (o)))
-#define DCE_P(p, o) (*(tCar_spec**)((char*)(p) + (o)))
+/* The original reads tCar_spec fields by 32-bit byte offset. The offsets are mapped to their members here, since
+ * the offsets are different once tCar_spec contains 64-bit pointers. */
+#define DCE_MEMBER_0x8(p) ((p)->collision_info)
+#define DCE_MEMBER_0xc(p) ((p)->driver)
+#define DCE_MEMBER_0xc8(p) ((p)->field_0xc8)
+#define DCE_MEMBER_0x1cc(p) ((p)->has_been_stolen)
+#define DCE_MEMBER_0x1d4(p) ((p)->knackered)
+#define DCE_MEMBER_0x1d8(p) ((p)->pre_car_col_knackered)
+#define DCE_MEMBER_0x6f4(p) ((p)->last_impact_location)
+#define DCE_MEMBER_0x12d0(p) ((p)->keys)
+#define DCE_MEMBER_0x12dc(p) ((p)->joystick.acc)
+#define DCE_MEMBER_0x12e8(p) ((p)->number_of_wheels_on_ground)
+#define DCE_MEMBER_0x133c(p) ((p)->damage_magnitude_accumulator)
+#define DCE_MEMBER_0x135c(p) ((p)->gear)
+#define DCE_MEMBER_0x13a4(p) ((p)->pre_car_col_speed)
+#define DCE_MEMBER_0x13a8(p) ((p)->pre_car_col_direction.v[0])
+#define DCE_MEMBER_0x13ac(p) ((p)->pre_car_col_direction.v[1])
+#define DCE_MEMBER_0x13b0(p) ((p)->pre_car_col_direction.v[2])
+#define DCE_MEMBER_0x13c0(p) ((p)->pre_car_col_velocity_car_space.v[0])
+#define DCE_MEMBER_0x13c4(p) ((p)->pre_car_col_velocity_car_space.v[1])
+#define DCE_MEMBER_0x13c8(p) ((p)->pre_car_col_velocity_car_space.v[2])
+#define DCE_MEMBER_0x13e0(p) ((p)->field_0x13e0)
+#define DCE_MEMBER_0x13e4(p) ((p)->time_last_hit)
+#define DCE_MEMBER_0x13e8(p) ((p)->time_last_victim)
+#define DCE_MEMBER_0x13ec(p) ((p)->last_hit_by)
+#define DCE_MEMBER_0x13f0(p) ((p)->field_0x13f0)
+#define DCE_I(p, o) (*(int*)&DCE_MEMBER_##o(p))
+#define DCE_U(p, o) (*(tU32*)&DCE_MEMBER_##o(p))
+#define DCE_F(p, o) (*(float*)&DCE_MEMBER_##o(p))
+#define DCE_P(p, o) (*(tCar_spec**)&DCE_MEMBER_##o(p))
 
 // FUNCTION: CARMA2_HW 0x00440660
 // STUB: CARMA2_SW 0x00440740
@@ -652,7 +678,7 @@ int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
     br_vector3 local_c;
     tCar_spec* tmp_car;
     tCar_spec* car_ref;
-    tCar_spec* crash_object;
+    tPhysics_object* crash_object;
 
     local_5c = NULL;
     local_58 = NULL;
@@ -949,19 +975,19 @@ LAB_00440db7:
                 DCE_I(local_58, 0x13e8) = iVar11;
                 DCE_P(local_58, 0x13f0) = local_5c;
             }
-            crash_object = DCE_P(local_58, 0x8);
-            if (4.0f < (float)fabs(DCE_F(crash_object, 0x74)) || 6.0f < (float)fabs(DCE_F(crash_object, 0x78))
-                || 4.0f < (float)fabs(DCE_F(crash_object, 0x7c))) {
+            crash_object = local_58->collision_info;
+            if (4.0f < (float)fabs(crash_object->omega.v[0]) || 6.0f < (float)fabs(crash_object->omega.v[1])
+                || 4.0f < (float)fabs(crash_object->omega.v[2])) {
                 local_4c = local_4c * 2;
             }
             if (DCE_I(pCar1, 0x12e8) == 0) {
-                BrMatrix34ApplyP(&local_18, (br_vector3*)((char*)DCE_P(pCar1, 0x8) + 0x14),
-                                 (br_matrix34*)((char*)DCE_P(pCar1, 0x8) + 0x8c));
+                BrMatrix34ApplyP(&local_18, &pCar1->collision_info->cmpos,
+                                 &pCar1->collision_info->transform_matrix);
                 local_18.v[1] = local_18.v[1] + 0.15f;
             }
             if (local_54 != NULL && DCE_I(local_54, 0x12e8) == 0) {
-                BrMatrix34ApplyP(&local_c, (br_vector3*)((char*)DCE_P(local_54, 0x8) + 0x14),
-                                 (br_matrix34*)((char*)DCE_P(local_54, 0x8) + 0x8c));
+                BrMatrix34ApplyP(&local_c, &local_54->collision_info->cmpos,
+                                 &local_54->collision_info->transform_matrix);
                 local_c.v[1] = local_c.v[1] + 0.15f;
             }
             iVar13 = (int)uVar12;

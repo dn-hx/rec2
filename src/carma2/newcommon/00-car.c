@@ -4776,10 +4776,11 @@ static tNonCarSnapOffCallback* gNonCarSnapCallbacks[] = {
     NonCarSnapOff,
 };
 
-void C2_HOOK_FASTCALL CallNonCarSnapCallback(tPhysics_object* pObject, tU32 pCallbackId) {
+int C2_HOOK_FASTCALL CallNonCarSnapCallback(tPhysics_object* pObject, tU32 pCallbackId) {
     if (pCallbackId != 0 && (int)pCallbackId < (int)REC2_ASIZE(gNonCarSnapCallbacks)) {
-        gNonCarSnapCallbacks[pCallbackId](pObject);
+        return gNonCarSnapCallbacks[pCallbackId](pObject);
     }
+    return 0;
 }
 #endif
 

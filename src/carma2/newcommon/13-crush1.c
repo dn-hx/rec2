@@ -4418,6 +4418,7 @@ extern int gCount_car_damage_crush_list;
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
+
 // FUNCTION: CARMA2_HW 0x00431610
 void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
     tCar_crush_spec* spec;
@@ -4440,10 +4441,10 @@ void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
     br_vector3 tmp2;
     struct {
         tCar_spec* car;
-        int* pCount;
+        tCar_crush* crush;
         float rate;
     } context;
-    int pCount;
+    tCar_crush crush;
     tU32 tick;
     int i;
     int j;
@@ -4549,8 +4550,10 @@ void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
 paint:
     damage2 = pDamage * 1.5f;
     collision_info = pCar_spec->collision_info;
-    pCount = 1;
+    crush.count = 1;
     tick = gPHIL_last_physics_tick;
+    crush.field_0x40 = damage2;
+    crush.field_0x50 = tick;
     vdim[0] = collision_info->bb1.min.v[0] - 0.028985508f;
     vdim[1] = collision_info->bb1.min.v[1] - 0.028985508f;
     vdim[2] = collision_info->bb1.min.v[2] - 0.028985508f;
@@ -4586,15 +4589,18 @@ paint:
         }
         memcpy(&vec_dir, vlow, sizeof(vec_dir));
         (void)vec_dir.v[0];
+        memcpy(&crush.vectors[0], vlow, sizeof(crush.vectors[0]));
+        memcpy(&crush.field_0x34, vlow, sizeof(crush.field_0x34));
+        memcpy(&crush.field_0x44, vhigh, sizeof(crush.field_0x44));
         spec = pCar_spec->car_crush_spec;
         if (spec != NULL && pCar_spec->invulnerable_no_crushage == 0 && spec->field_0x4b8 == 0) {
             context.car = pCar_spec;
-            context.pCount = &pCount;
+            context.crush = &crush;
             context.rate = damage2;
             if (context.rate > gMax_crush_force) {
                 context.rate = gMax_crush_force;
             }
-            context.rate = context.rate / (float)pCount;
+            context.rate = context.rate / (float)crush.count;
             if (spec->field_0x144 != 0) {
                 ARStartPipingSession((tPipe_chunk_type)3);
                 DRActorEnumRecurseWithSnart(pCar_spec->car_model_actor, NULL, SimpleCrushCarModelsCB, &context);
@@ -5178,10 +5184,15 @@ void C2_HOOK_FASTCALL CrushCollisionShapes(tCar_spec* pCar, void* pContext) {
     br_vector3* vert;
     br_vector3 local_c;
     tCar_crush_spec* spec;
+    struct {
+        tCar_spec* car;
+        tCar_crush* crush;
+        float force;
+    }* context;
 
-
-    fVar2 = *(float*)((char*)(*(void**)((char*)pContext + 4)) + 0x48) * *(float*)((char*)pContext + 8);
-    fVar6 = *(float*)((char*)(*(void**)((char*)pContext + 4)) + 0x4c) * *(float*)((char*)pContext + 8);
+    context = pContext;
+    fVar2 = context->crush->field_0x44.v[1] * context->force;
+    fVar6 = context->crush->field_0x44.v[2] * context->force;
     if (fVar2 > gCrushZero) {
         fVar2 = gCrushZero;
     }
@@ -5202,12 +5213,12 @@ void C2_HOOK_FASTCALL CrushCollisionShapes(tCar_spec* pCar, void* pContext) {
     if (spec->field_0xa4.counts[axis][k] > 0) {
         do {
             if (k) {
-                if (spec->field_0xbc.limits[axis][1].values[i] > *(float*)((char*)(*(void**)((char*)pContext + 4)) + 0x34 + axis * 4)) {
+                if (spec->field_0xbc.limits[axis][1].values[i] > context->crush->field_0x34.v[axis]) {
                     found = i;
                     break;
                 }
             } else {
-                if (spec->field_0xbc.limits[axis][0].values[i] < *(float*)((char*)(*(void**)((char*)pContext + 4)) + 0x34 + axis * 4)) {
+                if (spec->field_0xbc.limits[axis][0].values[i] < context->crush->field_0x34.v[axis]) {
                     found = i;
                     break;
                 }
@@ -5224,7 +5235,7 @@ void C2_HOOK_FASTCALL CrushCollisionShapes(tCar_spec* pCar, void* pContext) {
                 do {
                     vert = &shape->field_0x18[j].field_0x18;
                     value = *(float*)((char*)vert + 0xc) * len;
-                    factor = SpamCrushBendFactor(vert, *(int*)(*(void**)((char*)pContext + 4)), (br_vector3*)((char*)(*(void**)((char*)pContext + 4)) + 4), gMax_crush_dist_sq);
+                    factor = SpamCrushBendFactor(vert, context->crush->count, context->crush->vectors, gMax_crush_dist_sq);
                     if (factor != gCrushZero) {
                         factor = value * gForce_to_movement_factor * factor;
                         axis = SpamCrushNearestAxis(&local_c);

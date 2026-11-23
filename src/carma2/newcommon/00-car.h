@@ -246,7 +246,7 @@ extern void C2_HOOK_FASTCALL ApplyDiminishingTorque(tPhysics_object* pObject, co
 extern int C2_HOOK_FASTCALL NonCarSnapOff(tPhysics_object* pObject);
 extern int C2_HOOK_FASTCALL TestNonCarSnapOff(tPhysics_object* pObject);
 #if defined(__LP64__) || defined(_WIN64)
-extern void C2_HOOK_FASTCALL CallNonCarSnapCallback(tPhysics_object* pObject, tU32 pCallbackId);
+extern int C2_HOOK_FASTCALL CallNonCarSnapCallback(tPhysics_object* pObject, tU32 pCallbackId);
 #endif
 extern void C2_HOOK_FASTCALL NonCarCalcForce(tNon_car_spec* pNon_car, br_scalar pDt);
 extern void C2_HOOK_FASTCALL RepairCarCollisionShapes(tCar_spec* pCar, float pStep);
