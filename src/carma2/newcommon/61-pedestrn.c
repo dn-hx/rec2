@@ -2989,8 +2989,8 @@ void C2_HOOK_FASTCALL SetCharacterPosition(tPed_character_instance* pChar, br_ve
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
-// The frame walk keeps the byte offset in a char* local, so VC5 uses it as the base of the
-// original's [edi+eax+0x30] SIB (an int index puts the loaded frames pointer in the base slot).
+// The frame walk keeps the byte offset in an integer local and adds it to move->frames, so the
+// frames pointer stays a full pointer on LP64 (it used to be truncated through (int)).
 // Guard + do-while keeps the offset init after the guard and j++ before the offset increment.
 // FUNCTION: CARMA2_HW 0x0040b2e0
 void C2_HOOK_FASTCALL DisposeAllBonerData(void) {
@@ -2998,7 +2998,7 @@ void C2_HOOK_FASTCALL DisposeAllBonerData(void) {
     tPed_personality* personality;
     tPed_move* move;
     tPed_form* form;
-    char* frame_offset;
+    intptr_t frame_offset;
     int i;
     int j;
 
@@ -3024,10 +3024,10 @@ void C2_HOOK_FASTCALL DisposeAllBonerData(void) {
             move = gPed_moves[i];
             j = 0;
             if (j < move->count_frames) {
-                frame_offset = NULL;
+                frame_offset = 0;
                 do {
-                    if (*(tPed_move_frame_axis**)(frame_offset + 0x30 + (int)move->frames) != NULL) {
-                        BrMemFree(*(tPed_move_frame_axis**)(frame_offset + 0x30 + (int)move->frames));
+                    if (*(tPed_move_frame_axis**)((tU8*)move->frames + frame_offset + 0x30) != NULL) {
+                        BrMemFree(*(tPed_move_frame_axis**)((tU8*)move->frames + frame_offset + 0x30));
                     }
                     j++;
                     frame_offset += sizeof(tPed_move_frame);
