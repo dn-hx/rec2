@@ -2487,6 +2487,8 @@ int C2_HOOK_CDECL d3d_load(render_buffer_d3d* buffer, int arg2) {
     return 0;
 }
 
+#define REC2_DBG_FLUSH(T) do { static int n_; if (getenv("REC2_TRACE_WHEELS") && n_++ < 30) fprintf(stderr, "FLUSH %s mode=%d count=%d tu0=%.2f\n", T, gINT_1001bba4, gCount_queued_vertices, gQueued_vertices[0].tu); } while (0)
+
 // FUNCTION: D3D 0x10007140
 void C2_HOOK_CDECL FUN_10007140(void) {
 
@@ -2501,16 +2503,19 @@ void C2_HOOK_CDECL FUN_10007140(void) {
     }
     if (gNo_2d_during_3d_scene == 1) {
         if (gINT_1001bba4 == 9) {
+            REC2_DBG_FLUSH("mode9-drop");
             gCount_queued_vertices = 0;
             gCount_queued_vertices_indices = 0;
             return;
         } else if (gINT_1001bba4 == 2) {
             if (gCount_queued_vertices == 6) {
                 int i;
+                REC2_DBG_FLUSH("six-fan");
                 WORD fan[4] = { 0 };
 
                 for (i = 0; i < gCount_queued_vertices; i++) {
                     if (gQueued_vertices[i].tu > 1.5f) {
+                        REC2_DBG_FLUSH("six-tu-drop");
                         gCount_queued_vertices = 0;
                         gCount_queued_vertices_indices = 0;
                         return;

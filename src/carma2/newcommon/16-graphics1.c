@@ -24,6 +24,8 @@
 
 
 #include <string.h>
+#include <time.h>
+#include <math.h>
 #include "06-apo.h"
 #include "07-structur.h"
 #include "25-grafdata.h"
@@ -682,6 +684,177 @@ void C2_HOOK_FASTCALL DoACompleteRenderPass(int pMirror, br_matrix34* pCamera_to
 extern tSpecial_volume* gLast_camera_special_volume;
 
 // FUNCTION: CARMA2_HW 0x004e5680
+extern br_actor* gRec2_tracked_actors[128];
+extern int gRec2_tracked_hits[128];
+extern int gRec2_tracked_count;
+extern int gRec2_tracked_tris[128];
+extern int gRec2_tracked_bad[128];
+extern float gRec2_track_mm[128][6];
+static int gRec2_track_player_first;
+static int gRec2_track_player_count;
+
+static int Rec2TraceWheels(void) {
+    static int mode = -1;
+
+    if (mode < 0) {
+        const char* text = getenv("REC2_TRACE_WHEELS");
+
+        mode = (text != NULL) ? atoi(text) : 0;
+    }
+    return mode;
+}
+
+static void Rec2TraceWheelsBegin(void) {
+    int i;
+    int j;
+
+    gRec2_tracked_count = 0;
+    if (!Rec2TraceWheels()) {
+        return;
+    }
+    for (i = 0; i < 128; i++) {
+        gRec2_track_mm[i][0] = 1.f;
+        gRec2_track_mm[i][1] = 0.f;
+    }
+    for (i = 0; i < gNum_active_cars && gRec2_tracked_count < 120; i++) {
+        tCar_spec* car = gActive_car_list[i];
+
+        if (car == NULL) {
+            continue;
+        }
+        for (j = 0; j < 6 && gRec2_tracked_count < 128; j++) {
+            if (car->wheel_actors[j] != NULL) {
+                gRec2_tracked_actors[gRec2_tracked_count] = car->wheel_actors[j];
+                gRec2_tracked_hits[gRec2_tracked_count] = 0;
+                gRec2_tracked_tris[gRec2_tracked_count] = 0;
+                gRec2_tracked_bad[gRec2_tracked_count] = 0;
+                gRec2_tracked_count += 1;
+            }
+        }
+    }
+    if (Rec2TraceWheels() >= 4) {
+        br_actor* stack[64];
+        int sp = 0;
+
+        gRec2_track_player_first = gRec2_tracked_count;
+        stack[sp++] = gProgram_state.current_car.car_master_actor;
+        while (sp > 0 && gRec2_tracked_count < 128) {
+            br_actor* a = stack[--sp];
+            br_actor* c;
+            int dup = 0;
+
+            for (j = 0; j < gRec2_tracked_count; j++) {
+                dup |= (gRec2_tracked_actors[j] == a);
+            }
+            if (!dup) {
+                gRec2_tracked_actors[gRec2_tracked_count] = a;
+                gRec2_tracked_hits[gRec2_tracked_count] = 0;
+                gRec2_tracked_tris[gRec2_tracked_count] = 0;
+                gRec2_tracked_bad[gRec2_tracked_count] = 0;
+                gRec2_tracked_count += 1;
+            }
+            for (c = a->children; c != NULL && sp < 64; c = c->next) {
+                stack[sp++] = c;
+            }
+        }
+        gRec2_track_player_count = gRec2_tracked_count - gRec2_track_player_first;
+    }
+}
+
+static void Rec2TraceWheelsEnd(void) {
+    static int pass = 0;
+    int i;
+    int j;
+    int n = 0;
+    int k = 0;
+
+    if (!Rec2TraceWheels()) {
+        return;
+    }
+    pass += 1;
+    for (i = 0; i < gNum_active_cars; i++) {
+        tCar_spec* car = gActive_car_list[i];
+        int hits[6];
+        int tris[6];
+        int bad[6];
+        int shown = 0;
+
+        if (car == NULL) {
+            continue;
+        }
+        for (j = 0; j < 6; j++) {
+            hits[j] = -1;
+            tris[j] = -1;
+            bad[j] = 0;
+            if (car->wheel_actors[j] != NULL) {
+                tris[j] = gRec2_tracked_tris[k];
+                bad[j] = gRec2_tracked_bad[k];
+                if (bad[j] != 0) { shown = 1; }
+                hits[j] = gRec2_tracked_hits[k++];
+                if ((hits[j] == 0 || tris[j] == 0) && car->car_master_actor->render_style != BR_RSTYLE_NONE && car->wheel_actors[j]->render_style != BR_RSTYLE_NONE) {
+                    shown = 1;
+                }
+            }
+        }
+        n += 1;
+        if (car == &gProgram_state.current_car && Rec2TraceWheels() >= 3) {
+            struct timespec ts = { 0, 0 };
+
+#ifndef _WIN32
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+#endif
+            fprintf(stderr, "PLAYERWHEELS t=%ld.%03ld pass=%d", (long)ts.tv_sec, ts.tv_nsec / 1000000, pass);
+            for (j = 0; j < 4; j++) {
+                if (car->wheel_actors[j] != NULL) {
+                    br_matrix34* m = &car->wheel_actors[j]->t.t.mat;
+
+                    fprintf(stderr, " w%d[hit=%d tri=%d pos=%.2f,%.2f,%.2f r0=%.2f,%.2f,%.2f]", j, hits[j], tris[j], m->m[3][0], m->m[3][1], m->m[3][2], m->m[0][0], m->m[0][1], m->m[0][2]);
+                }
+            }
+            fprintf(stderr, "\n");
+        }
+        if (shown || Rec2TraceWheels() >= 2) {
+            fprintf(stderr, "WHEELS pass=%d car=%d%s master_style=%d hits=%d,%d,%d,%d tris=%d,%d,%d,%d bad=%d,%d,%d,%d wstyle=%d,%d,%d,%d%s\n", pass, i,
+                car == &gProgram_state.current_car ? "(player)" : "", (int)car->car_master_actor->render_style,
+                hits[0], hits[1], hits[2], hits[3], tris[0], tris[1], tris[2], tris[3], bad[0], bad[1], bad[2], bad[3],
+                car->wheel_actors[0] ? (int)car->wheel_actors[0]->render_style : -1, car->wheel_actors[1] ? (int)car->wheel_actors[1]->render_style : -1,
+                car->wheel_actors[2] ? (int)car->wheel_actors[2]->render_style : -1, car->wheel_actors[3] ? (int)car->wheel_actors[3]->render_style : -1,
+                shown ? " MISSING" : "");
+        }
+    }
+    if (Rec2TraceWheels() >= 4 && pass % 20 == 0) {
+        struct timespec ts = { 0, 0 };
+
+#ifndef _WIN32
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+#endif
+        for (i = 0; i < gRec2_tracked_count; i++) {
+            br_actor* a = gRec2_tracked_actors[i];
+            int w = -1;
+
+            for (j = 0; j < 4; j++) {
+                if (gProgram_state.current_car.wheel_actors[j] == a) {
+                    w = j;
+                }
+            }
+            if (w >= 0 || (i >= gRec2_track_player_first && i < gRec2_track_player_first + gRec2_track_player_count && gRec2_tracked_tris[i] > 0)) {
+                {
+                br_matrix34* wm = &a->t.t.mat;
+                fprintf(stderr, "MAT type=%d rows=%.4f,%.4f,%.4f ", (int)a->t.type,
+                    sqrtf(wm->m[0][0] * wm->m[0][0] + wm->m[0][1] * wm->m[0][1] + wm->m[0][2] * wm->m[0][2]),
+                    sqrtf(wm->m[1][0] * wm->m[1][0] + wm->m[1][1] * wm->m[1][1] + wm->m[1][2] * wm->m[1][2]),
+                    sqrtf(wm->m[2][0] * wm->m[2][0] + wm->m[2][1] * wm->m[2][1] + wm->m[2][2] * wm->m[2][2]));
+            }
+            fprintf(stderr, "PTREE t=%ld.%03ld pass=%d model=%s/%d/%p %s%s hits=%d tris=%d x[%.0f..%.0f] y[%.0f..%.0f] z[%.5f..%.5f]\n", (long)ts.tv_sec, ts.tv_nsec / 1000000, pass,
+                    a->model && a->model->identifier ? a->model->identifier : "-", a->model ? (int)a->model->nfaces : -1, (void*)a->model,
+                    a->identifier ? a->identifier : "?", w >= 0 ? " (wheel)" : "", gRec2_tracked_hits[i], gRec2_tracked_tris[i],
+                    gRec2_track_mm[i][0], gRec2_track_mm[i][1], gRec2_track_mm[i][2], gRec2_track_mm[i][3], gRec2_track_mm[i][4], gRec2_track_mm[i][5]);
+            }
+        }
+    }
+    gRec2_tracked_count = 0;
+}
+
 void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_pixelmap* pColour, br_pixelmap* pDepth, float pYon_factor, int pShadows, int pEffects, int pEffects_extra) {
     br_camera* camera_data = (br_camera*)pCamera->type_data;
     int bgnd_col;
@@ -694,6 +867,7 @@ void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_p
 
     camera_data->yon_z *= pYon_factor;
     BrPixelmapFill(pDepth, 0xffffffff);
+    Rec2TraceWheelsBegin();
     if (!gAFE) {
         count = 0;
         if (gNet_mode != eNet_mode_none && (gCurrent_net_game->type == eNet_game_type_6 || gCurrent_net_game->type == eNet_game_type_foxy)) {
@@ -798,6 +972,7 @@ void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_p
         RenderElectroBastardRays(pColour, pDepth, pCamera, pMat34, gFrame_period);
     }
     BrZbsSceneRenderEnd();
+    Rec2TraceWheelsEnd();
     camera_data->yon_z = original_yon;
 }
 

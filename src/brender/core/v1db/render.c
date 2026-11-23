@@ -12,6 +12,17 @@
 
 #include "core/fw/diag.h"
 
+/* Debug trace: counts how often tracked actors reach BrDbModelRender (REC2_TRACE_WHEELS). */
+br_actor* gRec2_tracked_actors[128];
+int gRec2_tracked_hits[128];
+int gRec2_tracked_count;
+int gRec2_tracked_tris[128];
+int gRec2_cur_track = -1;
+float gRec2_track_mm[128][6];
+int gRec2_tri_counter;
+int gRec2_bad_counter;
+int gRec2_tracked_bad[128];
+
 // FUNCTION: CARMA2_HW 0x00521890
 void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material* material, void* render_data, br_uint_8 style, int on_screen, int use_custom) {
     br_token_value tv[5] = {
@@ -22,6 +33,15 @@ void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material
         { BR_NULL_TOKEN },
     };
 
+    {
+        int trace_i;
+
+        for (trace_i = 0; trace_i < gRec2_tracked_count; trace_i++) {
+            if (gRec2_tracked_actors[trace_i] == actor) {
+                gRec2_tracked_hits[trace_i] += 1;
+            }
+        }
+    }
     v1db.model_to_screen_valid = 0;
     if (use_custom && (model->flags & BR_MODF_CUSTOM)) {
         model->custom(actor, model, material, render_data, style, on_screen);
@@ -53,7 +73,26 @@ void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material
         }
     }
     if (v1db.bounds_call == NULL) {
+        int trace_before = gRec2_tri_counter;
+        int trace_k;
+
+        gRec2_cur_track = -1;
+        for (trace_k = 0; trace_k < gRec2_tracked_count; trace_k++) {
+            if (gRec2_tracked_actors[trace_k] == actor) {
+                gRec2_cur_track = trace_k;
+            }
+        }
+        int trace_bad = gRec2_bad_counter;
+        int trace_i;
+
         RenderStyleCalls[style](actor, model, material, render_data, style, on_screen);
+        gRec2_cur_track = -1;
+        for (trace_i = 0; trace_i < gRec2_tracked_count; trace_i++) {
+            if (gRec2_tracked_actors[trace_i] == actor) {
+                gRec2_tracked_tris[trace_i] += gRec2_tri_counter - trace_before;
+                gRec2_tracked_bad[trace_i] += gRec2_bad_counter - trace_bad;
+            }
+        }
     } else {
         char bounds_buffer[2 * sizeof(br_vector2)];
         br_int_32 r;

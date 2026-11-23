@@ -1015,6 +1015,8 @@ HRESULT d3dgl_surf_AddAttachedSurface(d3dgl_object* surface, LPDIRECTDRAWSURFACE
     return DD_OK;
 }
 
+int gRec2_trace_frame = -2;
+
 /* Debugging aid: REC2_DUMP_FRAME=<n> writes the n-th presented frame to REC2_DUMP_PATH (default frame.ppm) */
 static void dump_frame_if_requested(void) {
     static int frame_counter = 0;
@@ -1037,6 +1039,24 @@ static void dump_frame_if_requested(void) {
     }
     if (trace_flips) {
         fprintf(stderr, "d3dgl: flip %d at %llu ms\n", frame_counter, (unsigned long long)SDL_GetTicks());
+    }
+    {
+        /* REC2_DUMP_TRIGGER=<file>: when the file exists, dump the current frame next to it and remove it */
+        const char* trigger = getenv("REC2_DUMP_TRIGGER");
+        static char trigger_path[512];
+
+        if (trigger != NULL && (frame_counter % 4) == 0) {
+            FILE* t = fopen(trigger, "rb");
+
+            if (t != NULL) {
+                fclose(t);
+                remove(trigger);
+                snprintf(trigger_path, sizeof(trigger_path), "%s.%d.ppm", trigger, frame_counter);
+                dump_frame = frame_counter + 4;
+                gRec2_trace_frame = frame_counter + 4;
+                setenv("REC2_DUMP_PATH", trigger_path, 1);
+            }
+        }
     }
     if (dump_frame < 0 || frame_counter != dump_frame) {
         return;
@@ -1482,15 +1502,14 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
 
     if (trace_draws()) {
         static int draw_counter = 0;
-        static int trace_frame = -2;
 
-        if (trace_frame == -2) {
+        if (gRec2_trace_frame == -2) {
             const char* text = getenv("REC2_TRACE_FRAME");
 
-            trace_frame = (text != NULL) ? atoi(text) : -1;
+            gRec2_trace_frame = (text != NULL) ? atoi(text) : -1;
         }
         draw_counter += 1;
-        if (trace_frame >= 0 && gFrame_number + 1 == trace_frame) {
+        if (gRec2_trace_frame >= 0 && gFrame_number + 1 == gRec2_trace_frame) {
             float min_x = 1e30f, max_x = -1e30f, min_y = 1e30f, max_y = -1e30f, min_z = 1e30f, max_z = -1e30f;
 
             for (i = 0; i < index_count; i++) {
@@ -1504,7 +1523,7 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
                 max_z = tv->sz > max_z ? tv->sz : max_z;
             }
             fprintf(stderr, "F%d draw type=%u n=%u tex=%u flat=%u blend=%u tmb=%u zen=%u zwr=%u zfn=%u x[%.0f..%.0f] y[%.0f..%.0f] z[%.3f..%.3f] first uv=%.2f,%.2f col=%08x\n",
-                trace_frame, (unsigned)type, (unsigned)index_count, (unsigned)G.state[D3DRENDERSTATE_TEXTUREHANDLE],
+                gRec2_trace_frame, (unsigned)type, (unsigned)index_count, (unsigned)G.state[D3DRENDERSTATE_TEXTUREHANDLE],
                 (unsigned)(G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT), (unsigned)G.state[D3DRENDERSTATE_ALPHABLENDENABLE],
                 (unsigned)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND], (unsigned)G.state[D3DRENDERSTATE_ZENABLE], (unsigned)G.state[D3DRENDERSTATE_ZWRITEENABLE],
                 (unsigned)G.state[D3DRENDERSTATE_ZFUNC], min_x, max_x, min_y, max_y, min_z, max_z, v[indices[0]].tu, v[indices[0]].tv, (unsigned)v[indices[0]].color);

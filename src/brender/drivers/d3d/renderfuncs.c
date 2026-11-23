@@ -28,7 +28,43 @@ void C2_HOOK_CDECL FUN_100070e0(brp_block_d3d* block) {
 }
 
 /* Queues one textured vertex */
+#ifndef _WIN32
+extern int gRec2_tri_counter;
+extern int gRec2_bad_counter;
+#define REC2_COUNT_TRI() (gRec2_tri_counter += 1)
+#define REC2_COUNT_BAD() (gRec2_bad_counter += 1)
+extern int gRec2_cur_track;
+extern float gRec2_track_mm[128][6];
+static void Rec2Track(const brp_vertex* v)
+{
+    if (gRec2_cur_track >= 0) {
+        float* mm = gRec2_track_mm[gRec2_cur_track];
+        float x = v->comp_f[C_SX], y = v->comp_f[C_SY], z = v->comp_f[C_SZ] / 65536.f;
+
+        if (mm[0] > mm[1]) { mm[0] = x; mm[1] = x; mm[2] = y; mm[3] = y; mm[4] = z; mm[5] = z; }
+        mm[0] = x < mm[0] ? x : mm[0]; mm[1] = x > mm[1] ? x : mm[1];
+        mm[2] = y < mm[2] ? y : mm[2]; mm[3] = y > mm[3] ? y : mm[3];
+        mm[4] = z < mm[4] ? z : mm[4]; mm[5] = z > mm[5] ? z : mm[5];
+    }
+}
+#else
+#define REC2_COUNT_TRI() ((void)0)
+#define REC2_COUNT_BAD() ((void)0)
+#define Rec2Track(V) ((void)0)
+#endif
+
+static void Rec2CheckVertex(const brp_vertex* v)
+{
+    float sx = v->comp_f[C_SX], sy = v->comp_f[C_SY], sz = v->comp_f[C_SZ] / 65536.f, w = v->comp_f[C_W];
+
+    if (!(sx > -4000.f && sx < 4000.f) || !(sy > -4000.f && sy < 4000.f) || !(sz >= 0.f && sz <= 1.f) || !(w > 1e-6f && w < 1e6f)) {
+        REC2_COUNT_BAD();
+    }
+}
+
 static void QueueTexturedVertex(const brp_vertex* v, br_uint_32 colour) {
+    Rec2CheckVertex(v);
+    Rec2Track(v);
     gQueued_vertices_indices[gCount_queued_vertices_indices] = (WORD)gCount_queued_vertices;
     gQueued_vertices[gCount_queued_vertices].sx = v->comp_f[C_SX];
     gQueued_vertices[gCount_queued_vertices].sy = v->comp_f[C_SY];
@@ -46,6 +82,7 @@ static void QueueTexturedVertex(const brp_vertex* v, br_uint_32 colour) {
 
 // FUNCTION: D3D 0x10007690
 void C2_HOOK_CDECL FUN_10007690(brp_block* block, brp_vertex* v0, brp_vertex* v1, brp_vertex* v2) {
+    REC2_COUNT_TRI();
     gINT_1001bbc4 += 1;
     QueueTexturedVertex(v0, PACK_VERTEX_COLOUR(v0) | gCOLOUR_100156e8);
     QueueTexturedVertex(v1, PACK_VERTEX_COLOUR(v1) | gCOLOUR_100156e8);
@@ -58,6 +95,7 @@ void C2_HOOK_CDECL FUN_10007690(brp_block* block, brp_vertex* v0, brp_vertex* v1
 
 // FUNCTION: D3D 0x10007850
 void C2_HOOK_CDECL FUN_10007850(brp_block* block, brp_vertex* v0, brp_vertex* v1, brp_vertex* v2) {
+    REC2_COUNT_TRI();
     br_uint_32 colour;
 
     gINT_1001bbc4 += 1;
@@ -74,6 +112,7 @@ void C2_HOOK_CDECL FUN_10007850(brp_block* block, brp_vertex* v0, brp_vertex* v1
 
 // FUNCTION: D3D 0x10007a00
 void C2_HOOK_CDECL FUN_10007a00(brp_block* block, brp_vertex* v0, brp_vertex* v1, brp_vertex* v2) {
+    REC2_COUNT_TRI();
     gINT_1001bbc4 += 1;
     gQueued_vertices_indices[gCount_queued_vertices_indices] = gCount_queued_vertices;
     gQueued_vertices[gCount_queued_vertices].sx = v0->comp_f[C_SX];
@@ -118,6 +157,8 @@ void C2_HOOK_CDECL FUN_10007a00(brp_block* block, brp_vertex* v0, brp_vertex* v1
 
 /* Queues one untextured vertex: the texture coordinates are the screen position scaled by 1/16 */
 static void QueueColouredVertex(const brp_vertex* v, br_uint_32 colour) {
+    Rec2CheckVertex(v);
+    Rec2Track(v);
 
     gQueued_vertices_indices[gCount_queued_vertices_indices] = (WORD)gCount_queued_vertices;
     gQueued_vertices[gCount_queued_vertices].sx = v->comp_f[C_SX];
@@ -135,6 +176,7 @@ static void QueueColouredVertex(const brp_vertex* v, br_uint_32 colour) {
 
 // FUNCTION: D3D 0x10007ba0
 void C2_HOOK_CDECL FUN_10007ba0(brp_block* block, brp_vertex* v0, brp_vertex* v1, brp_vertex* v2) {
+    REC2_COUNT_TRI();
     gINT_1001bbc4 += 1;
     QueueColouredVertex(v0, PACK_VERTEX_COLOUR(v0) | gCOLOUR_100156e8);
     QueueColouredVertex(v1, PACK_VERTEX_COLOUR(v1) | gCOLOUR_100156e8);
@@ -147,6 +189,7 @@ void C2_HOOK_CDECL FUN_10007ba0(brp_block* block, brp_vertex* v0, brp_vertex* v1
 
 // FUNCTION: D3D 0x10007da0
 void C2_HOOK_CDECL FUN_10007da0(brp_block* block, brp_vertex* v0, brp_vertex* v1, brp_vertex* v2) {
+    REC2_COUNT_TRI();
     br_uint_32 colour;
 
     gINT_1001bbc4 += 1;
