@@ -2589,7 +2589,7 @@ void C2_HOOK_FASTCALL PipeSingleOppoRenderage(tOpponent_spec *pOpponent_spec, in
 void C2_HOOK_FASTCALL ApplyCrush(tPipe_chunk** pChunk) {
     tPipe_chunk_crush* chunk = (tPipe_chunk_crush*)*pChunk;
 
-    return ARApplyCrush(chunk->field_0x4, &chunk->field_0x8[0], &chunk->field_0x8[6]);
+    return ARApplyCrush((br_model*)PipeHandleValue(chunk->field_0x4), &chunk->field_0x8[0], &chunk->field_0x8[6]);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9060
@@ -2939,14 +2939,14 @@ void C2_HOOK_FASTCALL ApplySkidAdjustment(tPipe_chunk** pChunk) {
 // FUNCTION: CARMA2_HW 0x004c9830
 void C2_HOOK_FASTCALL ApplyFlap(tPipe_chunk** pChunk) {
 
-    return ARApplyFlap(*(int*)((tU8*)*pChunk + 4), *(tU16*)((tU8*)*pChunk + 8));
+    return ARApplyFlap((br_actor*)PipeHandleValue(*(tU32*)((tU8*)*pChunk + 4)), *(tU16*)((tU8*)*pChunk + 8));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9840
 void C2_HOOK_FASTCALL ApplyModelMash(tPipe_chunk** pChunk) {
     tPipe_chunk_model_mash* chunk = (tPipe_chunk_model_mash*)*pChunk;
 
-    return ARApplyModelMash((br_model*)chunk->field_0x4, (tCompressed_vector3*)chunk->field_0x8);
+    return ARApplyModelMash((br_model*)PipeHandleValue(chunk->field_0x4), (tCompressed_vector3*)chunk->field_0x8);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9850
@@ -3308,7 +3308,7 @@ void C2_HOOK_FASTCALL ApplyOppoRenderage(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL UndoCrush(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
     tPipe_chunk_crush* chunk = (tPipe_chunk_crush*)*pChunk;
 
-    return ARUndoCrush(chunk->field_0x4, &chunk->field_0x8[0], &chunk->field_0x8[6]);
+    return ARUndoCrush((br_model*)PipeHandleValue(chunk->field_0x4), &chunk->field_0x8[0], &chunk->field_0x8[6]);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9db0
@@ -3416,14 +3416,14 @@ void C2_HOOK_FASTCALL UndoSkidAdjustment(tPipe_chunk** pChunk, tPipe_chunk* pPre
 void C2_HOOK_FASTCALL UndoFlap(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
     tU8* chunk = (tU8*)*pChunk;
 
-    return ARApplyFlap(*(int*)(chunk + 4), -*(tU16*)(chunk + 8));
+    return ARApplyFlap((br_actor*)PipeHandleValue(*(tU32*)(chunk + 4)), -*(tU16*)(chunk + 8));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9f80
 void C2_HOOK_FASTCALL UndoModelMash(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
     tPipe_chunk_model_mash* chunk = (tPipe_chunk_model_mash*)*pChunk;
 
-    return ARUndoModelMash(chunk->field_0x4, chunk->field_0x8);
+    return ARUndoModelMash((br_model*)PipeHandleValue(chunk->field_0x4), chunk->field_0x8);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9f90

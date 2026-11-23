@@ -37,16 +37,16 @@ extern void C2_HOOK_FASTCALL ApplyTime(tU32 pTime);
 
 extern void C2_HOOK_FASTCALL SetReplayPaused(int pPause);
 
-extern void C2_HOOK_FASTCALL ARApplyCrush(int field_0x4, void* pField_0x8, void* pField_0xe);
+extern void C2_HOOK_FASTCALL ARApplyCrush(br_model* pModel, void* pField_0x8, void* pField_0xe);
 
 extern void C2_HOOK_FASTCALL AdjustSpark(int field_0x0, void* pField_0x4, void* pField_0x10);
 
-extern void C2_HOOK_FASTCALL ARUndoCrush(int field_0x4, void* pField_0x8, void* pField_0xe);
+extern void C2_HOOK_FASTCALL ARUndoCrush(br_model* pModel, void* pField_0x8, void* pField_0xe);
 
 
-extern void C2_HOOK_FASTCALL ARUndoModelMash(int field_0x4, tU8* pField_0x8);
+extern void C2_HOOK_FASTCALL ARUndoModelMash(br_model* pModel, tU8* pField_0x8);
 
-extern void C2_HOOK_FASTCALL ARApplyFlap(int field_0x4, tU16 field_0x8);
+extern void C2_HOOK_FASTCALL ARApplyFlap(br_actor* pActor, tU16 field_0x8);
 
 extern void C2_HOOK_FASTCALL ApplyDroneStraightPos2(int field_0x0, int field_0x4, tU16 field_0x8, tU16 field_0xa);
 

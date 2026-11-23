@@ -253,8 +253,7 @@ void C2_HOOK_CDECL ActorRelink(br_actor* pParent, br_actor* pActor) {
 // the Apply/Undo wrappers in 23-piping.c tail-call them instead of inlining.
 
 // FUNCTION: CARMA2_HW 0x0043bd70
-void C2_HOOK_FASTCALL ARApplyCrush(int field_0x4, void* pField_0x8, void* pField_0xe) {
-    br_model* pModel;
+void C2_HOOK_FASTCALL ARApplyCrush(br_model* pModel, void* pField_0x8, void* pField_0xe) {
     br_vector3 offset;
     br_vector3 scaled_offset;
     tU16* pWeights;
@@ -262,8 +261,7 @@ void C2_HOOK_FASTCALL ARApplyCrush(int field_0x4, void* pField_0x8, void* pField
     int i;
     int vertex_offset;
 
-    pModel = (br_model*)field_0x4;
-    ExpandVector3(&offset, (const tCompressed_vector3*)pField_0x8, -1.f, 1.f);
+        ExpandVector3(&offset, (const tCompressed_vector3*)pField_0x8, -1.f, 1.f);
     i = 0;
     if (pModel->nvertices > 0) {
         pWeights = (tU16*)pField_0xe;
@@ -292,8 +290,7 @@ void C2_HOOK_FASTCALL ARApplyCrush(int field_0x4, void* pField_0x8, void* pField
 }
 
 // FUNCTION: CARMA2_HW 0x0043be50
-void C2_HOOK_FASTCALL ARUndoCrush(int field_0x4, void* pField_0x8, void* pField_0xe) {
-    br_model* pModel;
+void C2_HOOK_FASTCALL ARUndoCrush(br_model* pModel, void* pField_0x8, void* pField_0xe) {
     br_vector3 offset;
     br_vector3 scaled_offset;
     tU16* pWeights;
@@ -301,8 +298,7 @@ void C2_HOOK_FASTCALL ARUndoCrush(int field_0x4, void* pField_0x8, void* pField_
     int i;
     int vertex_offset;
 
-    pModel = (br_model*)field_0x4;
-    ExpandVector3(&offset, (const tCompressed_vector3*)pField_0x8, -1.f, 1.f);
+        ExpandVector3(&offset, (const tCompressed_vector3*)pField_0x8, -1.f, 1.f);
     i = 0;
     if (pModel->nvertices > 0) {
         pWeights = (tU16*)pField_0xe;
@@ -327,13 +323,11 @@ void C2_HOOK_FASTCALL ARUndoCrush(int field_0x4, void* pField_0x8, void* pField_
 }
 
 // FUNCTION: CARMA2_HW 0x0043c030
-void C2_HOOK_FASTCALL ARUndoModelMash(int field_0x4, tU8* pField_0x8) {
-    br_model* model;
+void C2_HOOK_FASTCALL ARUndoModelMash(br_model* model, tU8* pField_0x8) {
     tCompressed_vector3* src;
     tU16 i;
     br_vector3 delta;
 
-    model = (br_model*)field_0x4;
     src = (tCompressed_vector3*)pField_0x8;
     for (i = 0; i < model->nvertices; i++) {
         ExpandVector3(&delta, &src[i], -10.0f, 10.0f);
@@ -348,8 +342,7 @@ void C2_HOOK_FASTCALL ARUndoModelMash(int field_0x4, tU8* pField_0x8) {
 }
 
 // FUNCTION: CARMA2_HW 0x0043c0e0
-void C2_HOOK_FASTCALL ARApplyFlap(int field_0x4, tU16 field_0x8) {
-    br_actor* actor;
+void C2_HOOK_FASTCALL ARApplyFlap(br_actor* actor, tU16 field_0x8) {
     tUser_crush_data* user;
     tUser_crush_data* parent_user;
     br_model* parent_model;
@@ -359,7 +352,6 @@ void C2_HOOK_FASTCALL ARApplyFlap(int field_0x4, tU16 field_0x8) {
     br_scalar nx, ny, nz;
     br_scalar scale;
 
-    actor = (br_actor*)field_0x4;
     user = actor->user;
     if (user == NULL || user->crush_data == NULL) {
         return;
