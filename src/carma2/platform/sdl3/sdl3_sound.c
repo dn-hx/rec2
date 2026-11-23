@@ -14,6 +14,12 @@
 #include "s3/internal/audio.h"
 
 #include <SDL3/SDL.h>
+#include <brender/brender.h>
+
+/* Vendored Ogg Vorbis decoder; the implementation is compiled as its own translation unit */
+#define STB_VORBIS_HEADER_ONLY
+#include "../../../../external/stb_vorbis/stb_vorbis.c"
+#undef STB_VORBIS_HEADER_ONLY
 
 #include <math.h>
 #include <stdio.h>
@@ -41,7 +47,23 @@ typedef struct {
     int playing;
 } tSound_voice;
 
+/* The music track (CD audio in the original). It is decoded on the audio thread, one chunk at a time. */
+#define SOUND_MUSIC_CHUNK_FRAMES 2048
+
+typedef struct {
+    stb_vorbis* decoder;
+    float chunk[SOUND_MUSIC_CHUNK_FRAMES * 2];
+    int chunk_frames;
+    double position;
+    double step;
+    float gain;
+    int playing;
+    int paused;
+    int track;
+} tSound_music;
+
 tPD_S3_config gPD_S3_config;
+static tSound_music gSound_music;
 
 static SDL_AudioStream* gSound_stream;
 static SDL_Mutex* gSound_mutex;
@@ -100,6 +122,56 @@ static tSound_voice* AllocateVoice(tS3_channel* pChannel) {
         }
     }
     return NULL;
+}
+
+static void StopMusicLocked(void) {
+    if (gSound_music.decoder != NULL) {
+        stb_vorbis_close(gSound_music.decoder);
+        gSound_music.decoder = NULL;
+    }
+    gSound_music.playing = 0;
+    gSound_music.paused = 0;
+    gSound_music.chunk_frames = 0;
+    gSound_music.position = 0.0;
+    gSound_music.track = 0;
+}
+
+static int RefillMusicChunk(void) {
+    int frames;
+
+    frames = stb_vorbis_get_samples_float_interleaved(gSound_music.decoder, 2, gSound_music.chunk, SOUND_MUSIC_CHUNK_FRAMES * 2);
+    gSound_music.chunk_frames = frames;
+    return frames > 0;
+}
+
+static void MixMusic(float* pOut, int pFrame_count) {
+    int i;
+
+    if (!gSound_music.playing || gSound_music.paused || gSound_music.decoder == NULL) {
+        return;
+    }
+    for (i = 0; i < pFrame_count; i++) {
+        int index = (int)gSound_music.position;
+        float fraction;
+        float* a;
+        float* b;
+
+        while (index >= gSound_music.chunk_frames) {
+            gSound_music.position -= (double)gSound_music.chunk_frames;
+            if (!RefillMusicChunk()) {
+                /* end of the track */
+                gSound_music.playing = 0;
+                return;
+            }
+            index = (int)gSound_music.position;
+        }
+        fraction = (float)(gSound_music.position - (double)index);
+        a = &gSound_music.chunk[index * 2];
+        b = index + 1 < gSound_music.chunk_frames ? a + 2 : a;
+        pOut[i * 2] += (a[0] + (b[0] - a[0]) * fraction) * gSound_music.gain;
+        pOut[i * 2 + 1] += (a[1] + (b[1] - a[1]) * fraction) * gSound_music.gain;
+        gSound_music.position += gSound_music.step;
+    }
 }
 
 static void MixVoices(float* pOut, int pFrame_count) {
@@ -166,6 +238,7 @@ static void SDLCALL SoundStreamCallback(void* pUserdata, SDL_AudioStream* pStrea
         memset(buffer, 0, (size_t)frames * 2 * sizeof(float));
         SDL_LockMutex(gSound_mutex);
         MixVoices(buffer, frames);
+        MixMusic(buffer, frames);
         SDL_UnlockMutex(gSound_mutex);
         for (i = 0; i < frames * 2; i++) {
             if (buffer[i] > 1.0f) {
@@ -210,6 +283,15 @@ int C2_HOOK_FASTCALL PDS3Init(void) {
     gSound_device_rate = SOUND_DEVICE_RATE;
     memset(gSound_voices, 0, sizeof(gSound_voices));
     S3Enable();
+    {
+        /* S3Init() has just switched CD audio off; the Windows PDS3InitCDA() switches it back on when a drive
+         * is present. Here the "drive" is the music folder of the GOG release. */
+        char resolved[512];
+
+        if (BrResolvePathIgnoringCase("music", resolved, sizeof(resolved))) {
+            S3EnableCDA();
+        }
+    }
     gPD_S3_config.free_direct_sound = 1;
     gPD_S3_config.independent_pitch = 0;
     gSound_initialized = 1;
@@ -225,6 +307,9 @@ void C2_HOOK_FASTCALL PDS3Stop(void) {
         return;
     }
     gSound_initialized = 0;
+    SDL_LockMutex(gSound_mutex);
+    StopMusicLocked();
+    SDL_UnlockMutex(gSound_mutex);
     SDL_DestroyAudioStream(gSound_stream);
     gSound_stream = NULL;
     SDL_DestroyMutex(gSound_mutex);
@@ -468,5 +553,108 @@ void C2_HOOK_FASTCALL S3ServiceChannels(tS32 pDelta_time) {
         for (channel = outlet->channel_list; channel != NULL; channel = channel->next) {
             S3ServiceChannel(channel);
         }
+    }
+}
+
+tS3_error_codes C2_HOOK_FASTCALL PDS3PlayCDAChannel(tS3_channel* pChannel) {
+    char path[64];
+    char resolved[512];
+    stb_vorbis* decoder;
+    stb_vorbis_info info;
+    int error;
+    unsigned long track;
+
+    if (!gSound_initialized || pChannel->descriptor == NULL || pChannel->descriptor->path == NULL) {
+        return eS3_error_start_cda;
+    }
+    /* The descriptor's path is the CD track number; the GOG release has them as music/TrackNN.ogg */
+    track = strtoul(pChannel->descriptor->path, NULL, 10);
+    snprintf(path, sizeof(path), "music/Track%02lu.ogg", track);
+    if (!BrResolvePathIgnoringCase(path, resolved, sizeof(resolved))) {
+        /* The soundbank names CD tracks up to 9, the GOG release only ships tracks 2 to 8: wrap onto those */
+        unsigned long wrapped = 2 + (track > 2 ? (track - 2) % 7 : 0);
+
+        if (SoundDebug()) {
+            fprintf(stderr, "sound: music track %lu not found (%s), using %lu\n", track, path, wrapped);
+        }
+        snprintf(path, sizeof(path), "music/Track%02lu.ogg", wrapped);
+        if (!BrResolvePathIgnoringCase(path, resolved, sizeof(resolved))) {
+            return eS3_error_start_cda;
+        }
+    }
+    decoder = stb_vorbis_open_filename(resolved, &error, NULL);
+    if (decoder == NULL) {
+        return eS3_error_start_cda;
+    }
+    info = stb_vorbis_get_info(decoder);
+    SDL_LockMutex(gSound_mutex);
+    StopMusicLocked();
+    gSound_music.decoder = decoder;
+    gSound_music.step = (double)info.sample_rate / (double)gSound_device_rate;
+    gSound_music.gain = (float)pChannel->owner_outlet->volume / 255.0f;
+    gSound_music.track = (int)track;
+    gSound_music.playing = RefillMusicChunk();
+    SDL_UnlockMutex(gSound_mutex);
+    if (SoundDebug()) {
+        fprintf(stderr, "sound: music track %lu (%s) %u Hz\n", track, resolved, info.sample_rate);
+    }
+    return eS3_error_none;
+}
+
+int C2_HOOK_FASTCALL PDS3StopCDAChannel(tS3_channel* pChannel) {
+    (void)pChannel;
+    if (gSound_initialized) {
+        SDL_LockMutex(gSound_mutex);
+        StopMusicLocked();
+        SDL_UnlockMutex(gSound_mutex);
+    }
+    return 0;
+}
+
+int C2_HOOK_FASTCALL PDS3PauseCDA(volatile undefined4 pUnused_arg) {
+    (void)pUnused_arg;
+    if (gSound_initialized) {
+        SDL_LockMutex(gSound_mutex);
+        gSound_music.paused = gSound_music.playing;
+        SDL_UnlockMutex(gSound_mutex);
+    }
+    return 0;
+}
+
+int C2_HOOK_FASTCALL PDS3ResumeCDA(tS3_channel* pChannel) {
+    (void)pChannel;
+    if (gSound_initialized) {
+        SDL_LockMutex(gSound_mutex);
+        gSound_music.paused = 0;
+        SDL_UnlockMutex(gSound_mutex);
+    }
+    return 0;
+}
+
+int C2_HOOK_FASTCALL PDS3IsCDAPlaying(void) {
+    int playing = 0;
+
+    if (gSound_initialized) {
+        SDL_LockMutex(gSound_mutex);
+        playing = gSound_music.playing;
+        SDL_UnlockMutex(gSound_mutex);
+    }
+    return playing;
+}
+
+void C2_HOOK_FASTCALL PDS3UpdateCDAVolume(tS3_channel* pChannel, int pVolume) {
+    float gain;
+
+    (void)pChannel;
+    gain = (float)pVolume / 255.0f;
+    if (gain < 0.0f) {
+        gain = 0.0f;
+    } else if (gain > 1.0f) {
+        gain = 1.0f;
+    }
+    if (gSound_initialized) {
+        SDL_LockMutex(gSound_mutex);
+        gSound_music.gain = gain;
+        SDL_UnlockMutex(gSound_mutex);
     }
 }

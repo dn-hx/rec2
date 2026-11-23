@@ -79,6 +79,9 @@ foreach(edition ${REC2_EDITIONS})
             sdl3/sdl3_ssdx.h
         )
         target_link_libraries(c2_platform${edition} PRIVATE SDL3::SDL3)
+        # Vendored Ogg Vorbis decoder (public domain), used for the music tracks
+        target_sources(c2_platform${edition} PRIVATE ${CMAKE_SOURCE_DIR}/external/stb_vorbis/stb_vorbis.c)
+        set_source_files_properties(${CMAKE_SOURCE_DIR}/external/stb_vorbis/stb_vorbis.c PROPERTIES COMPILE_OPTIONS "-w")
         if(WIN32)
             target_link_libraries(c2_platform${edition} PRIVATE ws2_32)
         endif()

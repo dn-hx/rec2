@@ -523,11 +523,3 @@ int PDS3StopMidiChannel(tS3_channel *pChannel) {
 int PDS3IsMIDIStopped(tS3_channel *pChannel) {
     return 1;
 }
-
-int PDS3StopCDAChannel(tS3_channel *pChannel) {
-    return 0;
-}
-
-tS3_error_codes C2_HOOK_FASTCALL PDS3PlayCDAChannel(tS3_channel *pChannel) {
-    return eS3_error_memory;
-}
