@@ -2931,12 +2931,12 @@ void C2_HOOK_FASTCALL MakeJointVelocitiesVector(br_scalar* pVelocity, tPhysics_j
     tPhysics_object* object1;
     tPhysics_object* object2;
     float angular_delta[3];
-    int offset;
+    ptrdiff_t offset;
 
     if (pCount <= 0) {
         return;
     }
-    offset = (int)pVelocity - (int)pRecords;
+    offset = (tU8*)pVelocity - (tU8*)pRecords;
     do {
         record = *pRecords;
         object1 = record->object_a;
@@ -5541,7 +5541,7 @@ int C2_HOOK_FASTCALL ReducedFindObjectCollisions(tPhysics_object* pObject, tPhys
         if (partner == pObject) {
             continue;
         }
-        if (pObject->field_0x1dc != 0 && partner->field_0x1dc == pObject->field_0x1dc && (tU32)partner <= (tU32)pObject) {
+        if (pObject->field_0x1dc != 0 && partner->field_0x1dc == pObject->field_0x1dc && (uintptr_t)partner <= (uintptr_t)pObject) {
             continue;
         }
         if (pObject->parent == partner || partner->parent == pObject) {
@@ -8024,7 +8024,8 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
     br_scalar* prow;
     ptrdiff_t end;
     ptrdiff_t l_minus_inv;
-    br_scalar* qrow;
+    int qrow;
+    int diag;
     br_scalar* dcol;
     int i;
     int n;
@@ -8121,15 +8122,15 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
             s += 0x65;
         } while (i < pCount);
     }
-    col = (br_scalar*)0x0;
+    diag = 0;
     if (pIndex > 0) {
         end = (const tU8*)pInv - (const tU8*)pL;
         dcol = pL + pIndex + 100;
-        qrow = (br_scalar*)0x64;
+        qrow = 0x64;
         p = pL;
         ip = pL;
         do {
-            a = p[(int)col];
+            a = p[diag];
             maxv = 0.0f;
             if (pIndex < pCount) {
                 r = p + pIndex;
@@ -8201,9 +8202,9 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
                         r++;
                     } while (i < pCount);
                 }
-                if ((int)col + 1 < pCount) {
-                    end = pCount - ((int)col + 1);
-                    r = pL + (int)col + (int)qrow;
+                if (diag + 1 < pCount) {
+                    end = pCount - (diag + 1);
+                    r = pL + diag + qrow;
                     s = dcol;
                     do {
                         d = a * *r;
@@ -8245,12 +8246,12 @@ void C2_HOOK_FASTCALL RQExpand(br_scalar* pL, br_scalar* pMatrix, int pIndex, in
                     }
                 }
             }
-            col = (br_scalar*)((int)col + 1);
+            diag++;
             p += 100;
-            qrow = (br_scalar*)((int)qrow + 100);
+            qrow += 100;
             dcol += 100;
             ip += 0x65; /* next diagonal element: 101 floats, not 101 bytes; no int truncation on 64-bit */
-        } while ((int)col < pIndex);
+        } while (diag < pIndex);
     }
     if (pIndex < pCount) {
         row = pIndex * 100;
@@ -8882,7 +8883,7 @@ void C2_HOOK_FASTCALL RqBackSub(const br_scalar* pR, const br_scalar* pQ, const 
 // FUNCTION: CARMA2_HW 0x004c5c70
 void* C2_HOOK_FASTCALL GetPhysicsScratchPointer(int pSize) {
 
-    if (pSize + (tU32)gPhysics_scratch_ptr > (tU32)gPhysics_other_buffer + (tU32)gPhysics_other_buffer_capacity) {
+    if ((uintptr_t)gPhysics_scratch_ptr + pSize > (uintptr_t)gPhysics_other_buffer + (uintptr_t)gPhysics_other_buffer_capacity) {
         /* the original inlines PhysicsError here (no call) */
         if (gPhysics_error_cb != NULL) {
             gPhysics_error_cb(ePhysicsError_OutOfMemory, NULL);
