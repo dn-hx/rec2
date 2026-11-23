@@ -2230,7 +2230,8 @@ void C2_HOOK_FASTCALL ReadSmashableEnvironment(FILE* pF, const char* pPath) {
         spec->mode = GetALineAndInterpretCommand(pF, gSmashable_item_mode_names, REC2_ASIZE(gSmashable_item_mode_names));
         if (spec->mode == kSmashableMode_Decal || spec->mode == kSmashableMode_TextureChange) {
             spec->mode_data.texture_change.levels = NULL;
-            strcpy(spec->mode_data.texture_change.undefined_0x0, s2);
+            /* s2 is uninitialized here and undefined_0x0 is only 4 bytes: the strcpy overflowed (macOS fortify abort). */
+            memset(spec->mode_data.texture_change.undefined_0x0, 0, sizeof(spec->mode_data.texture_change.undefined_0x0));
             spec->mode_data.texture_change.field_0x40 = -1;
             spec->mode_data.texture_change.trigger = spec->trigger_object;
             spec->mode_data.texture_change.field_0x4c = 0;
