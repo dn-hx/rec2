@@ -4522,11 +4522,11 @@ int C2_HOOK_FASTCALL KangerooJump(tPowerup* pPowerup, tCar_spec* pCar) {
 
     PlayExclusiveFFBEffect("Kangeroo", 0);
     PratcamEvent(0x2a);
-    *(float*)((tU8*)pCar->collision_info + 0x6c) = pPowerup->float_params[0] * gConst_inverse_world_scale + *(float*)((tU8*)pCar->collision_info + 0x6c);
+    pCar->collision_info->v.v[1] = pPowerup->float_params[0] * gConst_inverse_world_scale + pCar->collision_info->v.v[1];
     if (pCar != NULL && pCar->driver == eDriver_local_human) {
         DRS3StartSound(gCar_outlet, 0x2332);
     }
-    *((tU8*)pCar->collision_info + 0xec) = 0;
+    pCar->collision_info->disable_move_rotate = 0;
     return pPowerup - gPowerup_array;
 }
 

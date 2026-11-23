@@ -2880,11 +2880,11 @@ void C2_HOOK_FASTCALL ApplyGWS(tPipe_chunk** pChunk) {
         car = GetCarSpec(code >> 8, code & 0xffu);
     }
 
-    *(float*)((tU8*)car + 0x4a8) = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x6 * 0.001181102362);
-    *(float*)((tU8*)car + 0x4ac) = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x7 * 0.001181102362);
-    *(float*)((tU8*)car + 0x4b0) = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x8 * 0.001181102362);
-    *(float*)((tU8*)car + 0x4b4) = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x9 * 0.001181102362);
-    *(float*)((tU8*)car + 0x4a0) = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x4 * 0.001831110569);
+    car->lf_sus_position = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x6 * 0.001181102362);
+    car->rf_sus_position = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x7 * 0.001181102362);
+    car->lr_sus_position = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x8 * 0.001181102362);
+    car->rr_sus_position = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x9 * 0.001181102362);
+    car->steering_angle = (float)((double)(int)((tPipe_chunk_graphical_wheel_stuff*)*pChunk)->field_0x4 * 0.001831110569);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9770

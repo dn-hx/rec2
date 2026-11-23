@@ -553,9 +553,9 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
                                 pPoints->point_flags[local_50] = 1;
                             }
 LAB_00423aa6:
-                            local_18 = local_90 - *(float*)((char*)pObject + 0xb0);
-                            local_14 = local_8c - *(float*)((char*)pObject + 0xb4);
-                            local_10 = local_88 - *(float*)((char*)pObject + 0xb8);
+                            local_18 = local_90 - pObject->transform_matrix.m[3][0];
+                            local_14 = local_8c - pObject->transform_matrix.m[3][1];
+                            local_10 = local_88 - pObject->transform_matrix.m[3][2];
                             BrMatrix34TApplyV((br_vector3*)local_c, (br_vector3*)&local_18, (br_matrix34*)((char*)pObject + 0x8c));
                             BrMatrix34ApplyP((br_vector3*)&local_24, (br_vector3*)local_c, (br_matrix34*)((char*)pObject->actor + 0x2c));
                             local_60 = (local_88 - local_1c) * local_7c +
@@ -4509,7 +4509,7 @@ void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
     if (shell != NULL) {
         shell = shell->children;
         if (shell != NULL && *(void**)((tU8*)shell + 0x34) != NULL) {
-            rnd = *(tU8*)((tU8*)shell + 0x20);
+            rnd = shell->render_style;
             found = 0;
             for (i = 0; i < 10; i++) {
                 if (gCrush_panel_ids[i] == rnd) {
@@ -5802,7 +5802,7 @@ void C2_HOOK_FASTCALL ReAttachBit(tCar_spec* pCar_spec, br_actor* pParent_actor,
                 crush_spec->expand_bounding_box |= 1;
             }
         } else {
-            PipeSingleNonCar(*(tU16*)((tU8*)non_car + 0x80), pActor);
+            PipeSingleNonCar(*(tU16*)&non_car->car_ID, pActor);
             index = 0;
             while (index < gNum_active_non_cars && gActive_non_car_list[index] != non_car) {
                 index++;
@@ -9060,7 +9060,7 @@ void C2_HOOK_FASTCALL WeldCar(tCar_spec* pCar_spec) {
             PhysicsAddObject(pCar_spec->collision_info, object);
             object = next_object;
         }
-        PipeSingleNonCar(*(tU16*)((tU8*)non_car + 0x80), car_crush->actor);
+        PipeSingleNonCar(*(tU16*)&non_car->car_ID, car_crush->actor);
         for (i = 0; i < gNum_active_non_cars; i++) {
             if (gActive_non_car_list[i] == non_car) {
                 break;

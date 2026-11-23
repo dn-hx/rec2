@@ -1356,9 +1356,9 @@ material_centroid:
                     }
                 }
 actor_centroid:
-                centroid.v[0] = *(br_scalar*)((tU8*)actor + 0x50);
-                centroid.v[1] = *(br_scalar*)((tU8*)actor + 0x54);
-                centroid.v[2] = *(br_scalar*)((tU8*)actor + 0x58);
+                centroid.v[0] = actor->t.t.look_up.t.v[0];
+                centroid.v[1] = actor->t.t.look_up.t.v[1];
+                centroid.v[2] = actor->t.t.look_up.t.v[2];
                 type = 1;
                 spec = &gTrack_smashable_environment_specs[(tU8)identifier[6] - 1];
 check:

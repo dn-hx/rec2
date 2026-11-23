@@ -1736,12 +1736,12 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
                         obj = NULL;
                     }
                     if (obj != NULL) {
-                        *(undefined4*)((char*)obj + 0x68) = 0;
-                        *(undefined4*)((char*)obj + 0x6c) = 0;
-                        *(undefined4*)((char*)obj + 0x70) = 0;
-                        *(undefined4*)((char*)obj + 0x74) = 0;
-                        *(undefined4*)((char*)obj + 0x78) = 0;
-                        *(undefined4*)((char*)obj + 0x7c) = 0;
+                        *(undefined4*)&obj->v.v[0] = 0;
+                        *(undefined4*)&obj->v.v[1] = 0;
+                        *(undefined4*)&obj->v.v[2] = 0;
+                        *(undefined4*)&obj->omega.v[0] = 0;
+                        *(undefined4*)&obj->omega.v[1] = 0;
+                        *(undefined4*)&obj->omega.v[2] = 0;
                     }
                 }
                 iVar5 = iVar5 + 1;
