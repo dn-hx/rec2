@@ -4213,7 +4213,7 @@ void C2_HOOK_FASTCALL ReceivedMine(tNet_message_chunk* pChunk) {
         if (length > 0x48) {
             length = 0x48;
         }
-        memcpy((char*)mine->collision_info + 0x294, pChunk->mine_explode.object_hierarchy, length);
+        memcpy(mine->collision_info->field_0x294, pChunk->mine_explode.object_hierarchy, length);
     }
 }
 

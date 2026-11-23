@@ -1072,10 +1072,10 @@ void C2_HOOK_FASTCALL APTCPreCollision(void) {
             if (*wp != NULL && ((tCar_spec*)*wp)->driver > 5) {
                 car = (tCar_spec*)*wp;
                 BrMatrix34Copy(&car->car_master_actor->t.t.mat, &car->collision_info->transform_matrix);
-                if (PO_U8(car->collision_info, 0x261) == 0x10
+                if (car->collision_info->field_0x261 == 0x10
                         && car->collision_info->message_time == gPHIL_last_physics_tick) {
                     if (car == NULL || car->driver != eDriver_local_human) {
-                        car->curvature = (float)(tS16)PO_U16(car->collision_info, 0x278) * car->maxcurve * 0.000030518509f;
+                        car->curvature = (float)(tS16)*(tU16*)&car->collision_info->field_0x278 * car->maxcurve * 0.000030518509f;
                     }
                     if (gNet_mode == eNet_mode_host) {
                         car->collision_info->field_0xf0 = 1;
@@ -1118,13 +1118,13 @@ void C2_HOOK_FASTCALL APTCPreCollision(void) {
         wp = (void**)gActive_non_car_list;
         do {
             non_car = (tNon_car_spec*)*wp;
-            if (PO_U8(non_car->collision_info, 0x261) != 0
+            if (non_car->collision_info->field_0x261 != 0
                     && non_car->collision_info->message_time == gPHIL_last_physics_tick) {
                 GetNetPos((tCar_spec*)non_car);
             }
             if (non_car->flags & 0x10000) {
-                if (PO_U32(non_car, 0xf8) != 0 && PO_U32(non_car, 0xf8) < GetRaceTime()) {
-                    PO_U32(non_car, 0xf8) = 0;
+                if (non_car->field_0xf8 != 0 && non_car->field_0xf8 < GetRaceTime()) {
+                    non_car->field_0xf8 = 0;
                     non_car->flags = (non_car->flags & 0xffff0100) | 0x100;
                     non_car->collision_info->disable_move_rotate = 0;
                 }
@@ -1133,7 +1133,7 @@ void C2_HOOK_FASTCALL APTCPreCollision(void) {
                     || (non_car->flags & 0xff) != 0
                     || (non_car->flags & 0xff00) != 0) {
                 non_car->collision_info->disable_move_rotate = 0;
-                if (PO_F32(non_car, 0xc4) != 0.f) {
+                if (non_car->field_0xc4 != 0.f) {
                     MoveAndCollideNonCar(non_car, 0.04f);
                 }
                 if (non_car->collision_info->child != NULL) {
@@ -1185,21 +1185,21 @@ void C2_HOOK_FASTCALL GetNetPos(tCar_spec* pCar) {
     int i;
 
     if (gNet_mode == eNet_mode_host
-            && PO_U32(pCar->collision_info, 0x49c) > PO_U32(pCar->collision_info, 0x274)) {
-        PO_U8(pCar->collision_info, 0x261) = 0;
+            && pCar->collision_info->field_0x49c > pCar->collision_info->field_0x274) {
+        pCar->collision_info->field_0x261 = 0;
         pCar->dt = -1.f;
         return;
     }
 
     switch (pCar->collision_info->field_0xf0) {
     case 0:
-        WriteHierarchyNetworkStuff((undefined4*)&PO_U8(pCar->collision_info, 0x294), pCar->collision_info, 2);
+        WriteHierarchyNetworkStuff((undefined4*)&pCar->collision_info->field_0x294[0], pCar->collision_info, 2);
         break;
     case 1:
-        WriteHierarchyNetworkStuff((undefined4*)&PO_U8(pCar->collision_info, 0x294), pCar->collision_info, 1);
+        WriteHierarchyNetworkStuff((undefined4*)&pCar->collision_info->field_0x294[0], pCar->collision_info, 1);
         break;
     case 2:
-        WriteHierarchyNetworkStuff((undefined4*)&PO_U8(pCar->collision_info, 0x294), pCar->collision_info, 1);
+        WriteHierarchyNetworkStuff((undefined4*)&pCar->collision_info->field_0x294[0], pCar->collision_info, 1);
         break;
     }
 
@@ -1210,16 +1210,16 @@ void C2_HOOK_FASTCALL GetNetPos(tCar_spec* pCar) {
         }
 
         if (pCar->driver == eDriver_net_human) {
-            pCar->revs = (float)PO_U16(pCar->collision_info, 0x27a);
+            pCar->revs = (float)pCar->collision_info->field_0x27a;
         }
 
         if (pCar->driver >= eDriver_net_human
-                && PO_U32(pCar->collision_info, 0x27c) > pCar->repair_time) {
-            if (PO_U32(pCar->collision_info, 0x27c) - pCar->repair_time >= 100000) {
+                && pCar->collision_info->field_0x27c > pCar->repair_time) {
+            if (pCar->collision_info->field_0x27c - pCar->repair_time >= 100000) {
                 TotallyRepairACar(pCar);
-                pCar->repair_time = PO_U32(pCar->collision_info, 0x27c);
+                pCar->repair_time = pCar->collision_info->field_0x27c;
             } else {
-                RepairCar2(pCar, PO_U32(pCar->collision_info, 0x27c) - pCar->repair_time, &temp);
+                RepairCar2(pCar, pCar->collision_info->field_0x27c - pCar->repair_time, &temp);
             }
             for (i = 0; i < 12; i++) {
                 pCar->damage_units[i].damage_level = PO_U8(pCar->collision_info, 0x280 + i);
@@ -1240,22 +1240,22 @@ void C2_HOOK_FASTCALL GetNetPos(tCar_spec* pCar) {
         }
 
         if (pCar->driver >= eDriver_net_human
-                && (PO_U8(pCar->collision_info, 0x292) & 1) != 0
-                && (PO_U16(pCar->collision_info, 0x290) != pCar->car_crush_spec->field_0x24
+                && (pCar->collision_info->field_0x292 & 1) != 0
+                && (*(tU16*)&pCar->collision_info->field_0x290 != pCar->car_crush_spec->field_0x24
                         || pCar->driver == eDriver_local_human)) {
-            if ((PO_U8(pCar->collision_info, 0x292) & 2) != 0) {
+            if ((pCar->collision_info->field_0x292 & 2) != 0) {
                 CopyBendInMessage(pCar);
             } else if (pCar->car_crush_spec->field_0x144 != 0) {
                 CompletelyUnBendCar(pCar);
             }
 
-            if ((PO_U8(pCar->collision_info, 0x292) & 4) != 0) {
+            if ((pCar->collision_info->field_0x292 & 4) != 0) {
                 CopySplitInMessage(pCar);
             } else if (pCar->car_crush_spec->field_0x4b8 != 0) {
                 WeldCar(pCar);
             }
 
-            DecodeNetShapeData(pCar, &PO_U8(pCar->collision_info, 0x2fc));
+            DecodeNetShapeData(pCar, &pCar->collision_info->field_0x2fc[0]);
         }
 
         if (pCar->driver != eDriver_local_human) {
@@ -1267,9 +1267,9 @@ void C2_HOOK_FASTCALL GetNetPos(tCar_spec* pCar) {
         GetFacesNearObject(pCar->collision_info, &gWorld_callbacks);
     }
 
-    PO_U8(pCar->collision_info, 0x261) = 0;
+    pCar->collision_info->field_0x261 = 0;
     if (gNet_mode == eNet_mode_client) {
-        PO_U32(pCar->collision_info, 0x49c) = PO_U32(pCar->collision_info, 0x274);
+        pCar->collision_info->field_0x49c = pCar->collision_info->field_0x274;
     }
 }
 
@@ -2322,20 +2322,20 @@ void C2_HOOK_FASTCALL NonCarCalcForce(tNon_car_spec* pNon_car, br_scalar pDt) {
             && (pNon_car->collision_info->collision_flag & 2) != 0
             && (pNon_car->flags & 0xff) == 0
             && (pNon_car->flags & 0xff00) == 0
-            && *(int*)pNon_car->field_0xf8 == 0
+            && *(int*)&pNon_car->field_0xf8 == 0
             && gNet_mode != eNet_mode_client) {
         pNon_car->flags = (pNon_car->flags & 1) | 1;
     }
     if ((pNon_car->flags & 0xff) != 0) {
         goto forward;
     }
-    if (pNon_car->collision_info->disable_move_rotate == 0 && *(int*)pNon_car->field_0xf8 != 0) {
+    if (pNon_car->collision_info->disable_move_rotate == 0 && *(int*)&pNon_car->field_0xf8 != 0) {
         goto forward;
     }
     if ((pNon_car->flags & 0xff00) != 0) {
         goto reverse;
     }
-    if (pNon_car->collision_info->disable_move_rotate != 0 || *(int*)pNon_car->field_0xf8 != 0) {
+    if (pNon_car->collision_info->disable_move_rotate != 0 || *(int*)&pNon_car->field_0xf8 != 0) {
         goto apply;
     }
 reverse:
@@ -2365,8 +2365,8 @@ forward:
     if (along >= 0.005) {
         goto apply;
     }
-    if (*(int*)pNon_car->field_0xf8 == 0 || (pNon_car->flags & 0xff) == 1) {
-        *(int*)pNon_car->field_0xf8 = GetRaceTime() + translation_parameters->pause_at_top;
+    if (*(int*)&pNon_car->field_0xf8 == 0 || (pNon_car->flags & 0xff) == 1) {
+        *(int*)&pNon_car->field_0xf8 = GetRaceTime() + translation_parameters->pause_at_top;
     }
     if ((pNon_car->flags & 0xff) < pNon_car->number_of_pushes && (pNon_car->collision_info->collision_flag & 2) != 0) {
         if ((pNon_car->flags & 0xff) == 0) {
@@ -2717,7 +2717,7 @@ void C2_HOOK_FASTCALL CalcForce(tCar_spec* pCar, br_scalar pDt) {
             && (((tNon_car_spec*)objs[0]->owner)->flags & 0x40000) != 0
             && (((tNon_car_spec*)objs[0]->owner)->flags & 0xff) == 0
             && (((tNon_car_spec*)objs[0]->owner)->flags & 0xff00) == 0
-            && *(int*)((tNon_car_spec*)objs[0]->owner)->field_0xf8 == 0
+            && *(int*)&((tNon_car_spec*)objs[0]->owner)->field_0xf8 == 0
             && gUNK_006793d0 != 3) {
         ((tNon_car_spec*)objs[0]->owner)->flags = (((tNon_car_spec*)objs[0]->owner)->flags & ~0xfe) | 1;
     }
@@ -4902,7 +4902,7 @@ tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
     non_car->collision_info->message_time = 0;
     non_car->field_0xc4 = -1.0f;
     non_car->collision_info->field_0x49c = 1;
-    *(int*)non_car->field_0xf8 = 0;
+    *(int*)&non_car->field_0xf8 = 0;
     non_car->flags &= 0xffef0000;
     BrVector3SetFloat(&non_car->collision_info->field_0x54, 0.0f, -0.05797101557f, 0.0f);
     ResetCarSpecialVolume(non_car->collision_info);
@@ -5880,6 +5880,31 @@ int C2_HOOK_FASTCALL GetNetShapeDataLengthFromData(tU8* pData) {
 // based on REA pseudocode of the original
 // FUNCTION: CARMA2_HW 0x0043db00
 void C2_HOOK_FASTCALL DecodeNetShapeData(tCar_spec* pCar, tU8* pData) {
+#ifndef REC2_MATCHING
+    /* 32-bit layout of the network-state fields that used to be raw offsets (checked in 32-bit non-matching builds) */
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x261, 0x261);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, message_time, 0x268);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x26c, 0x26c);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x278, 0x278);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x27c, 0x27c);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x280, 0x280);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x290, 0x290);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x292, 0x292);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x294, 0x294);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x2fc, 0x2fc);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x481, 0x481);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x482, 0x482);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x484, 0x484);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x49c, 0x49c);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x190, 0x190);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x194, 0x194);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x1cc, 0x1cc);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, joystick.acc, 0x12dc);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, joystick.dec, 0x12e0);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, damage_units, 0x4d8);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tNon_car_spec, field_0xf8, 0xf8);
+#endif
+
     extern float C2_HOOK_FASTCALL GetCarOverallBoundsMinY(tCar_spec* pCar_spec);
     tPhysics_shape* shape;
     tCar_crush_shape_info* shape_info;
@@ -5921,7 +5946,7 @@ void C2_HOOK_FASTCALL DecodeNetShapeData(tCar_spec* pCar, tU8* pData) {
     }
     UpdateCollisionObject(pCar->collision_info);
     pCar->collision_info->bb2.min.v[1] = GetCarOverallBoundsMinY(pCar);
-    pCar->car_crush_spec->field_0x26 = PO_U16(pCar->collision_info, 0x290);
+    pCar->car_crush_spec->field_0x26 = *(tU16*)&pCar->collision_info->field_0x290;
     pCar->car_crush_spec->field_0x24 = pCar->car_crush_spec->field_0x26;
     pCar->car_crush_spec->expand_bounding_box = 0;
 }
@@ -5959,12 +5984,12 @@ void C2_HOOK_FASTCALL CopyBendInMessage(tCar_spec* pCar) {
     spec = pCar->car_crush_spec;
     if (spec->field_0x144 != 0) {
         info = pCar->collision_info;
-        f = *(tU8*)((tU8*)info + 0x481);
+        f = info->field_0x481;
         c1 = (((f & 1) != 0 && spec->field_0x174 == spec->bend_z_min)
                 || ((f & 1) == 0 && spec->field_0x174 == spec->bend_z_max)) & 1;
-        c2 = ((f & 2) != 0 && *(tU16*)((tU8*)spec + 0x190) == *(tU16*)((tU8*)info + 0x482))
-            || ((f & 4) != 0 && *(tU16*)((tU8*)spec + 0x192) == *(tU16*)((tU8*)info + 0x482))
-            || ((f & 8) != 0 && *(tU16*)((tU8*)spec + 0x194) == *(tU16*)((tU8*)info + 0x482));
+        c2 = ((f & 2) != 0 && spec->field_0x190 == info->field_0x482)
+            || ((f & 4) != 0 && spec->field_0x192 == info->field_0x482)
+            || ((f & 8) != 0 && spec->field_0x194 == info->field_0x482);
         if (c1 & c2) {
             return;
         }
@@ -5977,7 +6002,7 @@ void C2_HOOK_FASTCALL CopyBendInMessage(tCar_spec* pCar) {
     v.v[2] = 0.f;
     id_c = 0;
     id_b = 0;
-    if ((*(tU8*)((tU8*)info + 0x481) & 1) != 0) {
+    if ((info->field_0x481 & 1) != 0) {
         v.v[2] = spec->bend_z_min;
         temp = info->bb1.max.v[2];
         flag = 1;
@@ -5986,9 +6011,9 @@ void C2_HOOK_FASTCALL CopyBendInMessage(tCar_spec* pCar) {
         temp = info->bb1.min.v[2];
         flag = 0;
     }
-    switch (*(tU8*)((tU8*)info + 0x481) >> 1) {
+    switch (info->field_0x481 >> 1) {
     case 1:
-        id_a = *(tU16*)((tU8*)info + 0x482);
+        id_a = info->field_0x482;
         if ((id_a < 0x7ff8 && flag) || (id_a > 0x7ff8 && !flag)) {
             v.v[1] = info->bb1.min.v[1];
         } else {
@@ -5996,7 +6021,7 @@ void C2_HOOK_FASTCALL CopyBendInMessage(tCar_spec* pCar) {
         }
         break;
     case 2:
-        id_b = *(tU16*)((tU8*)info + 0x482);
+        id_b = info->field_0x482;
         if ((id_b > 0x7ff8 && flag) || (id_b < 0x7ff8 && !flag)) {
             v.v[0] = info->bb1.min.v[0];
         } else {
@@ -6004,7 +6029,7 @@ void C2_HOOK_FASTCALL CopyBendInMessage(tCar_spec* pCar) {
         }
         break;
     case 4:
-        id_c = *(tU16*)((tU8*)info + 0x482);
+        id_c = info->field_0x482;
         m1 = info->bb1.max.v[0];
         v.v[0] = (m1 + info->bb1.min.v[0]) * gFLOAT_00589a2c;
         m1 = info->bb1.min.v[1];
@@ -6025,7 +6050,7 @@ void C2_HOOK_FASTCALL CopySplitInMessage(tCar_spec* pCar) {
     if (spec == NULL) {
         return;
     }
-    pData = (const tU16*)((tU8*)pCar->collision_info + 0x484);
+    pData = (const tU16*)pCar->collision_info->field_0x484;
     ExpandVector3((br_vector3*)&plane, (const tCompressed_vector3*)pData, -1.f, 1.f);
     plane.v[3] = DRU16ToScalar(pData[3], -2.5f, 2.5f);
     if (spec->field_0x4b8 != 0) {
@@ -6500,7 +6525,7 @@ void C2_HOOK_FASTCALL SendCarData(tU32 pNext_frame_time) {
             }
             base_size = message->size;
             for (j = 1; j < gNumber_of_net_players; j++) {
-                if (i == j && pCar->collision_info->field_0x49c == *(undefined4*)((char*)pCar->collision_info + 0x274)) {
+                if (i == j && pCar->collision_info->field_0x49c == pCar->collision_info->field_0x274) {
                     continue;
                 }
                 target_id = gNet_players[j].ID;
@@ -6562,15 +6587,15 @@ void C2_HOOK_FASTCALL SendCarData(tU32 pNext_frame_time) {
                             if (pCar->car_crush_spec->field_0x174 == pCar->car_crush_spec->bend_z_min) {
                                 deform_flags |= 1;
                             }
-                            if (*(tU16*)((char*)pCar->car_crush_spec + 0x190) != 0) {
+                            if (pCar->car_crush_spec->field_0x190 != 0) {
                                 deform_flags |= 2;
-                                deform_value = *(tU16*)((char*)pCar->car_crush_spec + 0x190);
-                            } else if (*(tU16*)((char*)pCar->car_crush_spec + 0x192) != 0) {
+                                deform_value = pCar->car_crush_spec->field_0x190;
+                            } else if (pCar->car_crush_spec->field_0x192 != 0) {
                                 deform_flags |= 4;
-                                deform_value = *(tU16*)((char*)pCar->car_crush_spec + 0x192);
+                                deform_value = pCar->car_crush_spec->field_0x192;
                             } else {
                                 deform_flags |= 8;
-                                deform_value = *(tU16*)((char*)pCar->car_crush_spec + 0x194);
+                                deform_value = pCar->car_crush_spec->field_0x194;
                             }
                             *pData = deform_flags;
                             pData++;
@@ -6698,15 +6723,15 @@ void C2_HOOK_FASTCALL ClientSendCarData(tU32 pNext_frame_time) {
         if (gProgram_state.current_car.car_crush_spec->field_0x174 == gProgram_state.current_car.car_crush_spec->bend_z_min) {
             deformation_flags |= 1;
         }
-        if (*(tU16*)((char*)gProgram_state.current_car.car_crush_spec + 0x190) != 0) {
+        if (gProgram_state.current_car.car_crush_spec->field_0x190 != 0) {
             deformation_flags |= 2;
-            deformation_value = *(tU16*)((char*)gProgram_state.current_car.car_crush_spec + 0x190);
-        } else if (*(tU16*)((char*)gProgram_state.current_car.car_crush_spec + 0x192) != 0) {
+            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x190;
+        } else if (gProgram_state.current_car.car_crush_spec->field_0x192 != 0) {
             deformation_flags |= 4;
-            deformation_value = *(tU16*)((char*)gProgram_state.current_car.car_crush_spec + 0x192);
+            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x192;
         } else {
             deformation_flags |= 8;
-            deformation_value = *(tU16*)((char*)gProgram_state.current_car.car_crush_spec + 0x194);
+            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x194;
         }
         *pData = deformation_flags;
         pData++;
@@ -6779,7 +6804,7 @@ void C2_HOOK_FASTCALL ReceivedSimpleCarPos(tU8* pContents) {
         mat = (br_matrix34*)((tU8*)car->car_master_actor + 0x2c);
         BrMatrix34RotateY(mat, *(tU16*)(pContents + 2));
         ExpandVector3((br_vector3*)&mat->m[3][0], (const tCompressed_vector3*)(pContents + 8), -500.0f, 500.0f);
-        BrMatrix34Copy((br_matrix34*)((tU8*)car->collision_info + 0x8c), mat);
+        BrMatrix34Copy(&car->collision_info->transform_matrix, mat);
         *(int*)&car->pos.v[0] = *(int*)&car->collision_info->transform_matrix.m[3][0];
         *(int*)&car->pos.v[1] = *(int*)&car->collision_info->transform_matrix.m[3][1];
         *(int*)&car->pos.v[2] = *(int*)&car->collision_info->transform_matrix.m[3][2];
@@ -6790,7 +6815,7 @@ void C2_HOOK_FASTCALL ReceivedSimpleCarPos(tU8* pContents) {
             if (*(tU32*)(pContents + 0x10) > car->repair_time) {
                 if (*(tU32*)(pContents + 0x10) - car->repair_time >= 100000) {
                     TotallyRepairACar(car);
-                    car->repair_time = *(tU32*)((tU8*)car->collision_info + 0x27c);
+                    car->repair_time = car->collision_info->field_0x27c;
                     return;
                 }
                 RepairCar2(car, *(tU32*)(pContents + 0x10) - car->repair_time, &delta_out);
@@ -6847,10 +6872,10 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
         car->collision_info->message_time = *(tU32*)(pContents + 8);
         car->collision_info->field_0x261 = 0xff;
         for (j = 0; j < 4; j++) {
-            *((tU8*)car->collision_info + 0x26c + j) = pContents[0xc + j];
+            ((tU8*)&car->collision_info->field_0x26c)[j] = pContents[0xc + j];
         }
         for (j = 0; j < 0xc; j++) {
-            *((tU8*)car->collision_info + 0x280 + j) = pContents[0x20 + j];
+            car->collision_info->field_0x280[j] = pContents[0x20 + j];
         }
         DisableCar(car);
         return;
@@ -6859,9 +6884,9 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
         if (i == gThis_net_player_index) {
             return;
         }
-        if (*(tU32*)((tU8*)car->collision_info + 0x49c) <= *(tU32*)(pContents + 0x14)) {
+        if (car->collision_info->field_0x49c <= *(tU32*)(pContents + 0x14)) {
             CopyMechanics(car, pContents);
-            if (*(tS16*)(pContents + 0x30) != *(tS16*)((tU8*)car->car_crush_spec + 0x24)) {
+            if (*(tS16*)(pContents + 0x30) != *(tS16*)&car->car_crush_spec->field_0x24) {
                 SetAllShapeStatusFlags(*(tCar_crush_network_shapes**)((tU8*)car->car_crush_spec + 0x20));
                 id = *(tU32*)(pContents + 4);
                 entry = *(tU32**)((tU8*)car->car_crush_spec + 0x20);
@@ -6877,14 +6902,14 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
                         p += 2;
                     } while (j < 0xc);
                 }
-                *(tU16*)((tU8*)car->car_crush_spec + 0x26) = *(tU16*)(pContents + 0x30);
+                car->car_crush_spec->field_0x26 = *(tU16*)(pContents + 0x30);
             }
         } else {
             if (*(tU32*)(pContents + 0x14) == 0) {
-                *(tU32*)((tU8*)car->collision_info + 0x274) = 0;
+                car->collision_info->field_0x274 = 0;
                 car->collision_info->field_0x261 = 0;
             }
-            if (*(tS16*)(pContents + 0x30) == *(tS16*)((tU8*)car->car_crush_spec + 0x24)) {
+            if (*(tS16*)(pContents + 0x30) == *(tS16*)&car->car_crush_spec->field_0x24) {
                 id = *(tU32*)(pContents + 4);
                 entry = *(tU32**)((tU8*)car->car_crush_spec + 0x20);
                 if (entry != NULL) {
@@ -6904,18 +6929,18 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
         *(tU32*)&car->power_up_levels[0] = pContents[0x2c];
         *(tU32*)&car->power_up_levels[1] = pContents[0x2d];
         *(tU32*)&car->power_up_levels[2] = pContents[0x2e];
-        *(tU32*)((tU8*)car + 0x12d0) = *(tU32*)(pContents + 0x10);
+        *(tU32*)&car->keys = *(tU32*)(pContents + 0x10);
         value = *(tU32*)(pContents + 0x10) << 0x18;
         if ((int)value < 0) {
-            *(tU32*)((tU8*)car + 0x12dc) = 0xffffffff;
+            *(tU32*)&car->joystick.acc = 0xffffffff;
         } else {
-            *(int*)((tU8*)car + 0x12dc) = (int)value >> 0xf;
+            car->joystick.acc = (int)value >> 0xf;
         }
         value = (*(tU32*)(pContents + 0x10) & 0xffffff00) << 0x10;
         if ((int)value < 0) {
-            *(tU32*)((tU8*)car + 0x12e0) = 0xffffffff;
+            *(tU32*)&car->joystick.dec = 0xffffffff;
         } else {
-            *(int*)((tU8*)car + 0x12e0) = (int)value >> 0xf;
+            car->joystick.dec = (int)value >> 0xf;
         }
         return;
     }
@@ -6926,8 +6951,8 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
         ReallyViewOpponent();
     }
     if (i == gThis_net_player_index) {
-        *(tU16*)((tU8*)car->car_crush_spec + 0x26) = *(tU16*)(pContents + 0x30);
-        if (*(tU32*)((tU8*)car->collision_info + 0x49c) < *(tU32*)(pContents + 0x14)) {
+        car->car_crush_spec->field_0x26 = *(tU16*)(pContents + 0x30);
+        if (car->collision_info->field_0x49c < *(tU32*)(pContents + 0x14)) {
             CopyMechanics(car, pContents);
         }
         return;
@@ -6936,18 +6961,18 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
     *(tU32*)&car->power_up_levels[0] = pContents[0x2c];
     *(tU32*)&car->power_up_levels[1] = pContents[0x2d];
     *(tU32*)&car->power_up_levels[2] = pContents[0x2e];
-    *(tU32*)((tU8*)car + 0x12d0) = *(tU32*)((tU8*)car->collision_info + 0x270);
-    value = *(tU32*)((tU8*)car->collision_info + 0x270) << 0x18;
+    *(tU32*)&car->keys = car->collision_info->field_0x270;
+    value = car->collision_info->field_0x270 << 0x18;
     if ((int)value < 0) {
-        *(tU32*)((tU8*)car + 0x12dc) = 0xffffffff;
+        *(tU32*)&car->joystick.acc = 0xffffffff;
     } else {
-        *(int*)((tU8*)car + 0x12dc) = (int)(*(tU32*)((tU8*)car->collision_info + 0x270) << 0x18) >> 0xf;
+        car->joystick.acc = (int)(car->collision_info->field_0x270 << 0x18) >> 0xf;
     }
-    value = (*(tU32*)((tU8*)car->collision_info + 0x270) & 0xffffff00) << 0x10;
+    value = (car->collision_info->field_0x270 & 0xffffff00) << 0x10;
     if ((int)value < 0) {
-        *(tU32*)((tU8*)car + 0x12e0) = 0xffffffff;
+        *(tU32*)&car->joystick.dec = 0xffffffff;
     } else {
-        *(int*)((tU8*)car + 0x12e0) = (int)((*(tU32*)((tU8*)car->collision_info + 0x270) & 0xffffff00) << 0x10) >> 0xf;
+        car->joystick.dec = (int)((car->collision_info->field_0x270 & 0xffffff00) << 0x10) >> 0xf;
     }
     if (car->active != 0) {
         return;
@@ -6961,39 +6986,39 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
     *(tU32*)&car->collision_info->pos.v[1] = *(tU32*)&car->collision_info->transform_matrix.m[3][1];
     *(tU32*)&car->collision_info->pos.v[2] = *(tU32*)&car->collision_info->transform_matrix.m[3][2];
     if (car->driver >= 7
-        && *(tU32*)((tU8*)car->collision_info + 0x27c) > car->repair_time) {
-        tick = *(tU32*)((tU8*)car->collision_info + 0x27c);
+        && car->collision_info->field_0x27c > car->repair_time) {
+        tick = car->collision_info->field_0x27c;
         if (tick - car->repair_time < 100000) {
             RepairCar2(car, tick - car->repair_time, &impact);
         } else {
             TotallyRepairACar(car);
-            car->repair_time = *(tU32*)((tU8*)car->collision_info + 0x27c);
+            car->repair_time = car->collision_info->field_0x27c;
         }
         for (j = 0; j < 0xc; j++) {
-            *(tU32*)((tU8*)car + 0x4e0 + j * 0x2c) = *((tU8*)car->collision_info + 0x280 + j);
+            car->damage_units[j].damage_level = car->collision_info->field_0x280[j];
         }
         SetSmokeLastDamageLevel(car);
         StopCarSmoking(car);
     } else {
         for (j = 0; j < 0xc; j++) {
-            *(tU32*)((tU8*)car + 0x4e0 + j * 0x2c) = *((tU8*)car->collision_info + 0x280 + j);
+            car->damage_units[j].damage_level = car->collision_info->field_0x280[j];
         }
         SortOutSmoke(car);
     }
     car->collision_info->box_face_ref = (tU16)(gFace_num__car - 2);
-    value = *((tU8*)car->collision_info + 0x292);
-    if ((value & 1) && *(tS16*)((tU8*)car->collision_info + 0x290) != *(tS16*)((tU8*)car->car_crush_spec + 0x24)) {
+    value = car->collision_info->field_0x292;
+    if ((value & 1) && car->collision_info->field_0x290 != *(tS16*)&car->car_crush_spec->field_0x24) {
         if (value & 2) {
             CopyBendInMessage(car);
         } else if (car->car_crush_spec->field_0x144 != 0) {
             CompletelyUnBendCar(car);
         }
-        if (*((tU8*)car->collision_info + 0x292) & 4) {
+        if (car->collision_info->field_0x292 & 4) {
             CopySplitInMessage(car);
         } else if (car->car_crush_spec->field_0x4b8 != 0) {
             WeldCar(car);
         }
-        DecodeNetShapeData(car, (tU8*)car->collision_info + 0x2fc);
+        DecodeNetShapeData(car, car->collision_info->field_0x2fc);
     }
 }
 
@@ -7006,12 +7031,12 @@ void C2_HOOK_FASTCALL CopyMechanics(tCar_spec* pCar, tU8* pContents) {
     tU8 flags;
     tU8* base;
 
-    memcpy((tU8*)pCar->collision_info + 0x260, pContents, 0xd * 4);
+    memcpy((tU8*)&pCar->collision_info->field_0x260, pContents, 0xd * 4);
     cursor = pContents + 0x34;
     size = GetNetworkDataSize(cursor);
-    memcpy((tU8*)pCar->collision_info + 0x294, cursor, size);
+    memcpy(pCar->collision_info->field_0x294, cursor, size);
     cursor += size;
-    flags = *((tU8*)pCar->collision_info + 0x292);
+    flags = pCar->collision_info->field_0x292;
     offset = 0x48c;
     if (flags & 8) {
         for (; offset < 0x49c; offset += 4) {
@@ -7025,13 +7050,13 @@ void C2_HOOK_FASTCALL CopyMechanics(tCar_spec* pCar, tU8* pContents) {
     }
     if (flags & 1) {
         size = GetNetShapeDataLengthFromData(cursor);
-        memcpy((tU8*)pCar->collision_info + 0x2fc, cursor, size);
+        memcpy(pCar->collision_info->field_0x2fc, cursor, size);
         cursor += size;
     }
-    if (*((tU8*)pCar->collision_info + 0x292) & 2) {
-        *((tU8*)pCar->collision_info + 0x481) = *cursor;
+    if (pCar->collision_info->field_0x292 & 2) {
+        pCar->collision_info->field_0x481 = *cursor;
         cursor += 1;
-        *(tU16*)((tU8*)pCar->collision_info + 0x482) = *(tU16*)cursor;
+        pCar->collision_info->field_0x482 = *(tU16*)cursor;
         cursor += 2;
     }
     base = (tU8*)pCar->collision_info;

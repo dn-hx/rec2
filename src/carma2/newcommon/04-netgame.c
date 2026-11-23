@@ -229,7 +229,7 @@ have_actor:
         UpdateCollisionObject(object);
     }
     if ((pContents->flags & 2) == 0 && pContents->time != (tU32)-1) {
-        memcpy((tU8*)crush_info->collision_info + 0x294, pContents->object_hierarchy, GetNetworkDataSize(pContents->object_hierarchy));
+        memcpy(crush_info->collision_info->field_0x294, pContents->object_hierarchy, GetNetworkDataSize(pContents->object_hierarchy));
         crush_info->collision_info->message_time = pContents->time;
         crush_info->collision_info->field_0x261 = 0x27;
         crush_info->collision_info->disable_move_rotate = 0;
@@ -410,7 +410,7 @@ void C2_HOOK_FASTCALL ReceivedSHNonCar(tU8* pContents) {
         if (crush_info != NULL) {
             if ((pContents[0xc] & 2) == 0 && *(tU32*)(pContents + 8) != (tU32)-1) {
                 size = GetNetworkDataSize(pContents + 0x16);
-                memcpy((tU8*)crush_info->collision_info + 0x294, pContents + 0x16, size);
+                memcpy(crush_info->collision_info->field_0x294, pContents + 0x16, size);
                 crush_info->collision_info->message_time = *(tU32*)(pContents + 8);
                 crush_info->collision_info->field_0x261 = 0x29;
                 crush_info->collision_info->disable_move_rotate = 0;
@@ -671,7 +671,7 @@ void C2_HOOK_FASTCALL ReceivedNonCar(tNet_message_chunk_non_car* pContents) {
         WriteHierarchyNetworkStuff((undefined4*)pContents->object_hierarchy, non_car->collision_info, 2);
         non_car->collision_info->disable_move_rotate = 1;
     } else {
-        memcpy((tU8*)non_car->collision_info + 0x294, pContents->object_hierarchy, GetNetworkDataSize(pContents->object_hierarchy));
+        memcpy(non_car->collision_info->field_0x294, pContents->object_hierarchy, GetNetworkDataSize(pContents->object_hierarchy));
         non_car->collision_info->message_time = pContents->player_id;
         non_car->collision_info->field_0x261 = 0x11;
         non_car->collision_info->disable_move_rotate = 0;

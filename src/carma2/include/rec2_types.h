@@ -3927,7 +3927,11 @@ typedef struct tCar_crush_spec {
     float field_0x174;
     undefined field_0x178[0x180 - 0x178];
     float field_0x180;
-    undefined field_0x184[0x1cc - 0x184];
+    undefined field_0x184[0x190 - 0x184];
+    tU16 field_0x190; /* deform values, one per bend axis */
+    tU16 field_0x192;
+    tU16 field_0x194;
+    undefined field_0x196[0x1cc - 0x196];
     tCar_crush_vertex_data* field_0x1cc;
     undefined field_0x1d0[28];
     br_vector3 field_0x1ec[6];
@@ -4304,7 +4308,22 @@ typedef struct tPhysics_object {
     undefined field_0x261;
     undefined field_0x262[6];
     tU32 message_time; // 0x268
-    undefined field_0x26c[560];
+    /* 0x26c..0x49c: network state of a car/non-car, filled by memcpy from the net chunks (offsets are 32-bit offsets) */
+    tU32 field_0x26c;
+    tU32 field_0x270;
+    tU32 field_0x274;
+    tS16 field_0x278; /* curvature */
+    tU16 field_0x27a; /* revs */
+    tU32 field_0x27c;
+    tU8 field_0x280[0x10];
+    tS16 field_0x290;
+    tU8 field_0x292;
+    undefined field_0x293;
+    tU8 field_0x294[0x2fc - 0x294];
+    tU8 field_0x2fc[0x481 - 0x2fc];
+    tU8 field_0x481;
+    tU16 field_0x482;
+    tU8 field_0x484[0x49c - 0x484];
     undefined4 field_0x49c; /* tU32 last_car_car_collision: */
     undefined field_0x4a0[52];
     tU8 drivable_on;
@@ -4714,7 +4733,7 @@ typedef struct tNon_car_spec {
     br_vector3 I_over_M;
     tPhysics_joint* field_0xf0;
     tJoint_translation_params* translation_parameters;
-    tU8 field_0xf8[4];
+    tU32 field_0xf8; /* pause end time */
     tU8 field_0xfc;
     tU8 number_of_pushes;
     tU32 flags;

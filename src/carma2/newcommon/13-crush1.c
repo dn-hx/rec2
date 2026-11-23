@@ -3329,9 +3329,9 @@ on_non_car_half:
         if (count < 4) {
             shape_index = 4 - count;
             do {
-                *(undefined4*)((tU8*)shape + 0x38) = 0;
-                *(undefined4*)((tU8*)shape + 0x3c) = 0;
-                *(undefined4*)((tU8*)shape + 0x40) = 0;
+                *(undefined4*)&shape->wireframe.wireframe.count_points = 0;
+                *(undefined4*)&shape->wireframe.wireframe.count_lines = 0;
+                *(undefined4*)&shape->wireframe.wireframe.points = 0;
                 shape = shape->common.next;
                 shape_index--;
             } while (shape_index != 0);
@@ -7349,9 +7349,9 @@ void C2_HOOK_FASTCALL SetUpSemiDetachedBitJoint(tPhysics_joint* pJoint, tCar_cru
             pJoint->field_0x08.v[2] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pVertex_index1 + 10) * 10 + 2);
             goto LAB_0043752a;
         }
-        pJoint->field_0x08.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pDetach_data + 0x30) * 10);
-        pJoint->field_0x08.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pDetach_data + 0x30) * 10 + 1);
-        uVar7 = *(tU32*)((int*)pModel->vertices + (tU32)*(tU16*)((tU8*)pDetach_data + 0x30) * 10 + 2);
+        pJoint->field_0x08.v[0] = *(br_scalar*)((int*)pModel->vertices + (tU32)pDetach_data->field_0x30 * 10);
+        pJoint->field_0x08.v[1] = *(br_scalar*)((int*)pModel->vertices + (tU32)pDetach_data->field_0x30 * 10 + 1);
+        uVar7 = *(tU32*)((int*)pModel->vertices + (tU32)pDetach_data->field_0x30 * 10 + 2);
     }
     *(tU32*)&pJoint->field_0x08.v[2] = uVar7;
 LAB_0043752a:
@@ -7391,8 +7391,8 @@ LAB_0043752a:
         pJoint->limits[1].parent.v[2] = pJoint->limits[0].parent.v[2];
         return;
     }
-    bVar1 = *(tU8*)((tU8*)pDetach_data + 0x33);
-    bVar2 = *(tU8*)((tU8*)pDetach_data + 0x32);
+    bVar1 = pDetach_data->field_0x33;
+    bVar2 = pDetach_data->field_0x32;
     iVar8 = bVar1 >> 1;
     pJoint->limits[0].parent.v[0] = 0;
     pJoint->limits[0].parent.v[1] = 0;
