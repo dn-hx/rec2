@@ -167,7 +167,7 @@ float C2_HOOK_FASTCALL FastFloatSin(int pAngle) {
         angle = pAngle % 360;
     }
     if (angle > 270) {
-        return -*(gFloat_sine_table_360 - angle);
+        return -SINE_TABLE_360_AT(angle);
     }
     if (angle > 180) {
         return -gFloat_sine_table[angle - 180];
@@ -194,7 +194,7 @@ br_scalar C2_HOOK_FASTCALL FastScalarCos(int pAngle_in_degrees) {
         return gFloat_sine_table[pAngle_in_degrees - 270];
     }
     if (pAngle_in_degrees > 180) {
-        return -*(gFloat_sine_table_270 - pAngle_in_degrees);
+        return -SINE_TABLE_270_AT(pAngle_in_degrees);
     }
     if (pAngle_in_degrees > 90) {
         return -gFloat_sine_table[pAngle_in_degrees - 90];
@@ -213,7 +213,7 @@ br_scalar C2_HOOK_FASTCALL FastScalarSinAngle(br_angle pBR_angle) {
         angle_in_degrees = angle_in_degrees % 360;
     }
     if (angle_in_degrees > 270) {
-        return -*(gFloat_sine_table_360 - angle_in_degrees);
+        return -SINE_TABLE_360_AT(angle_in_degrees);
     }
     if (angle_in_degrees > 180) {
         return -gFloat_sine_table[angle_in_degrees - 180];
@@ -398,7 +398,7 @@ void C2_HOOK_FASTCALL DRMatrix34RotateX(br_matrix34* mat, br_angle rx) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -415,7 +415,7 @@ void C2_HOOK_FASTCALL DRMatrix34RotateX(br_matrix34* mat, br_angle rx) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -450,7 +450,7 @@ void C2_HOOK_FASTCALL DRMatrix34RotateY(br_matrix34* mat, br_angle ry) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -467,7 +467,7 @@ void C2_HOOK_FASTCALL DRMatrix34RotateY(br_matrix34* mat, br_angle ry) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -502,7 +502,7 @@ void C2_HOOK_FASTCALL DRMatrix34RotateZ(br_matrix34* mat, br_angle rz) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -519,7 +519,7 @@ void C2_HOOK_FASTCALL DRMatrix34RotateZ(br_matrix34* mat, br_angle rz) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -596,7 +596,7 @@ void C2_HOOK_FASTCALL DRMatrix34PostRotateX(br_matrix34* mat, br_angle rx) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -613,7 +613,7 @@ void C2_HOOK_FASTCALL DRMatrix34PostRotateX(br_matrix34* mat, br_angle rx) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -651,7 +651,7 @@ void C2_HOOK_FASTCALL DRMatrix34PostRotateY(br_matrix34* mat, br_angle ry) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -668,7 +668,7 @@ void C2_HOOK_FASTCALL DRMatrix34PostRotateY(br_matrix34* mat, br_angle ry) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -705,7 +705,7 @@ void C2_HOOK_FASTCALL DRMatrix34PreRotateZ(br_matrix34* mat, br_angle rz) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -722,7 +722,7 @@ void C2_HOOK_FASTCALL DRMatrix34PreRotateZ(br_matrix34* mat, br_angle rz) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -759,7 +759,7 @@ void C2_HOOK_FASTCALL DRMatrix34PostRotateZ(br_matrix34* mat, br_angle rz) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -776,7 +776,7 @@ void C2_HOOK_FASTCALL DRMatrix34PostRotateZ(br_matrix34* mat, br_angle rz) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -829,7 +829,7 @@ void C2_HOOK_FASTCALL DRMatrix23Rotate(br_matrix23* mat, br_angle rz) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -846,7 +846,7 @@ void C2_HOOK_FASTCALL DRMatrix23Rotate(br_matrix23* mat, br_angle rz) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {
@@ -875,7 +875,7 @@ void C2_HOOK_FASTCALL DRMatrix23PostRotate(br_matrix23* mat, br_angle rz) {
         angle = angle % 360;
     }
     if (angle > 270) {
-        s = -*(gFloat_sine_table_360 - angle);
+        s = -SINE_TABLE_360_AT(angle);
     } else if (angle > 180) {
         s = -gFloat_sine_table[angle - 180];
     } else if (angle > 90) {
@@ -892,7 +892,7 @@ void C2_HOOK_FASTCALL DRMatrix23PostRotate(br_matrix23* mat, br_angle rz) {
     if (angle > 270) {
         c = gFloat_sine_table[angle - 270];
     } else if (angle > 180) {
-        c = -*(gFloat_sine_table_270 - angle);
+        c = -SINE_TABLE_270_AT(angle);
     } else if (angle > 90) {
         c = -gFloat_sine_table[angle - 90];
     } else {

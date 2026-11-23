@@ -6,6 +6,20 @@
 
 extern float gFloat_sine_table[91];
 
+/*
+ * The original reads table[360 - a] and table[270 - a] through the separate globals
+ * gFloat_sine_table_360/_270, which the original linker placed exactly at table + 360*4 / + 270*4.
+ * Other toolchains do not keep that layout (the native 64-bit build read unrelated memory for
+ * angles above 180 degrees, which made spinning wheels collapse or grow), so index the table directly.
+ */
+#if defined(_MSC_VER)
+#define SINE_TABLE_360_AT(A) (*(gFloat_sine_table_360 - (A)))
+#define SINE_TABLE_270_AT(A) (*(gFloat_sine_table_270 - (A)))
+#else
+#define SINE_TABLE_360_AT(A) (gFloat_sine_table[360 - (A)])
+#define SINE_TABLE_270_AT(A) (gFloat_sine_table[270 - (A)])
+#endif
+
 extern float C2_HOOK_FASTCALL FastFloatSin(int pAngle);
 // FastFloatCos
 

@@ -7556,7 +7556,7 @@ br_scalar C2_HOOK_FASTCALL FastScalarSin(int pAngle_in_degrees) {
         pAngle_in_degrees = pAngle_in_degrees % 360;
     }
     if (pAngle_in_degrees > 270) {
-        return -*(gFloat_sine_table_360 - pAngle_in_degrees);
+        return -SINE_TABLE_360_AT(pAngle_in_degrees);
     }
     if (pAngle_in_degrees > 180) {
         return -gFloat_sine_table[pAngle_in_degrees - 180];
