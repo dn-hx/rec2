@@ -533,7 +533,7 @@ void C2_HOOK_FASTCALL MoveThisDronePlane(tDrone_spec* pDrone) {
                 vec.v[1] = 0.f;
                 vec.v[0] = cos(DRONE_F(pDrone, 0x60)) * DRONE_F(pDrone, 0x68) + DRONE_F(pDrone, 0x54);
                 vec.v[2] = sin(DRONE_F(pDrone, 0x60)) * DRONE_F(pDrone, 0x68) + DRONE_F(pDrone, 0x58);
-                BrMatrix34ApplyV(&pDrone->actor->t.t.translate.t, &vec, (br_matrix34*)((char*)pDrone + 0xa8));
+                BrMatrix34ApplyV(&pDrone->actor->t.t.translate.t, &vec, &pDrone->field_0xa8);
                 pDrone->actor->t.t.translate.t.v[0] += gDrone_path_nodes[pDrone->field_0xc].position.v[0];
                 pDrone->actor->t.t.translate.t.v[1] += gDrone_path_nodes[pDrone->field_0xc].position.v[1];
                 pDrone->actor->t.t.translate.t.v[2] += gDrone_path_nodes[pDrone->field_0xc].position.v[2];
@@ -649,10 +649,10 @@ void C2_HOOK_FASTCALL CalculateDrivingInfo(tDrone_spec* pDrone) {
         if (form->type != 1 && form->type != 3) {
             max_radius = (max_radius - min_radius) * (1.0 - s * 0.6366197723675814) + min_radius;
         }
-        BrMatrix34Rotate((br_matrix34*)((char*)pDrone + 0x78), ang, &axis);
-        BrMatrix34LPInverse((br_matrix34*)((char*)pDrone + 0xa8), (br_matrix34*)((char*)pDrone + 0x78));
-        BrMatrix34ApplyV(&a, &v1, (br_matrix34*)((char*)pDrone + 0x78));
-        BrMatrix34ApplyV(&b, &v2, (br_matrix34*)((char*)pDrone + 0x78));
+        BrMatrix34Rotate((br_matrix34*)&pDrone->field_0x78, ang, &axis);
+        BrMatrix34LPInverse(&pDrone->field_0xa8, (br_matrix34*)&pDrone->field_0x78);
+        BrMatrix34ApplyV(&a, &v1, (br_matrix34*)&pDrone->field_0x78);
+        BrMatrix34ApplyV(&b, &v2, (br_matrix34*)&pDrone->field_0x78);
         len_a = a.v[2] * a.v[2] + a.v[0] * a.v[0];
         len_b = b.v[2] * b.v[2] + b.v[0] * b.v[0];
         if (len_a != 0.0f && len_b != 0.0f) {
@@ -967,7 +967,7 @@ void C2_HOOK_FASTCALL MoveThisDroneCar(tDrone_spec* pDrone) {
                 v.v[1] = 0.0f;
                 v.v[0] = cos(DRONE_F(pDrone, 0x60)) * DRONE_F(pDrone, 0x68) + DRONE_F(pDrone, 0x54);
                 v.v[2] = sin(DRONE_F(pDrone, 0x60)) * DRONE_F(pDrone, 0x68) + DRONE_F(pDrone, 0x58);
-                BrMatrix34ApplyV(&pDrone->actor->t.t.translate.t, &v, (br_matrix34*)((char*)pDrone + 0xa8));
+                BrMatrix34ApplyV(&pDrone->actor->t.t.translate.t, &v, &pDrone->field_0xa8);
                 pDrone->actor->t.t.translate.t.v[0] = gDrone_path_nodes[pDrone->field_0xc].position.v[0] + pDrone->actor->t.t.translate.t.v[0];
                 pDrone->actor->t.t.translate.t.v[1] = gDrone_path_nodes[pDrone->field_0xc].position.v[1] + pDrone->actor->t.t.translate.t.v[1];
                 pDrone->actor->t.t.translate.t.v[2] = gDrone_path_nodes[pDrone->field_0xc].position.v[2] + pDrone->actor->t.t.translate.t.v[2];

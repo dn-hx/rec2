@@ -2612,7 +2612,7 @@ void C2_HOOK_FASTCALL DoSmudge(tPipe_chunk** pChunk, int pScale) {
     } else {
         car = GetCarSpec(code >> 8, code & 0xff);
     }
-    a = *(tU8**)((tU8*)car + 0xe10);
+    a = (tU8*)car->car_actor;
     i = 0;
     if (*(tU16*)((tU8*)*pChunk + 4) <= 0) {
         return;
@@ -2900,11 +2900,11 @@ void C2_HOOK_FASTCALL ApplyDamage(tPipe_chunk** pChunk) {
         car = GetCarSpec(code >> 8, code & 0xffu);
     }
 
-    p = (int*)((tU8*)car + 0x4e0);
+    p = &car->damage_units[0].damage_level;
 
     for (i = 0; i < 12; i++) {
         *p += ((tPipe_chunk_damage*)*pChunk)->field_0x4[i];
-        p = (int*)((tU8*)p + 0x2c);
+        p = (int*)((tU8*)p + sizeof(tDamage_unit));
     }
 }
 
@@ -3336,11 +3336,11 @@ void C2_HOOK_FASTCALL UndoDamage(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk)
         car = GetCarSpec(code >> 8, code & 0xffu);
     }
 
-    p = (int*)((tU8*)car + 0x4e0);
+    p = &car->damage_units[0].damage_level;
 
     for (i = 0; i < 12; i++) {
         *p -= ((tPipe_chunk_damage*)*pChunk)->field_0x4[i];
-        p = (int*)((tU8*)p + 0x2c);
+        p = (int*)((tU8*)p + sizeof(tDamage_unit));
     }
 }
 

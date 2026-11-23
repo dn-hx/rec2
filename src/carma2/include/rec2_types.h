@@ -4679,7 +4679,9 @@ typedef struct tPedestrian {
     tRace_ped_exclusion_spec* exclusion_spec;
     br_vector3 pos;
     tU32 field_0x28;
-    undefined field_0x2c[0x4c - 0x2c];
+    undefined field_0x2c[4];
+    tU32 field_0x30; /* time (ScoreForKilledPedestrian) */
+    undefined field_0x34[0x4c - 0x34];
     float speed_factor;
     tPedestrian* next;
 } tPedestrian;
@@ -5154,7 +5156,8 @@ typedef struct tDrone_spec {
     undefined4 field_0x6c;
     float h_radius;
     float field_0x74;
-    undefined field_0x78[96];
+    br_matrix34 field_0x78;
+    br_matrix34 field_0xa8;
     tU8 left_turn;
     undefined field_0xd9[3];
     tU32 field_0xdc;

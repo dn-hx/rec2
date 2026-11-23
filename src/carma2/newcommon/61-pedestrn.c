@@ -1892,7 +1892,7 @@ int C2_HOOK_FASTCALL CharacterNoLongerCollideworthy(tPed_character_instance* pCh
         count = form->count_bones;
         infos = form->boned_physicing[pCharacter->field_0x5].collision_infos;
         for (i = 0; i < count; i++) {
-            if (*(int*)((char*)infos[i] + 0x20) != 0) {
+            if (*(int*)&infos[i]->shape != 0) {
                 obj = infos[i];
                 goto found;
             }
@@ -2981,7 +2981,7 @@ void C2_HOOK_FASTCALL SetCharacterPosition(tPed_character_instance* pChar, br_ve
         mat->m[3][0] = scale * dx + mat->m[3][0];
     }
     if ((pCharacter->field_0x14 & 1) && gAction_replay_mode == 0) {
-        BrMatrix34Copy((br_matrix34*)((char*)pCharacter->personality->form->simple_physicing[pCharacter->field_0x5].collision_info + 0x8c), mat);
+        BrMatrix34Copy(&pCharacter->personality->form->simple_physicing[pCharacter->field_0x5].collision_info->transform_matrix, mat);
     }
     SetCharacterBonePositions(pCharacter, 0, 0);
 }
@@ -3026,8 +3026,8 @@ void C2_HOOK_FASTCALL DisposeAllBonerData(void) {
             if (j < move->count_frames) {
                 frame_offset = 0;
                 do {
-                    if (*(tPed_move_frame_axis**)((tU8*)move->frames + frame_offset + 0x30) != NULL) {
-                        BrMemFree(*(tPed_move_frame_axis**)((tU8*)move->frames + frame_offset + 0x30));
+                    if (((tPed_move_frame*)((tU8*)move->frames + frame_offset))->axis != NULL) {
+                        BrMemFree(((tPed_move_frame*)((tU8*)move->frames + frame_offset))->axis);
                     }
                     j++;
                     frame_offset += sizeof(tPed_move_frame);
@@ -4813,7 +4813,7 @@ void C2_HOOK_FASTCALL ScoreForKilledPedestrian(tPedestrian* pPed, float pHeight)
         PipeSinglePedMove(pPed, -1, -1, -1, 0.f, 0.f, 0, 0, NULL, NULL, action, ePed_action_dead, NULL);
         pPed->action = ePed_action_dead;
     }
-    *(tU32*)((char*)pPed + 0x30) = now;
+    pPed->field_0x30 = now;
     if (pPed->field_0x0c == NULL) {
         return;
     }
@@ -5596,7 +5596,7 @@ found_target:
                 }
             }
         }
-        move = ((int*)((char*)gPed_move_fsm + 0xc98))[IRandomBetween(0, 8)];
+        move = ((int*)gPed_move_fsm)[806 + IRandomBetween(0, 8)];
         if (move < 0) {
             move = -move;
             SetPedMove(pPed, move, -1, 0, 1, pTime, 1);
@@ -6580,7 +6580,7 @@ void C2_HOOK_FASTCALL PedProcessForces(tPhysics_object* pObject1, tPhysics_objec
                     SetPedMove(pPed, 0x60, -1, 0, 1, GetTotalTime(), 5);
                     *(tU8*)((char*)pPed + 8) |= 8;
                     if ((gPed_recent_points != 0 && gPed_recent_ped == pPed) && pPed->hit_points <= 0
-                            && (GetTotalTime() - *(tU32*)((char*)pPed + 0x30)) < 0x2ee) {
+                            && (GetTotalTime() - pPed->field_0x30) < 0x2ee) {
                         DoFancyHeadup(1);
                         PratcamEvent(0x1e);
                         EarnCredits(gPed_recent_points);
@@ -6623,12 +6623,12 @@ void C2_HOOK_FASTCALL PedProcessForces(tPhysics_object* pObject1, tPhysics_objec
                             vy = pObject1->v.v[1] * length;
                             vz = pObject1->v.v[2] * length;
                         }
-                        ((br_vector3*)((char*)pCache + 0x114))->v[0] = pFace->normal.v[1] * vz - pFace->normal.v[2] * vy;
-                        ((br_vector3*)((char*)pCache + 0x114))->v[1] = pFace->normal.v[2] * vx - pFace->normal.v[0] * vz;
-                        ((br_vector3*)((char*)pCache + 0x114))->v[2] = pFace->normal.v[0] * vy - pFace->normal.v[1] * vx;
-                        dot = ((br_vector3*)((char*)pCache + 0x114))->v[0] * pPoint->v[0]
-                                + ((br_vector3*)((char*)pCache + 0x114))->v[1] * pPoint->v[1]
-                                + ((br_vector3*)((char*)pCache + 0x114))->v[2] * pPoint->v[2];
+                        ((br_vector3*)&pCache->field_0x114)->v[0] = pFace->normal.v[1] * vz - pFace->normal.v[2] * vy;
+                        ((br_vector3*)&pCache->field_0x114)->v[1] = pFace->normal.v[2] * vx - pFace->normal.v[0] * vz;
+                        ((br_vector3*)&pCache->field_0x114)->v[2] = pFace->normal.v[0] * vy - pFace->normal.v[1] * vx;
+                        dot = ((br_vector3*)&pCache->field_0x114)->v[0] * pPoint->v[0]
+                                + ((br_vector3*)&pCache->field_0x114)->v[1] * pPoint->v[1]
+                                + ((br_vector3*)&pCache->field_0x114)->v[2] * pPoint->v[2];
                         pCache->field_0x124 = dot;
                         pCache->field_0x128 = dot;
                         return;
@@ -6640,9 +6640,9 @@ void C2_HOOK_FASTCALL PedProcessForces(tPhysics_object* pObject1, tPhysics_objec
                                         + pCache->field_0xf0.v[2] * pCache->field_0xe4.v[2]) / (float)pCache->field_0xca
                                     - (pCache->field_0xf0.v[0] * pPoint->v[0] + pCache->field_0xf0.v[2] * pPoint->v[2]
                                         + pCache->field_0xf0.v[1] * pPoint->v[1])) < 0.01f) {
-                        dot = ((br_vector3*)((char*)pCache + 0x114))->v[0] * pPoint->v[0]
-                                + ((br_vector3*)((char*)pCache + 0x114))->v[2] * pPoint->v[2]
-                                + ((br_vector3*)((char*)pCache + 0x114))->v[1] * pPoint->v[1];
+                        dot = ((br_vector3*)&pCache->field_0x114)->v[0] * pPoint->v[0]
+                                + ((br_vector3*)&pCache->field_0x114)->v[2] * pPoint->v[2]
+                                + ((br_vector3*)&pCache->field_0x114)->v[1] * pPoint->v[1];
                         if (pCache->field_0x124 < dot) {
                             pCache->field_0x124 = dot;
                         }
@@ -7697,7 +7697,7 @@ void C2_HOOK_FASTCALL MakeMaterialBlendy(void* pMaterial) {
 // FUNCTION: CARMA2_HW 0x004d6b90
 void C2_HOOK_FASTCALL TurnOffCollisions(void* pCharacter) {
 
-    *(tU32*)((char*)pCharacter + 0x19c) |= 4;
+    *(tU32*)&((tPhysics_object*)pCharacter)->flags |= 4;
 }
 
 // FUNCTION: CARMA2_HW 0x004d6ba0
@@ -7723,7 +7723,7 @@ void C2_HOOK_FASTCALL UnmakeMaterialBlendy(void* pMaterial) {
 // FUNCTION: CARMA2_HW 0x004d6c00
 void C2_HOOK_FASTCALL TurnOnCollisions(void* pCharacter) {
 
-    *(tU32*)((char*)pCharacter + 0x19c) &= ~4;
+    *(tU32*)&((tPhysics_object*)pCharacter)->flags &= ~4;
 }
 
 // FUNCTION: CARMA2_HW 0x004d6c10
