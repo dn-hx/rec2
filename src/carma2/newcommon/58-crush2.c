@@ -651,6 +651,8 @@ int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
     br_vector3 local_18;
     br_vector3 local_c;
     tCar_spec* tmp_car;
+    tCar_spec* car_ref;
+    tCar_spec* crash_object;
 
     local_5c = NULL;
     local_58 = NULL;
@@ -877,7 +879,7 @@ LAB_00440d1a:
                 if (iVar11 - DCE_I(pCar1, 0x13e8) > 0x2ed) {
                     goto LAB_00440db7;
                 }
-                iVar13 = (int)DCE_P(pCar1, 0x13f0);
+                car_ref = DCE_P(pCar1, 0x13f0);
             } else if (DCE_P(pCar1, 0x13f0) != local_54 || iVar11 - DCE_I(pCar1, 0x13e8) > 0x2ed) {
                 if (local_54 != NULL) {
                     goto LAB_00440db7;
@@ -885,12 +887,12 @@ LAB_00440d1a:
                 if (iVar11 - DCE_I(pCar1, 0x13e8) > 0x2ed) {
                     goto LAB_00440db7;
                 }
-                iVar13 = (int)DCE_P(pCar1, 0x13f0);
+                car_ref = DCE_P(pCar1, 0x13f0);
             } else {
-                iVar13 = (int)local_54;
+                car_ref = local_54;
             }
             bVar9 = 1;
-            local_5c = (tCar_spec*)iVar13;
+            local_5c = car_ref;
             local_58 = pCar1;
         } else {
             bVar9 = 1;
@@ -947,9 +949,9 @@ LAB_00440db7:
                 DCE_I(local_58, 0x13e8) = iVar11;
                 DCE_P(local_58, 0x13f0) = local_5c;
             }
-            iVar13 = DCE_I(local_58, 0x8);
-            if (4.0f < (float)fabs(DCE_F(iVar13, 0x74)) || 6.0f < (float)fabs(DCE_F(iVar13, 0x78))
-                || 4.0f < (float)fabs(DCE_F(iVar13, 0x7c))) {
+            crash_object = DCE_P(local_58, 0x8);
+            if (4.0f < (float)fabs(DCE_F(crash_object, 0x74)) || 6.0f < (float)fabs(DCE_F(crash_object, 0x78))
+                || 4.0f < (float)fabs(DCE_F(crash_object, 0x7c))) {
                 local_4c = local_4c * 2;
             }
             if (DCE_I(pCar1, 0x12e8) == 0) {
