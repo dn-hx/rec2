@@ -1204,10 +1204,10 @@ int C2_HOOK_FASTCALL GetObjectObjectForceInfo(tPhysics_object* pObject1, tPhysic
                         contact_count = AddObjectObjectForce(&pContacts[pCount], &contact1, collision_factor, &contact2, &world_normal, contact_count, pObject1, pObject2, 7, NULL, 0.0f);
                     }
                 } else {
-                    contact_count = GetSphereNonSphereForceInfo(pObject2, pObject1, shape2, shape1, vertices2_for_shape, vertices1_for_shape, vertex_count2, vertex_count1, &pContacts[pCount], contact_count, 0x28 - pCount);
+                    contact_count = GetSphereNonSphereForceInfo(pObject1, pObject2, shape1, shape2, vertices1_for_shape, vertices2_for_shape, vertex_count1, vertex_count2, &pContacts[pCount], contact_count, 0x28 - pCount);
                 }
             } else if (shape2->common.type == kCollisionShapeType_Sphere) {
-                contact_count = GetSphereNonSphereForceInfo(pObject1, pObject2, shape1, shape2, vertices1_for_shape, vertices2_for_shape, vertex_count1, vertex_count2, &pContacts[pCount], contact_count, 0x28 - pCount);
+                contact_count = GetSphereNonSphereForceInfo(pObject2, pObject1, shape2, shape1, vertices2_for_shape, vertices1_for_shape, vertex_count2, vertex_count1, &pContacts[pCount], contact_count, 0x28 - pCount);
             } else {
                 contact_count = GetNonSphereNonSphereForceInfo(pObject1, pObject2, shape1, shape2, vertices1_for_shape, vertices2_for_shape, vertex_count1, vertex_count2, &pContacts[pCount], contact_count, 0x28 - pCount);
             }
@@ -1288,389 +1288,216 @@ int C2_HOOK_FASTCALL AddObjectObjectForce(tPhysics_joint_force* pForces, const b
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004269c0
-int C2_HOOK_FASTCALL GetSphereNonSphereForceInfo(tPhysics_object* pObject1, tPhysics_object* pObject2, tPhysics_shape* pShape1, tPhysics_shape* pShape2, br_vector3* pVertices1, br_vector3* pVertices2, int pCount1, int pCount2, tPhysics_joint_force* pRecords, int pRecord_count, int pRemaining) {
-    float* pBounds;
-    int* pType;
-    float* pParam3;
-    const float* pVertices;
-    int pCount;
-    int pResult;
-    int iVar15;
-    int iVar17;
-    unsigned int uVar14;
-    int* piVar1;
-    int* piVar10;
-    int* piVar11 = NULL;
-    int* piVar18;
-    int* piVar23;
-    int* local_1a4;
-    int* local_190;
-    tU8* local_194;
-    tU8* local_180;
-    tU8* local_170;
-    float fVar4;
-    float fVar5;
-    float fVar6;
-    float fVar7;
-    float fVar8;
-    float fVar9;
-    float local_1c4;
-    float local_1c0;
-    float local_1bc;
-    float local_1b8;
-    float local_1b0;
-    float local_1ac;
-    float local_1a8;
-    float local_1a0;
-    float local_19c = 0.0f;
-    float local_198 = 0.0f;
-    float local_18c;
-    float local_188 = 0.0f;
-    float local_184 = 0.0f;
-    float local_17c;
-    float local_178 = 0.0f;
-    float local_174 = 0.0f;
-    float local_16c;
-    float local_154;
-    float local_150 = 0.0f;
-    float local_14c = 0.0f;
-    float local_148;
-    float local_13c;
-    float local_130;
-    float local_124;
-    float local_118;
-    float local_10c;
-    float local_100;
-    float local_f4;
-    float local_e8;
-    tU8 local_1b1;
-    tU8 abStack_d0[64];
-    char cVar12;
-    char cVar19;
-    char cVar20;
-    tU8 bVar13;
-    tU8 bVar2;
-    tU8 bVar3;
-    float local_160[3];
-    float local_dc[3];
-    float local_90[3];
-    float local_84[3];
-    float local_78[3];
-    float local_6c[3];
-    float local_60[3];
-    int local_5c[23];
-    tPhysics_joint_force joint_records[4];
+/* Unit vector of (pT * end + (1 - pT) * start), or (1, 0, 0) when it is too short. */
+static void BlendNormalise(br_vector3* pOut, const br_vector3* pStart, const br_vector3* pEnd, br_scalar pT) {
+    br_scalar remaining;
+    br_scalar length;
 
-    pBounds = (float*)pShape1;
-    pType = (int*)pShape2;
-    pParam3 = (float*)pVertices1;
-    pVertices = (const float*)pVertices2;
-    pCount = pCount2;
-    pResult = pRecord_count;
-    /* own record buffer: the records must not overlay the float/pointer locals above (stale contact data) */
-    memset(joint_records, 0, sizeof(joint_records));
-    iVar17 = 0;
-    local_1b1 = 0xff;
-    if (0 < pCount) {
-        fVar4 = pBounds[1] - 0.005f;
-        fVar5 = pBounds[2] - 0.005f;
-        fVar6 = pBounds[3] - 0.005f;
-        fVar7 = pBounds[4] - -0.005f;
-        fVar8 = pBounds[5] - -0.005f;
-        fVar9 = pBounds[6] - -0.005f;
-        pVertices = pVertices + 1;
-        do {
-            if ((fVar4 <= pVertices[-1]) || (fVar4 <= pVertices[2])) {
-                local_180 = (tU8*)0;
-            } else {
-                local_180 = (tU8*)1;
-            }
-            if ((fVar5 <= pVertices[0]) || (local_1c4 = 1.4013e-45f, fVar5 <= pVertices[3])) {
-                local_1c4 = 0.0f;
-            }
-            if ((fVar6 <= pVertices[1]) || (local_194 = (tU8*)1, fVar6 <= pVertices[4])) {
-                local_194 = (tU8*)0;
-            }
-            if ((pVertices[-1] <= fVar7) || (pVertices[2] <= fVar7)) {
-                cVar20 = 0;
-            } else {
-                cVar20 = 1;
-            }
-            if ((pVertices[0] <= fVar8) || (pVertices[3] <= fVar8)) {
-                cVar19 = 0;
-            } else {
-                cVar19 = 1;
-            }
-            if ((pVertices[1] <= fVar9) || (pVertices[4] <= fVar9)) {
-                cVar12 = 0;
-            } else {
-                cVar12 = 1;
-            }
-            bVar13 = ((((cVar12 * 2 + cVar19) * 2 + cVar20) * 2 + (char)(int)local_194) * 2 + (char)local_1c4) * 2 + (char)(int)local_180;
-            pVertices = pVertices + 6;
-            abStack_d0[iVar17] = bVar13;
-            local_1b1 = local_1b1 & bVar13;
-            iVar17 = iVar17 + 1;
-        } while (iVar17 < pCount);
+    remaining = 1.0f - pT;
+    pOut->v[0] = pT * pEnd->v[0] + pStart->v[0] * remaining;
+    pOut->v[1] = pT * pEnd->v[1] + pStart->v[1] * remaining;
+    pOut->v[2] = pT * pEnd->v[2] + pStart->v[2] * remaining;
+    length = (br_scalar)sqrt(pOut->v[2] * pOut->v[2] + pOut->v[1] * pOut->v[1] + pOut->v[0] * pOut->v[0]);
+    if (length <= 2.3841858e-07f) {
+        pOut->v[0] = 1.0f;
+        pOut->v[1] = 0.0f;
+        pOut->v[2] = 0.0f;
+    } else {
+        length = 1.0f / length;
+        pOut->v[0] = length * pOut->v[0];
+        pOut->v[1] = length * pOut->v[1];
+        pOut->v[2] = length * pOut->v[2];
     }
-    if (local_1b1 == 0) {
-        switch (*pType) {
-        case 0:
-            local_194 = (tU8*)local_60;
-            uVar14 = 0;
-            piVar18 = local_5c;
-            do {
-                if ((uVar14 & 2) == 0) {
-                    iVar17 = pType[4];
-                } else {
-                    iVar17 = pType[1];
-                }
-                piVar18[-1] = iVar17;
-                if ((uVar14 & 1) == 0) {
-                    iVar17 = pType[5];
-                } else {
-                    iVar17 = pType[2];
-                }
-                *piVar18 = iVar17;
-                if ((uVar14 & 4) == 0) {
-                    iVar17 = pType[6];
-                } else {
-                    iVar17 = pType[3];
-                }
-                piVar18[1] = iVar17;
-                uVar14 = uVar14 + 1;
-                piVar18 = piVar18 + 3;
-            } while ((int)uVar14 < 8);
-            break;
-        case 1:
-        case 3:
-            local_194 = (tU8*)pType[0x11];
-            break;
-        case 2:
-            local_194 = (tU8*)pType[0x10];
-            break;
+}
+
+/* Contact of the sphere (object 1) against a face or edge of object 2. The normal comes in object 2's
+ * space; it is moved to world space, brought into the sphere's space, and the sphere's surface point
+ * and the relative velocity along the normal are derived from the start and end transforms. */
+static int AddSphereSurfaceForce(tPhysics_joint_force* pRecords, int pCount, br_scalar pT, const br_vector3* pContact_point, const br_vector3* pNormal, const tCollision_shape_sphere_data* pSphere, tPhysics_object* pObject1, tPhysics_object* pObject2) {
+    br_vector3 world_normal;
+    br_vector3 start_vector;
+    br_vector3 end_vector;
+    br_vector3 unit;
+    br_vector3 sphere_point;
+    br_vector3 delta;
+    br_vector3 start_local;
+    br_vector3 end_local;
+    br_scalar value;
+
+    BrMatrix34ApplyV(&end_vector, pNormal, &pObject2->actor->t.t.mat);
+    BrMatrix34ApplyV(&start_vector, pNormal, &pObject2->transform_matrix);
+    BlendNormalise(&world_normal, &start_vector, &end_vector, pT);
+
+    BrMatrix34TApplyV(&start_vector, &world_normal, &pObject1->transform_matrix);
+    BrMatrix34TApplyV(&end_vector, &world_normal, &pObject1->actor->t.t.mat);
+    BlendNormalise(&unit, &start_vector, &end_vector, pT);
+    sphere_point.v[0] = pSphere->radius * unit.v[0] + pSphere->center.v[0];
+    sphere_point.v[1] = pSphere->center.v[1] + pSphere->radius * unit.v[1];
+    sphere_point.v[2] = pSphere->center.v[2] + pSphere->radius * unit.v[2];
+
+    BrMatrix34ApplyP(&start_vector, &pSphere->center, &pObject1->transform_matrix);
+    delta.v[0] = start_vector.v[0] - pObject2->transform_matrix.m[3][0];
+    delta.v[1] = start_vector.v[1] - pObject2->transform_matrix.m[3][1];
+    delta.v[2] = start_vector.v[2] - pObject2->transform_matrix.m[3][2];
+    BrMatrix34TApplyV(&start_local, &delta, &pObject2->transform_matrix);
+
+    BrMatrix34ApplyP(&end_vector, &pSphere->center, &pObject1->actor->t.t.mat);
+    delta.v[0] = end_vector.v[0] - pObject2->actor->t.t.mat.m[3][0];
+    delta.v[1] = end_vector.v[1] - pObject2->actor->t.t.mat.m[3][1];
+    delta.v[2] = end_vector.v[2] - pObject2->actor->t.t.mat.m[3][2];
+    BrMatrix34TApplyV(&end_local, &delta, &pObject2->actor->t.t.mat);
+
+    end_local.v[0] = end_local.v[0] - start_local.v[0];
+    end_local.v[1] = end_local.v[1] - start_local.v[1];
+    end_local.v[2] = end_local.v[2] - start_local.v[2];
+    value = end_local.v[2] * pNormal->v[2] + end_local.v[1] * pNormal->v[1] + end_local.v[0] * pNormal->v[0];
+    return AddObjectObjectForce(pRecords, pContact_point, pT, &sphere_point, &world_normal, pCount, pObject2, pObject1, 8, NULL, value);
+}
+
+int C2_HOOK_FASTCALL GetSphereNonSphereForceInfo(tPhysics_object* pObject1, tPhysics_object* pObject2, tPhysics_shape* pShape1, tPhysics_shape* pShape2, br_vector3* pVertices1, br_vector3* pVertices2, int pCount1, int pCount2, tPhysics_joint_force* pRecords, int pRecord_count, int pRemaining) {
+    /* pObject1 / pShape1 is the sphere, pObject2 / pShape2 the other shape. pVertices1 holds the sphere
+     * centre at the start and end of the move, pVertices2 the start/end pairs of pShape2's vertices. */
+    const tCollision_shape_sphere_data* sphere;
+    br_vector3 corners[8];
+    const br_vector3* points;
+    const tPolyhedron_edge_indexes* edges;
+    int edge_count;
+    tU8 outcodes[64];
+    tU8 all_outcodes;
+    const br_scalar* vertex;
+    br_vector3 contact_point;
+    br_vector3 normal;
+    br_vector3 world_normal;
+    br_vector3 end_normal;
+    br_vector3 start_normal;
+    br_scalar t;
+    br_scalar min_x;
+    br_scalar min_y;
+    br_scalar min_z;
+    br_scalar max_x;
+    br_scalar max_y;
+    br_scalar max_z;
+    int i;
+    int result;
+
+    (void)pCount1;
+    (void)pRemaining;
+    sphere = &pShape1->sphere.sphere;
+    result = pRecord_count;
+    all_outcodes = 0xff;
+    if (pCount2 > 0) {
+        min_x = pShape1->common.bb.min.v[0] - 0.005f;
+        min_y = pShape1->common.bb.min.v[1] - 0.005f;
+        min_z = pShape1->common.bb.min.v[2] - 0.005f;
+        max_x = pShape1->common.bb.max.v[0] - -0.005f;
+        max_y = pShape1->common.bb.max.v[1] - -0.005f;
+        max_z = pShape1->common.bb.max.v[2] - -0.005f;
+        vertex = &pVertices2[0].v[0];
+        for (i = 0; i < pCount2; i++) {
+            /* vertex[0..2] is the vertex at the start of the move, vertex[3..5] at its end */
+            int x_low = !(min_x <= vertex[0] || min_x <= vertex[3]);
+            int y_low = !(min_y <= vertex[1] || min_y <= vertex[4]);
+            int z_low = !(min_z <= vertex[2] || min_z <= vertex[5]);
+            int x_high = !(vertex[0] <= max_x || vertex[3] <= max_x);
+            int y_high = !(vertex[1] <= max_y || vertex[4] <= max_y);
+            int z_high = !(vertex[2] <= max_z || vertex[5] <= max_z);
+            tU8 code = (tU8)(((((z_high * 2 + y_high) * 2 + x_high) * 2 + z_low) * 2 + y_low) * 2 + x_low);
+
+            vertex += 6;
+            outcodes[i] = code;
+            all_outcodes &= code;
         }
-        iVar17 = 0;
-        local_180 = local_194;
-        local_1a4 = (int*)pObject1;
-        local_190 = (int*)pObject2;
-        if (0 < pCount) {
-            do {
-                if ((abStack_d0[iVar17] == 0) && (iVar15 = LineSphereCollWithSphere((br_vector3*)(pBounds + 0xe), (br_vector3*)local_160, (tCollision_shape_sphere_data*)(pBounds + 0xe), (br_vector3*)&local_17c, (br_vector3*)&local_17c, (br_scalar*)&local_1c4), iVar15 != 0)) {
-                    if (iVar15 == -1) {
-                        abStack_d0[iVar17] = 0xff;
-                    } else {
-                        BrMatrix34ApplyV((br_vector3*)&local_1b0, (br_vector3*)&local_17c, (br_matrix34*)(*local_1a4 + 0x2c));
-                        BrMatrix34ApplyV((br_vector3*)&local_1c0, (br_vector3*)&local_17c, (br_matrix34*)(local_1a4 + 0x23));
-                        fVar4 = 1.0f - local_1c4;
-                        local_1c0 = local_1c0 * fVar4;
-                        local_1bc = local_1bc * fVar4;
-                        local_1b8 = local_1b8 * fVar4;
-                        local_1b0 = local_1c4 * local_1b0 + local_1c0;
-                        local_1ac = local_1c4 * local_1ac + local_1bc;
-                        fVar4 = local_1c4 * local_1a8 + local_1b8;
-                        local_1a8 = sqrt(fVar4 * fVar4 + local_1ac * local_1ac + local_1b0 * local_1b0);
-                        if (local_1a8 <= 2.3841858e-07f) {
-                            local_1b0 = 1.0f;
-                            local_1ac = 0.0f;
-                            local_1a8 = 0.0f;
-                        } else {
-                            local_1a8 = 1.0f / local_1a8;
-                            local_1b0 = local_1a8 * local_1b0;
-                            local_1ac = local_1a8 * local_1ac;
-                            local_1a8 = local_1a8 * fVar4;
-                        }
-                        pResult = AddObjectObjectForce(joint_records, (br_vector3*)local_180, local_1c4, (br_vector3*)&local_17c, (br_vector3*)&local_1b0, pResult, (tPhysics_object*)local_1a4, (tPhysics_object*)local_190, 5, NULL, 0.0f);
-                    }
-                }
-                iVar17 = iVar17 + 1;
-                local_180 = local_180 + 0xc;
-            } while (iVar17 < pCount);
-        }
-        iVar17 = *pType;
-        if (iVar17 == 0) {
-            FUN_0045e4e0((float*)((tU8*)pBounds + 0x38), (tCollision_shape_common*)((tU8*)pType), pBounds, (float*)pBounds + 3, (float*)local_160, (float*)&local_17c, &local_1c4);
-        } else if ((iVar17 == 1) || (iVar17 == 3)) {
-            FUN_0045e200((float*)((tU8*)pBounds + 0x38), (tCollision_shape_polyhedron_data*)((tU8*)pType + 0x38), pParam3, pParam3 + 3, (float*)local_160, (float*)&local_17c, &local_1c4);
-        } else {
-            local_1c4 = 100.0f;
-        }
-        if (local_1c4 <= 1.0f) {
-            BrMatrix34ApplyV((br_vector3*)&local_1b0, (br_vector3*)&local_17c, (br_matrix34*)(*local_190 + 0x2c));
-            piVar23 = local_190;
-            piVar18 = local_190 + 0x23;
-            BrMatrix34ApplyV((br_vector3*)&local_1c0, (br_vector3*)&local_17c, (br_matrix34*)piVar18);
-            piVar10 = local_1a4;
-            fVar4 = 1.0f - local_1c4;
-            local_1c0 = local_1c0 * fVar4;
-            local_1bc = local_1bc * fVar4;
-            local_1b8 = local_1b8 * fVar4;
-            local_1b0 = local_1c4 * local_1b0 + local_1c0;
-            local_1ac = local_1c4 * local_1ac + local_1bc;
-            fVar4 = local_1c4 * local_1a8 + local_1b8;
-            local_1a8 = sqrt(fVar4 * fVar4 + local_1ac * local_1ac + local_1b0 * local_1b0);
-            if (local_1a8 <= 2.3841858e-07f) {
-                local_1b0 = 1.0f;
-                local_1ac = 0.0f;
-                local_1a8 = 0.0f;
-            } else {
-                local_1a8 = 1.0f / local_1a8;
-                local_1b0 = local_1a8 * local_1b0;
-                local_1ac = local_1a8 * local_1ac;
-                local_1a8 = local_1a8 * fVar4;
-            }
-            BrMatrix34TApplyV((br_vector3*)&local_1c0, (br_vector3*)&local_1b0, (br_matrix34*)(local_1a4 + 0x23));
-            BrMatrix34TApplyV((br_vector3*)&local_1a0, (br_vector3*)&local_1b0, (br_matrix34*)(*piVar10 + 0x2c));
-            fVar4 = 1.0f - local_1c4;
-            local_1c0 = local_1c0 * fVar4;
-            local_1bc = local_1bc * fVar4;
-            local_1b8 = local_1b8 * fVar4;
-            fVar6 = local_1c4 * local_1a0 + local_1c0;
-            fVar4 = local_1c4 * local_19c + local_1bc;
-            fVar7 = local_1c4 * local_198 + local_1b8;
-            fVar5 = sqrt(fVar7 * fVar7 + fVar4 * fVar4 + fVar6 * fVar6);
-            if (fVar5 <= 2.3841858e-07f) {
-                fVar6 = 1.0f;
-                fVar4 = 0.0f;
-                fVar5 = 0.0f;
-            } else {
-                fVar5 = 1.0f / fVar5;
-                fVar6 = fVar5 * fVar6;
-                fVar4 = fVar5 * fVar4;
-                fVar5 = fVar5 * fVar7;
-            }
-            pVertices = (float*)(pBounds + 0xf);
-            local_1a0 = pBounds[0xe] * fVar6 + *pVertices;
-            local_19c = pBounds[0x10] + pBounds[0xe] * fVar4;
-            local_198 = pBounds[0x11] + pBounds[0xe] * fVar5;
-            BrMatrix34ApplyP((br_vector3*)&local_1c0, (br_vector3*)pVertices, (br_matrix34*)(piVar10 + 0x23));
-            local_16c = local_1c0 - (float)piVar23[0x2c];
-            BrMatrix34TApplyV((br_vector3*)&local_154, (br_vector3*)&local_16c, (br_matrix34*)piVar18);
-            BrMatrix34ApplyP((br_vector3*)&local_1c0, (br_vector3*)pVertices, (br_matrix34*)(*piVar10 + 0x2c));
-            piVar18 = local_190;
-            iVar17 = *local_190;
-            local_16c = local_1c0 - *(float*)(iVar17 + 0x50);
-            BrMatrix34TApplyV((br_vector3*)&local_18c, (br_vector3*)&local_16c, (br_matrix34*)(iVar17 + 0x2c));
-            local_18c = local_18c - local_154;
-            local_188 = local_188 - local_150;
-            local_184 = local_184 - local_14c;
-            pResult = AddObjectObjectForce(joint_records, (br_vector3*)&local_1a0, local_1c4, (br_vector3*)&local_17c, (br_vector3*)&local_1b0, pResult, (tPhysics_object*)piVar18, (tPhysics_object*)piVar10, 8, NULL, local_184 * local_174 + local_188 * local_178 + local_18c * local_17c);
-        }
-        switch (*pType) {
-        case 0:
-            local_180 = (tU8*)&gBox_edge_indexes;
-            local_170 = (tU8*)12;
-            break;
-        case 1:
-        case 3:
-            local_180 = (tU8*)pType[0x12];
-            local_170 = (tU8*)pType[0xf];
-            break;
-        case 2:
-            local_180 = (tU8*)pType[0x11];
-            local_170 = (tU8*)pType[0xf];
-            break;
-        default:
-            PhysicsError(ePhysicsError_UnknownShapeType, "");
-            local_180 = local_170;
-        }
-        if (0 < (int)local_170) {
-            do {
-                bVar13 = *local_180;
-                bVar2 = local_180[1];
-                if ((abStack_d0[bVar13] & abStack_d0[bVar2] & 0x3f) == 0) {
-                    abStack_d0[bVar13] = abStack_d0[bVar13] | 0x80;
-                    bVar3 = abStack_d0[bVar2];
-                    abStack_d0[bVar2] = bVar3 | 0x80;
-                    pVertices = (float*)(pBounds + 0xe);
-                    SphereEdgeCollide((br_vector3*)pParam3, (br_vector3*)(pParam3 + 3), (br_vector3*)pVertices, (br_vector3*)local_160, (tCollision_shape_sphere_data*)(pBounds + 0xe), (br_vector3*)&local_17c, (br_vector3*)&local_17c, (br_scalar*)&local_1c4, (tU32)bVar13, (tU8)(bVar3 | 0x80));
-                    piVar18 = local_190;
-                    if (local_1c4 <= 1.0f) {
-                        BrMatrix34ApplyV((br_vector3*)&local_1b0, (br_vector3*)&local_17c, (br_matrix34*)(*local_190 + 0x2c));
-                        piVar23 = piVar18 + 0x23;
-                        BrMatrix34ApplyV((br_vector3*)&local_1c0, (br_vector3*)&local_17c, (br_matrix34*)piVar23);
-                        piVar10 = local_1a4;
-                        fVar4 = 1.0f - local_1c4;
-                        local_1c0 = local_1c0 * fVar4;
-                        local_1bc = local_1bc * fVar4;
-                        local_1b8 = local_1b8 * fVar4;
-                        local_1b0 = local_1c4 * local_1b0 + local_1c0;
-                        local_1ac = local_1c4 * local_1ac + local_1bc;
-                        fVar4 = local_1c4 * local_1a8 + local_1b8;
-                        local_1a8 = sqrt(fVar4 * fVar4 + local_1ac * local_1ac + local_1b0 * local_1b0);
-                        if (local_1a8 <= 2.3841858e-07f) {
-                            local_1b0 = 1.0f;
-                            local_1ac = 0.0f;
-                            local_1a8 = 0.0f;
-                        } else {
-                            local_1a8 = 1.0f / local_1a8;
-                            local_1b0 = local_1a8 * local_1b0;
-                            local_1ac = local_1a8 * local_1ac;
-                            local_1a8 = local_1a8 * fVar4;
-                        }
-                        piVar1 = local_1a4 + 0x23;
-                        BrMatrix34TApplyV((br_vector3*)&local_1c0, (br_vector3*)&local_1b0, (br_matrix34*)piVar1);
-                        BrMatrix34TApplyV((br_vector3*)&local_1a0, (br_vector3*)&local_1b0, (br_matrix34*)(*local_1a4 + 0x2c));
-                        fVar4 = 1.0f - local_1c4;
-                        local_1c0 = local_1c0 * fVar4;
-                        local_1bc = local_1bc * fVar4;
-                        local_1b8 = local_1b8 * fVar4;
-                        fVar6 = local_1c4 * local_1a0 + local_1c0;
-                        fVar4 = local_1c4 * local_19c + local_1bc;
-                        fVar7 = local_1c4 * local_198 + local_1b8;
-                        fVar5 = sqrt(fVar7 * fVar7 + fVar4 * fVar4 + fVar6 * fVar6);
-                        if (fVar5 <= 2.3841858e-07f) {
-                            fVar6 = 1.0f;
-                            fVar4 = 0.0f;
-                            fVar5 = 0.0f;
-                        } else {
-                            fVar5 = 1.0f / fVar5;
-                            fVar6 = fVar5 * fVar6;
-                            fVar4 = fVar5 * fVar4;
-                            fVar5 = fVar5 * fVar7;
-                        }
-                        local_1a0 = *pVertices * fVar6 + *(float*)(pBounds + 0xf);
-                        local_19c = *(float*)(pBounds + 0x10) + *pVertices * fVar4;
-                        local_198 = *(float*)(pBounds + 0x11) + *pVertices * fVar5;
-                        BrMatrix34ApplyP((br_vector3*)&local_1c0, (br_vector3*)(pBounds + 0xf), (br_matrix34*)piVar1);
-                        local_16c = local_1c0 - (float)piVar18[0x2c];
-                        BrMatrix34TApplyV((br_vector3*)&local_154, (br_vector3*)&local_16c, (br_matrix34*)piVar23);
-                        BrMatrix34ApplyP((br_vector3*)&local_1c0, (br_vector3*)(pBounds + 0xf), (br_matrix34*)(*local_1a4 + 0x2c));
-                        piVar18 = local_190;
-                        iVar17 = *local_190;
-                        local_148 = local_1c0 - *(float*)(iVar17 + 0x50);
-                        BrMatrix34TApplyV((br_vector3*)&local_18c, (br_vector3*)&local_148, (br_matrix34*)(iVar17 + 0x2c));
-                        local_18c = local_18c - local_154;
-                        local_188 = local_188 - local_150;
-                        local_184 = local_184 - local_14c;
-                        pResult = AddObjectObjectForce(joint_records, (br_vector3*)&local_1a0, local_1c4, (br_vector3*)&local_17c, (br_vector3*)&local_1b0, pResult, (tPhysics_object*)piVar18, (tPhysics_object*)local_1a4, 8, NULL, local_184 * local_174 + local_188 * local_178 + local_18c * local_17c);
-                        if (pResult == 500) {
-                            BrMatrix34ApplyP((br_vector3*)&local_130, (br_vector3*)local_160, (br_matrix34*)piVar23);
-                            BrMatrix34ApplyP((br_vector3*)&local_f4, (br_vector3*)local_160, (br_matrix34*)(*piVar11 + 0x2c));
-                            BrMatrix34ApplyP((br_vector3*)&local_124, (br_vector3*)&local_1a0, (br_matrix34*)piVar1);
-                            BrMatrix34ApplyP((br_vector3*)&local_100, (br_vector3*)&local_1a0, (br_matrix34*)(*local_1a4 + 0x2c));
-                            local_e8 = local_130 - (float)piVar10[0x2c];
-                            BrMatrix34TApplyV((br_vector3*)local_6c, (br_vector3*)&local_e8, (br_matrix34*)piVar1);
-                            iVar17 = *local_1a4;
-                            local_10c = local_f4 - *(float*)(iVar17 + 0x50);
-                            BrMatrix34TApplyV((br_vector3*)local_78, (br_vector3*)&local_10c, (br_matrix34*)(iVar17 + 0x2c));
-                            BrMatrix34TApplyV((br_vector3*)local_dc, (br_vector3*)&local_1b0, (br_matrix34*)piVar1);
-                            local_118 = local_124 - (float)piVar18[0x2c];
-                            BrMatrix34TApplyV((br_vector3*)local_90, (br_vector3*)&local_118, (br_matrix34*)piVar23);
-                            iVar17 = *piVar11;
-                            local_13c = local_100 - *(float*)(iVar17 + 0x50);
-                            BrMatrix34TApplyV((br_vector3*)local_84, (br_vector3*)&local_13c, (br_matrix34*)(iVar17 + 0x2c));
-                            BrMatrix34TApplyV((br_vector3*)local_dc, (br_vector3*)&local_1b0, (br_matrix34*)piVar23);
-                        }
-                    }
-                }
-                local_180 = local_180 + 2;
-                local_170 = local_170 - 1;
-            } while (local_170 != (tU8*)0);
-        }
-        return pResult;
     }
-    return pResult;
+    if (all_outcodes != 0) {
+        return result;
+    }
+
+    points = NULL;
+    edges = NULL;
+    edge_count = 0;
+    switch (pShape2->common.type) {
+    case kCollisionShapeType_Box:
+        for (i = 0; i < 8; i++) {
+            corners[i].v[0] = (i & 2) == 0 ? pShape2->common.bb.max.v[0] : pShape2->common.bb.min.v[0];
+            corners[i].v[1] = (i & 1) == 0 ? pShape2->common.bb.max.v[1] : pShape2->common.bb.min.v[1];
+            corners[i].v[2] = (i & 4) == 0 ? pShape2->common.bb.max.v[2] : pShape2->common.bb.min.v[2];
+        }
+        points = corners;
+        break;
+    case kCollisionShapeType_Polyhedron:
+    case kCollisionShapeType_Wireframe_Polyhedron:
+        points = pShape2->polyhedron.polyhedron.points;
+        break;
+    case kCollisionShapeType_Wireframe:
+        points = pShape2->wireframe.wireframe.points;
+        break;
+    default:
+        break;
+    }
+
+    /* the vertices of pShape2 against the sphere's path */
+    if (points != NULL) {
+        for (i = 0; i < pCount2; i++) {
+            if (outcodes[i] == 0) {
+                int hit = LineSphereCollWithSphere(&pVertices2[i * 2], &pVertices2[i * 2 + 1], (tCollision_shape_sphere_data*)sphere, &contact_point, &normal, &t);
+
+                if (hit == -1) {
+                    outcodes[i] = 0xff;
+                } else if (hit != 0) {
+                    BrMatrix34ApplyV(&end_normal, &normal, &pObject1->actor->t.t.mat);
+                    BrMatrix34ApplyV(&start_normal, &normal, &pObject1->transform_matrix);
+                    BlendNormalise(&world_normal, &start_normal, &end_normal, t);
+                    result = AddObjectObjectForce(pRecords, &contact_point, t, &points[i], &world_normal, result, pObject1, pObject2, 5, NULL, 0.0f);
+                }
+            }
+        }
+    }
+
+    /* the sphere's path against the faces of pShape2 */
+    if (pShape2->common.type == kCollisionShapeType_Box) {
+        FUN_0045e4e0((float*)sphere, &pShape2->common, &pVertices1[0].v[0], &pVertices1[1].v[0], &contact_point.v[0], &normal.v[0], &t);
+    } else if (pShape2->common.type == kCollisionShapeType_Polyhedron || pShape2->common.type == kCollisionShapeType_Wireframe_Polyhedron) {
+        FUN_0045e200((float*)sphere, &pShape2->polyhedron.polyhedron, &pVertices1[0].v[0], &pVertices1[1].v[0], &contact_point.v[0], &normal.v[0], &t);
+    } else {
+        t = 100.0f;
+    }
+    if (t <= 1.0f) {
+        result = AddSphereSurfaceForce(pRecords, result, t, &contact_point, &normal, sphere, pObject1, pObject2);
+    }
+
+    /* the sphere's path against the edges of pShape2 */
+    switch (pShape2->common.type) {
+    case kCollisionShapeType_Box:
+        edges = gBox_edge_indexes;
+        edge_count = 12;
+        break;
+    case kCollisionShapeType_Polyhedron:
+    case kCollisionShapeType_Wireframe_Polyhedron:
+        edges = pShape2->polyhedron.polyhedron.edges;
+        edge_count = pShape2->polyhedron.polyhedron.count_edges;
+        break;
+    case kCollisionShapeType_Wireframe:
+        edges = pShape2->wireframe.wireframe.lines;
+        edge_count = pShape2->wireframe.wireframe.count_lines;
+        break;
+    default:
+        PhysicsError(ePhysicsError_UnknownShapeType, "");
+        break;
+    }
+    for (i = 0; i < edge_count; i++) {
+        tU8 index1 = edges[i].index1;
+        tU8 index2 = edges[i].index2;
+
+        if ((outcodes[index1] & outcodes[index2] & 0x3f) == 0) {
+            outcodes[index1] |= 0x80;
+            outcodes[index2] |= 0x80;
+            SphereEdgeCollide((br_vector3*)&points[index1], (br_vector3*)&points[index2], &pVertices1[0], &pVertices1[1], (tCollision_shape_sphere_data*)sphere, &contact_point, &normal, &t, outcodes[index1], outcodes[index2]);
+            if (t <= 1.0f) {
+                result = AddSphereSurfaceForce(pRecords, result, t, &contact_point, &normal, sphere, pObject1, pObject2);
+            }
+        }
+    }
+    return result;
 }
 
 #ifdef REC2_MATCHING
@@ -4436,9 +4263,15 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
                         }
                         TranslateAndRotateJointedObject(obj, 0.04f);
                         GetWorldBoundingBoxForObject(obj, NULL);
+#if defined(__LP64__) || defined(_WIN64)
+                        if (obj->field_0x194 != 0) {
+                            cb_flags |= CallNonCarSnapCallback(obj, obj->field_0x194);
+                        }
+#else
                         if (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3] != NULL) {
                             cb_flags |= (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3])(obj);
                         }
+#endif
                     }
                     obj = (tPhysics_object*)obj->field183_0x1d8;
                 } while (obj != pObject);
@@ -4814,9 +4647,15 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
             }
             TranslateAndRotateJointedObject(obj, 0.04f);
             GetWorldBoundingBoxForObject(obj, NULL);
+#if defined(__LP64__) || defined(_WIN64)
+            if (obj->field_0x194 != 0) {
+                cb_flags |= CallNonCarSnapCallback(obj, obj->field_0x194);
+            }
+#else
             if (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3] != NULL) {
                 cb_flags |= (*(tQuickHinge_moved_cbfn**)&obj->field_0x191[3])(obj);
             }
+#endif
         }
         obj = (tPhysics_object*)obj->field183_0x1d8;
     } while (obj != pObject);
