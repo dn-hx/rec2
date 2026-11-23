@@ -567,8 +567,7 @@ void C2_HOOK_FASTCALL AssertFlicPixelmap(tFlic_descriptor_ptr pFlic_info, br_pix
     if (pDest_pixelmap != NULL) {
         offset = pFlic_info->y_offset * (tS16)pDest_pixelmap->row_bytes;
         offset += pFlic_info->x_offset;
-        offset += (int)pDest_pixelmap->pixels;
-        pFlic_info->first_pixel = (tU8*)offset;
+        pFlic_info->first_pixel = (tU8*)pDest_pixelmap->pixels + offset;
     }
     pFlic_info->the_pixelmap = pDest_pixelmap;
 }
@@ -952,7 +951,7 @@ int C2_HOOK_FASTCALL PlayNextFlicFrame(tFlic_descriptor* pFlic_info) {
                 MemSkipBytes(&pFlic_info->data, chunk_length - 6);
                 break;
             }
-            pFlic_info->data = (char*)(((tU32)pFlic_info->data + 1) & 0xfffffffe);
+            pFlic_info->data = (char*)(((uintptr_t)pFlic_info->data + 1) & ~(uintptr_t)1);
         }
     } else {
         MemSkipBytes(&pFlic_info->data, frame_length - 16);

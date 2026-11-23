@@ -1184,7 +1184,7 @@ void C2_HOOK_FASTCALL DrawMapSmallBlip(br_pixelmap* pScreen, tU32 pTime, const b
             PossibleLock(1);
         }
         if (gBack_screen->type != BR_PMT_INDEX_8) {
-            *(tU16*)((int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0] * 2 + (int)pScreen->pixels) = PaletteEntry16Bit(gRender_palette, pColour);
+            *(tU16*)((tU8*)pScreen->pixels + (int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0] * 2) = PaletteEntry16Bit(gRender_palette, pColour);
         } else {
             ((tU8*)pScreen->pixels)[(int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0]] = (tU8)pColour;
         }
