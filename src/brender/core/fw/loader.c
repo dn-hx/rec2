@@ -101,7 +101,7 @@ br_image* C2_HOOK_STDCALL ImageLoad(const char* name) {
 
 	img->type = BR_IMG_FRAMEWORK;
 
-#ifndef REC2_MATCHING
+#if !defined(REC2_MATCHING) && !defined(BRENDER_FIX_BUGS) /* FIX_BUGS adds a flags field */
     C2_HOOK_BUG_ON(sizeof(br_image_section) != 0x18);
 #endif
 	img->sections = BrResAllocate(img, sizeof(br_image_section) * coff_header.n_sections, BR_MEMORY_IMAGE_SECTIONS);
