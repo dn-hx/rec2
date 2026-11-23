@@ -2533,11 +2533,15 @@ void C2_HOOK_FASTCALL NewRepulseRay(tU32 pTime, tCar_spec* pCar, tCar_spec* pCar
     int i;
 
     min_time = 0x7fffffff;
+#if defined(__LP64__) || defined(_WIN64)
+    best = 0;
+#else
     best = (int)pOrigin;
+#endif
     index = -1;
     i = 0;
     link = &gRepulse_links[0];
-    while ((int)link < (int)&gRepulse_links[6]) {
+    while (link < &gRepulse_links[6]) {
         link_time = link->time;
         if (link_time == 0) {
             index = i;
@@ -2560,7 +2564,7 @@ void C2_HOOK_FASTCALL NewRepulseRay(tU32 pTime, tCar_spec* pCar, tCar_spec* pCar
     gRepulse_links[index].field_0x18 = pField_0x18;
     gRepulse_links[index].field_0x1c = pField_0x1c;
     gRepulse_links[index].car = pCar;
-    gRepulse_links[index].field_0x24 = (undefined4)pCar2;
+    gRepulse_links[index].field_0x24 = pCar2;
 }
 
 #ifdef REC2_MATCHING
@@ -2576,7 +2580,7 @@ void C2_HOOK_FASTCALL RemoveRepulsiveReferences(tCar_spec* pCar) {
 
     link = gRepulse_links;
     do {
-        if (link->time != 0 && (link->car == pCar || (tCar_spec*)link->field_0x24 == pCar)) {
+        if (link->time != 0 && (link->car == pCar || link->field_0x24 == pCar)) {
             link->time = 0;
             actor = link->actor;
             if (actor->parent == gNon_track_actor) {
@@ -2584,7 +2588,7 @@ void C2_HOOK_FASTCALL RemoveRepulsiveReferences(tCar_spec* pCar) {
             }
         }
         link++;
-    } while ((int)link < (int)&gRepulse_links[6]);
+    } while (link < &gRepulse_links[6]);
 }
 
 // AdjustRepulseRay
