@@ -71,9 +71,9 @@ extern void C2_HOOK_FASTCALL NetBroadcastContents(tNet_message_chunk* pMessage);
 void C2_HOOK_FASTCALL SendDBNonCar(tNon_car_spec* pNon_car, undefined4 pArg2, tNet_game_player_info* pRecipient) {
     int hierarchy_size;
     int contents_size;
-    int message;
+    char* message;
     int written_size;
-    undefined4 car;
+    void* car;
     tNet_message* guaranteed_message;
 
     guaranteed_message = NULL;
@@ -81,16 +81,16 @@ void C2_HOOK_FASTCALL SendDBNonCar(tNon_car_spec* pNon_car, undefined4 pArg2, tN
     contents_size = hierarchy_size + 0x22;
     if (pRecipient == NULL) {
         if (pNon_car->collision_info->disable_move_rotate == 0 || (pNon_car->flags & 0x100000) == 0) {
-            message = (int)NetStartBroadcastContents(0x27, contents_size);
+            message = (char*)NetStartBroadcastContents(0x27, contents_size);
         } else {
             guaranteed_message = NetBuildGuaranteedMessage(0x27, contents_size);
-            message = (int)guaranteed_message + 0x18;
+            message = (char*)guaranteed_message + 0x18;
             pNon_car->flags &= ~0x100000;
         }
     } else {
-        message = (int)NetGetToPlayerContents(0x27, contents_size, pRecipient->ID);
+        message = (char*)NetGetToPlayerContents(0x27, contents_size, pRecipient->ID);
     }
-    if (message != 0) {
+    if (message != NULL) {
         *(undefined4*)(message + 0x18) = pArg2;
         *(tU16*)(message + 0x20) = (tU16)((pNon_car->actor->identifier[3] == '!') | (pNon_car->collision_info->disable_move_rotate << 1));
         written_size = GetHierarchyNetworkStuff(pNon_car->collision_info, (tU8*)(message + 0x22), 0x48);
@@ -99,12 +99,12 @@ void C2_HOOK_FASTCALL SendDBNonCar(tNon_car_spec* pNon_car, undefined4 pArg2, tN
         }
         if (pNon_car->driver == 2
                 && pNon_car->actor != NULL
-                && (car = *(undefined4*)((tU8*)pNon_car->actor + 0x60)) != 0
-                && (car = *(undefined4*)((tU8*)car + 8)) != 0
-                && (car = *(undefined4*)((tU8*)car + 0x34)) != 0) {
-            car = *(undefined4*)((tU8*)car + 0x2c);
+                && (car = *(void**)((tU8*)pNon_car->actor + 0x60)) != NULL
+                && (car = *(void**)((tU8*)car + 8)) != NULL
+                && (car = *(void**)((tU8*)car + 0x34)) != NULL) {
+            car = *(void**)((tU8*)car + 0x2c);
         } else {
-            car = 0;
+            car = NULL;
         }
         *(tPlayer_ID*)(message + 4) = NetPlayerFromCar((tCar_spec*)car)->ID;
         *(tU8*)(message + 8) = *(tU8*)((tU8*)*(void**)((tU8*)*(void**)((tU8*)pNon_car->actor + 0x60) + 8) + 0x20);
