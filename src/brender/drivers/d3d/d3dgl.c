@@ -1557,7 +1557,7 @@ static int trace_draws(void) {
     if (enabled < 0) {
         enabled = (getenv("REC2_TRACE_DRAWS") != NULL);
     }
-    return enabled;
+    return enabled || gRec2_trace_frame >= 0;
 }
 
 HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
