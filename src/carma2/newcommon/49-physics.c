@@ -3048,11 +3048,17 @@ int C2_HOOK_FASTCALL GetJointForces(tPhysics_object* pObject, tPhysics_joint_for
     float* axis_component;
     float local_54[9];
     br_matrix34 inverse;
-    tU8* workspace;
+    tQuick_hinge_workspace* workspace;
     int count;
     int local_58;
     int child_count;
     int i;
+
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tQuick_hinge_workspace, active, 0x0);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tQuick_hinge_workspace, other, 0x4);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tQuick_hinge_workspace, inverse_constraint, 0x8);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tQuick_hinge_workspace, relative, 0x38);
+    C2_HOOK_BUG_ON(sizeof(tQuick_hinge_workspace) != 0x68);
 
     count = 0;
     if (pObject->physics_joint1 != NULL && pObject->physics_joint1->type != eJoint_none && (pObject->flags & 0x400) == 0) {
@@ -3139,19 +3145,19 @@ int C2_HOOK_FASTCALL GetJointForces(tPhysics_object* pObject, tPhysics_joint_for
             break;
 
         case eJoint_quick_hinge:
-            workspace = (tU8*)GetPhysicsScratchPointer(0xd0);
-            Physics_AllocBuffer(0xd0);
-            pObject->workspace = workspace;
-            other->workspace = workspace + 0x68;
-            *(int*)workspace = 0;
-            *(tPhysics_object**)(workspace + 4) = other;
-            *(int*)(workspace + 0x68) = 0;
-            *(tPhysics_object**)(workspace + 0x6c) = pObject;
+            workspace = (tQuick_hinge_workspace*)GetPhysicsScratchPointer(2 * sizeof(tQuick_hinge_workspace));
+            Physics_AllocBuffer(2 * sizeof(tQuick_hinge_workspace));
+            pObject->workspace = &workspace[0];
+            other->workspace = &workspace[1];
+            workspace[0].active = 0;
+            workspace[0].other = other;
+            workspace[1].active = 0;
+            workspace[1].other = pObject;
             BrMatrix34LPInverse(&inverse, &pObject->transform_matrix);
-            BrMatrix34Mul((br_matrix34*)(workspace + 0x38), &other->transform_matrix, &inverse);
-            BrMatrix34LPInverse((br_matrix34*)(workspace + 0xa0), (br_matrix34*)(workspace + 0x38));
-            *(int*)workspace = 1;
-            *(int*)(workspace + 0x68) = 1;
+            BrMatrix34Mul(&workspace[0].relative, &other->transform_matrix, &inverse);
+            BrMatrix34LPInverse(&workspace[1].relative, &workspace[0].relative);
+            workspace[0].active = 1;
+            workspace[1].active = 1;
             RedoQuickHingeVelocities(pObject);
 
             local_54[0] = pObject->physics_joint1->parent_bone_axis.v[1] * other->omega.v[1]
@@ -3352,8 +3358,8 @@ void C2_HOOK_FASTCALL CreateJointForce(tPhysics_object* pObject, tPhysics_object
 #endif
 // FUNCTION: CARMA2_HW 0x004b8cf0
 void C2_HOOK_FASTCALL RedoQuickHingeVelocities(tPhysics_object* pObject) {
-    void* uVar1;
-    void* uVar2;
+    tQuick_hinge_workspace* uVar1;
+    tQuick_hinge_workspace* uVar2;
     int i;
     tPhysics_joint_force* local_174[3];
     br_scalar local_144[3];
@@ -3363,7 +3369,7 @@ void C2_HOOK_FASTCALL RedoQuickHingeVelocities(tPhysics_object* pObject) {
     tPhysics_object* pOther;
 
     pObject2 = pObject->field_0x230;
-    pOther = *(tPhysics_object**)((tU8*)pObject->workspace + 4);
+    pOther = pObject->workspace->other;
     if (pOther != pObject2) {
         pObject2 = pObject;
         pObject = pOther;
@@ -3379,9 +3385,9 @@ void C2_HOOK_FASTCALL RedoQuickHingeVelocities(tPhysics_object* pObject) {
     pObject->workspace = NULL;
     pObject2->workspace = NULL;
     MakeMatrix(&local_15c[3], 3, local_174, 3);
-    DRMatrix33Inverse((float*)((char*)uVar2 + 8), &local_15c[3]);
+    DRMatrix33Inverse(&uVar2->inverse_constraint.m[0][0], &local_15c[3]);
     MakeJointVelocitiesVector(local_144, local_174, 3);
-    BrMatrix34ApplyV((br_vector3*)&local_15c[0], (br_vector3*)local_144, (br_matrix34*)((char*)uVar2 + 8));
+    BrMatrix34ApplyV((br_vector3*)&local_15c[0], (br_vector3*)local_144, &uVar2->inverse_constraint);
     for (i = 0; i < 3; i++) {
         ApplySingleForce(local_174[i], local_15c[i]);
     }
@@ -3624,8 +3630,8 @@ int C2_HOOK_FASTCALL CountJointForces(tPhysics_object* pObject, tPhysics_object*
         case eJoint_quick_hinge:
             if (pParent_context->workspace == NULL) {
                 result = 2;
-                pObject->workspace = (void*)-1;
-                pParent_context->workspace = (void*)-1;
+                pObject->workspace = (tQuick_hinge_workspace*)-1;
+                pParent_context->workspace = (tQuick_hinge_workspace*)-1;
                 break;
             }
             joint->type = eJoint_hinge;
@@ -4847,7 +4853,7 @@ void C2_HOOK_FASTCALL FUN_004bc8e0(tPhysics_object* pObject, float pScale) {
     pObject->I.v[2] = z * pScale;
     pObject->field_0x21c = pScale * w;
     if (pObject->workspace != NULL) {
-        other = *(tPhysics_object**)((tU8*)pObject->workspace + 4);
+        other = pObject->workspace->other;
         x = other->I.v[0];
         y = other->I.v[1];
         z = other->I.v[2];
@@ -5228,7 +5234,7 @@ int C2_HOOK_FASTCALL ClampObjectSpin(tPhysics_object* pObject) {
         pObject->omega.v[1] = pObject->omega.v[1] / (2.f * t);
         pObject->omega.v[2] = pObject->omega.v[2] / (2.f * t);
         if (pObject->workspace != NULL) {
-            other = *(tPhysics_object**)((tU8*)pObject->workspace + 4);
+            other = pObject->workspace->other;
             other->omega.v[0] = other->omega.v[0] / (2.f * t);
             other->omega.v[1] = other->omega.v[1] / (2.f * t);
             other->omega.v[2] = other->omega.v[2] / (2.f * t);
@@ -5703,7 +5709,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_
     br_vector3 t;
     br_vector3 t2;
     br_vector3 axis;
-    tU8* pWorkspace;
+    tQuick_hinge_workspace* pWorkspace;
     tPhysics_object* pOther;
     br_scalar f;
     br_scalar fa;
@@ -5725,7 +5731,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_
         BrVector3SetFloat((br_vector3*)pOut2, 0.f, 0.f, 0.f);
         return NULL;
     }
-    pOther = *(tPhysics_object**)(pWorkspace + 4);
+    pOther = pWorkspace->other;
     if (pOther == pObject->field_0x230) {
         d.v[0] = pObject->physics_joint1->field_0x08.v[0] - pObject->cmpos.v[0];
         d.v[1] = pObject->physics_joint1->field_0x08.v[1] - pObject->cmpos.v[1];
@@ -5735,7 +5741,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_
             + (pOut1[1] * d.v[2] - pOut1[2] * d.v[1]) * pObject->physics_joint1->hinge_axis.v[0]);
         axis.v[1] = -(pObject->physics_joint1->hinge_axis2.v[0] * pOut1[0] + pObject->physics_joint1->hinge_axis2.v[1] * pOut1[1] + pObject->physics_joint1->hinge_axis2.v[2] * pOut1[2]);
         axis.v[2] = -(pObject->physics_joint1->hinge_axis3.v[0] * pOut1[0] + pObject->physics_joint1->hinge_axis3.v[1] * pOut1[1] + pObject->physics_joint1->hinge_axis3.v[2] * pOut1[2]);
-        BrMatrix34ApplyV(&t, &axis, (br_matrix34*)(pWorkspace + 8));
+        BrMatrix34ApplyV(&t, &axis, &pWorkspace->inverse_constraint);
         f = t.v[0] / pObject->M;
         pOut2[0] = pObject->physics_joint1->hinge_axis.v[0] * f;
         pOut2[1] = pObject->physics_joint1->hinge_axis.v[1] * f;
@@ -5782,7 +5788,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpTorqueHingePartners(br_scalar* pOut1, br_
     BrMatrix34TApplyV(&v, &t2, &pOther->transform_matrix);
     axis.v[1] = pOther->physics_joint1->hinge_axis2.v[2] * v.v[2] + pOther->physics_joint1->hinge_axis2.v[0] * v.v[0] + pOther->physics_joint1->hinge_axis2.v[1] * v.v[1];
     axis.v[2] = pOther->physics_joint1->hinge_axis3.v[1] * v.v[1] + pOther->physics_joint1->hinge_axis3.v[2] * v.v[2] + pOther->physics_joint1->hinge_axis3.v[0] * v.v[0];
-    BrMatrix34ApplyV(&t, &axis, (br_matrix34*)((tU8*)pOther->workspace + 8));
+    BrMatrix34ApplyV(&t, &axis, &pOther->workspace->inverse_constraint);
     f = t.v[0] / pOther->M;
     pOut4[0] = pOther->physics_joint1->hinge_axis.v[0] * f;
     pOut4[1] = pOther->physics_joint1->hinge_axis.v[1] * f;
@@ -5837,7 +5843,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar
     br_vector3 t2;
     br_vector3 t;
     br_vector3 axis;
-    tU8* pWorkspace;
+    tQuick_hinge_workspace* pWorkspace;
     tPhysics_object* pOther;
     br_scalar f;
     br_scalar fa;
@@ -5846,7 +5852,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar
     int i;
 
     pWorkspace = pObject->workspace;
-    pOther = *(tPhysics_object**)(pWorkspace + 4);
+    pOther = pWorkspace->other;
     if (pOther == pObject->field_0x230) {
         d.v[0] = pObject->physics_joint1->field_0x08.v[0] - pObject->cmpos.v[0];
         d.v[1] = pObject->physics_joint1->field_0x08.v[1] - pObject->cmpos.v[1];
@@ -5863,7 +5869,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar
         axis.v[2] = -(pObject->physics_joint1->hinge_axis3.v[0] * pOut1[0]
             + pObject->physics_joint1->hinge_axis3.v[1] * pOut1[1]
             + pObject->physics_joint1->hinge_axis3.v[2] * pOut1[2]);
-        BrMatrix34ApplyV(&t, &axis, (br_matrix34*)(pWorkspace + 8));
+        BrMatrix34ApplyV(&t, &axis, &pWorkspace->inverse_constraint);
         f = t.v[0] / pObject->M;
         pOut2[0] = pObject->physics_joint1->hinge_axis.v[0] * f + pOut2[0];
         pOut2[1] = pObject->physics_joint1->hinge_axis.v[1] * f + pOut2[1];
@@ -5917,7 +5923,7 @@ tPhysics_object* C2_HOOK_FASTCALL SetUpHingePartners(br_scalar* pOut1, br_scalar
     axis.v[2] = pOther->physics_joint1->hinge_axis3.v[0] * v.v[0]
         + pOther->physics_joint1->hinge_axis3.v[1] * v.v[1]
         + pOther->physics_joint1->hinge_axis3.v[2] * v.v[2];
-    BrMatrix34ApplyV(&t, &axis, (br_matrix34*)((tU8*)pOther->workspace + 8));
+    BrMatrix34ApplyV(&t, &axis, &pOther->workspace->inverse_constraint);
     f = t.v[0] / pOther->M;
     pOut4[0] = pOther->physics_joint1->hinge_axis.v[0] * f;
     pOut4[1] = pOther->physics_joint1->hinge_axis.v[1] * f;

@@ -4228,6 +4228,14 @@ typedef struct tPhysics_joint_force_group {
     br_scalar* matrix;
 } tPhysics_joint_force_group;
 
+/* Shared scratch of a quick-hinge pair: one half per object (0x68 bytes each on 32-bit). */
+typedef struct tQuick_hinge_workspace {
+    int active;                         /* 0x00 */
+    struct tPhysics_object* other;      /* 0x04: the other object of the pair */
+    br_matrix34 inverse_constraint;     /* 0x08: inverse 3x3 constraint matrix (RedoQuickHingeVelocities) */
+    br_matrix34 relative;               /* 0x38: transform relative to the partner */
+} tQuick_hinge_workspace;
+
 typedef struct tPhysics_object {
     br_actor* actor;
     float M;
@@ -4278,7 +4286,7 @@ typedef struct tPhysics_object {
     undefined field_0x1de;
     undefined field_0x1df;
     undefined field_0x1e0[4];
-    void* workspace; /* quick-hinge scratch pointer; was the 32-bit slot at field_0x1e0[4..7] */
+    tQuick_hinge_workspace* workspace; /* quick-hinge scratch; was the 32-bit slot at field_0x1e0[4..7] */
     br_matrix34 field_0x1e8;
     tPhysics_joint_force_group* field_0x218;
     float field_0x21c;
