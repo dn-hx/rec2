@@ -612,7 +612,7 @@ LAB_00423aa6:
                                      (local_8c - local_20) * local_80 + (local_90 - local_24) * local_84;
                             if (0.0f < local_60) {
                                 BrMatrix34TApplyV((br_vector3*)&local_5c, (br_vector3*)&local_84, (br_matrix34*)&pObject->transform_matrix);
-                                pCount = AddObjectWallForce(pContacts, (br_vector3*)&local_5c, local_60, (br_vector3*)&pObject->field_0xbc, 0, pCount, pObject, 0, NULL, NULL);
+                                pCount = AddObjectWallForce(pContacts, LOCALC_PTR, 0.0f, (br_vector3*)&local_5c, *(tU32*)&local_60, pCount, pObject, 1, local_64, NULL);
                             }
                             *pHas_collision = 1;
                         }
@@ -744,9 +744,16 @@ static __inline int EdgeFaceSweepPoint(float* pPoint, tPhysics_object* pObject, 
 int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, tPhysics_object* pObject, tPhysics_shape* pBounds_shape, tPhysics_joint_force* pRay_shape, int pCollision_count, tFace_ref* pFace, tU8* pPolyhedron_data) {
     typedef struct {
         br_scalar t;
+#ifdef REC2_MATCHING
         tPhysics_object* object;
         br_scalar field_0x8;
         tFace_ref* face;
+#else
+        /* CheckTwoEdges fills point/vector/normal at the 32-bit offsets +0x14/+0x20/+0x2c: no pointers before them. */
+        tU32 object;
+        br_scalar field_0x8;
+        tU32 face;
+#endif
         br_scalar field_0x10;
         br_vector3 point;
         br_vector3 vector;
@@ -814,8 +821,12 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
     edge.v[2] = pEnd[2] - pStart[2];
     polyhedron = (tEdge_face_polyhedron*)pPolyhedron_data;
     cur = 0;
+#ifdef REC2_MATCHING
     hits[0].face = (tFace_ref*)pFace;
+#endif
+#ifdef REC2_MATCHING
     hits[1].face = (tFace_ref*)pFace;
+#endif
     hits[0].t = 2.0f;
     best_edge = -1;
     hits[1].t = 2.0f;
