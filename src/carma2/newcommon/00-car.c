@@ -3047,6 +3047,16 @@ steer_centre:
         force[0] = v135;
         force[1] = v135;
         pCar->wheel_slip = 0;
+#ifndef REC2_MATCHING
+        if (&gProgram_state.current_car == pCar && getenv("REC2_SKIDLOG") != NULL) {
+            static int skidlog_n;
+
+            if ((skidlog_n++ % 8) == 0) {
+                fprintf(stderr, "SKIDLOG bf=%g ib=%g bi=%g M=%g dt=%g rear brake=%d acc=%d v99=%g v109=%g v135x2=%g maxfl=%g maxfr=%g mu0=%g mu2=%g tm=%g fr=%g gear=%d spd=%g\n", (double)pCar->brake_force, (double)pCar->initial_brake, (double)pCar->brake_increase, (double)pCar->collision_info->M, (double)pDt, (int)pCar->keys.brake, (int)pCar->keys.acc, v99, v109,
+                    v135 * 2.f, maxfl, maxfr, pCar->mu.v[0], pCar->mu.v[2], pCar->traction_multiplier, pCar->friction_slipping_reduction, (int)pCar->gear, pCar->speed);
+            }
+        }
+#endif
         switch ((force[0] > maxfl) + 2 * (force[1] > maxfr)) {
         case 3:
             force[0] = pCar->friction_slipping_reduction * maxfl;
