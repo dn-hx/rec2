@@ -447,6 +447,12 @@ int C2_HOOK_FASTCALL AddObjectWallForce(tPhysics_joint_force* pWalls, const br_v
         while (pWalls[iVar9].field_0x0 <= pDistance) {
             iVar9 = iVar9 + 1;
             if (iVar8 <= iVar9) {
+#ifndef REC2_MATCHING
+                /* The sentinel slot (field_0x0 == 2.0f) was never filled in when pDistance >= 2.0f: do not report it as a contact. */
+                if (pCount < 4) {
+                    return pCount;
+                }
+#endif
                 return iVar8;
             }
         }
