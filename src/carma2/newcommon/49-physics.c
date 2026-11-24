@@ -2771,31 +2771,42 @@ void C2_HOOK_FASTCALL MakeJointVelocitiesVector(br_scalar* pVelocity, tPhysics_j
     tPhysics_object* object2;
     float angular_delta[3];
     ptrdiff_t offset;
+#ifndef REC2_MATCHING
+    int slot;
+#endif
 
     if (pCount <= 0) {
         return;
     }
     offset = (tU8*)pVelocity - (tU8*)pRecords;
+#ifndef REC2_MATCHING
+    /* The original walks the pointer array and the float array with one 4-byte stride (offset between them); a pointer is 8 bytes on LP64. */
+    (void)offset;
+    slot = 0;
+#define VEL_SLOT (pVelocity[slot])
+#else
+#define VEL_SLOT (*(br_scalar*)((tU8*)pRecords + offset))
+#endif
     do {
         record = *pRecords;
         object1 = record->object_a;
         if (record->type == eJoint_limit_11) {
-            *(br_scalar*)((tU8*)pRecords + offset) = -(record->direction_a.v[1] * object1->omega.v[1]
+            VEL_SLOT = -(record->direction_a.v[1] * object1->omega.v[1]
                 + record->direction_a.v[2] * object1->omega.v[2]
                 + record->direction_a.v[0] * object1->omega.v[0]);
             record = *pRecords;
             object2 = record->object_b;
             if (object2 != NULL) {
-                *(br_scalar*)((tU8*)pRecords + offset) = record->direction_b.v[1] * object2->omega.v[1]
+                VEL_SLOT = record->direction_b.v[1] * object2->omega.v[1]
                     + record->direction_b.v[0] * object2->omega.v[0]
                     + record->direction_b.v[2] * object2->omega.v[2]
-                    + *(br_scalar*)((tU8*)pRecords + offset);
+                    + VEL_SLOT;
             }
         } else {
             angular_delta[0] = record->point_a.v[2] * object1->omega.v[1] - record->point_a.v[1] * object1->omega.v[2] + object1->velocity_car_space.v[0];
             angular_delta[1] = record->point_a.v[0] * object1->omega.v[2] - record->point_a.v[2] * object1->omega.v[0] + object1->velocity_car_space.v[1];
             angular_delta[2] = record->point_a.v[1] * object1->omega.v[0] - record->point_a.v[0] * object1->omega.v[1] + object1->velocity_car_space.v[2];
-            *(br_scalar*)((tU8*)pRecords + offset) = -(record->direction_a.v[1] * angular_delta[1]
+            VEL_SLOT = -(record->direction_a.v[1] * angular_delta[1]
                 + record->direction_a.v[2] * angular_delta[2]
                 + record->direction_a.v[0] * angular_delta[0]);
             record = *pRecords;
@@ -2804,15 +2815,19 @@ void C2_HOOK_FASTCALL MakeJointVelocitiesVector(br_scalar* pVelocity, tPhysics_j
                 angular_delta[0] = record->point_b.v[2] * object2->omega.v[1] - record->point_b.v[1] * object2->omega.v[2] + object2->velocity_car_space.v[0];
                 angular_delta[1] = record->point_b.v[0] * object2->omega.v[2] - record->point_b.v[2] * object2->omega.v[0] + object2->velocity_car_space.v[1];
                 angular_delta[2] = record->point_b.v[1] * object2->omega.v[0] - record->point_b.v[0] * object2->omega.v[1] + object2->velocity_car_space.v[2];
-                *(br_scalar*)((tU8*)pRecords + offset) = record->direction_b.v[0] * angular_delta[0]
+                VEL_SLOT = record->direction_b.v[0] * angular_delta[0]
                     + record->direction_b.v[1] * angular_delta[1]
                     + record->direction_b.v[2] * angular_delta[2]
-                    + *(br_scalar*)((tU8*)pRecords + offset);
+                    + VEL_SLOT;
             }
         }
         pRecords++;
+#ifndef REC2_MATCHING
+        slot++;
+#endif
     } while (--pCount != 0);
 }
+#undef VEL_SLOT
 
 // FUNCTION: CARMA2_HW 0x004b7960
 void C2_HOOK_FASTCALL ApplySingleForce(tPhysics_joint_force* pForce, br_scalar pImpulse) {
