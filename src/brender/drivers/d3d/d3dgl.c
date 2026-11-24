@@ -1663,11 +1663,11 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
                 min_z = tv->sz < min_z ? tv->sz : min_z;
                 max_z = tv->sz > max_z ? tv->sz : max_z;
             }
-            fprintf(stderr, "F%d draw type=%u n=%u tex=%u flat=%u blend=%u tmb=%u zen=%u zwr=%u zfn=%u x[%.0f..%.0f] y[%.0f..%.0f] z[%.3f..%.3f] first uv=%.2f,%.2f col=%08x\n",
+            fprintf(stderr, "F%d draw type=%u n=%u tex=%u flat=%u blend=%u tmb=%u zen=%u zwr=%u zfn=%u mag=%u tsz=%ux%u x[%.0f..%.0f] y[%.0f..%.0f] z[%.3f..%.3f] first uv=%.2f,%.2f col=%08x\n",
                 gRec2_trace_frame, (unsigned)type, (unsigned)index_count, (unsigned)G.state[D3DRENDERSTATE_TEXTUREHANDLE],
                 (unsigned)(G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT), (unsigned)G.state[D3DRENDERSTATE_ALPHABLENDENABLE],
                 (unsigned)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND], (unsigned)G.state[D3DRENDERSTATE_ZENABLE], (unsigned)G.state[D3DRENDERSTATE_ZWRITEENABLE],
-                (unsigned)G.state[D3DRENDERSTATE_ZFUNC], min_x, max_x, min_y, max_y, min_z, max_z, v[indices[0]].tu, v[indices[0]].tv, (unsigned)v[indices[0]].color);
+                (unsigned)G.state[D3DRENDERSTATE_ZFUNC], (unsigned)G.state[D3DRENDERSTATE_TEXTUREMAG], (G.state[D3DRENDERSTATE_TEXTUREHANDLE] != 0 && G.state[D3DRENDERSTATE_TEXTUREHANDLE] <= (DWORD)G.count_handles && G.handles[G.state[D3DRENDERSTATE_TEXTUREHANDLE]] != NULL) ? (unsigned)G.handles[G.state[D3DRENDERSTATE_TEXTUREHANDLE]]->width : 0u, (G.state[D3DRENDERSTATE_TEXTUREHANDLE] != 0 && G.state[D3DRENDERSTATE_TEXTUREHANDLE] <= (DWORD)G.count_handles && G.handles[G.state[D3DRENDERSTATE_TEXTUREHANDLE]] != NULL) ? (unsigned)G.handles[G.state[D3DRENDERSTATE_TEXTUREHANDLE]]->height : 0u, min_x, max_x, min_y, max_y, min_z, max_z, v[indices[0]].tu, v[indices[0]].tv, (unsigned)v[indices[0]].color);
         }
         if (draw_counter > 3000000 && draw_counter < 3040) {
             fprintf(stderr, "draw %d: type=%u indices=%u tex=%u flat=%u blend=%u tmb=%u cull=%u z=%u/%u\n", draw_counter, (unsigned)type,
