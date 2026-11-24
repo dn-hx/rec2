@@ -1091,6 +1091,119 @@ static void dump_frame_if_requested(void) {
     fprintf(stderr, "d3dgl: wrote frame %d to %s\n", frame_counter, path);
 }
 
+/* F12 saves the 640x480 framebuffer as screenshot-NNNN.png in the current directory (uncompressed PNG, no zlib needed) */
+static uint32_t png_crc(uint32_t crc, const uint8_t* p, size_t n) {
+    size_t i;
+    int k;
+
+    for (i = 0; i < n; i++) {
+        crc ^= p[i];
+        for (k = 0; k < 8; k++) {
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+        }
+    }
+    return crc;
+}
+
+static void png_chunk(FILE* f, const char* type, const uint8_t* data, uint32_t len) {
+    uint8_t hdr[8];
+    uint8_t tail[4];
+    uint32_t crc;
+
+    hdr[0] = len >> 24; hdr[1] = len >> 16; hdr[2] = len >> 8; hdr[3] = len;
+    memcpy(hdr + 4, type, 4);
+    crc = png_crc(0xffffffffu, hdr + 4, 4);
+    if (len != 0) {
+        crc = png_crc(crc, data, len);
+    }
+    crc = ~crc;
+    tail[0] = crc >> 24; tail[1] = crc >> 16; tail[2] = crc >> 8; tail[3] = crc;
+    fwrite(hdr, 1, 8, f);
+    if (len != 0) {
+        fwrite(data, 1, len, f);
+    }
+    fwrite(tail, 1, 4, f);
+}
+
+static void save_screenshot_png(void) {
+    static int number = 0;
+    char path[64];
+    uint8_t* rgba;
+    uint8_t* raw;
+    uint8_t* z;
+    size_t raw_len, z_len, pos, off;
+    uint32_t a = 1, b = 0;
+    uint8_t ihdr[13];
+    int x, y;
+    FILE* f;
+    static const uint8_t sig[8] = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
+
+    rgba = malloc(D3DGL_WIDTH * D3DGL_HEIGHT * 4);
+    raw_len = (size_t)D3DGL_HEIGHT * (1 + 3 * D3DGL_WIDTH);
+    raw = malloc(raw_len);
+    z_len = 2 + raw_len + ((raw_len + 65534) / 65535) * 5 + 4;
+    z = malloc(z_len);
+    if (rgba == NULL || raw == NULL || z == NULL) {
+        goto done;
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    for (y = 0; y < D3DGL_HEIGHT; y++) {
+        raw[(size_t)y * (1 + 3 * D3DGL_WIDTH)] = 0;
+        for (x = 0; x < D3DGL_WIDTH; x++) {
+            memcpy(raw + (size_t)y * (1 + 3 * D3DGL_WIDTH) + 1 + 3 * x, rgba + 4 * ((size_t)y * D3DGL_WIDTH + x), 3);
+        }
+    }
+    for (pos = 0; pos < raw_len; pos++) {
+        a = (a + raw[pos]) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    z[0] = 0x78; z[1] = 0x01;
+    off = 2;
+    for (pos = 0; pos < raw_len;) {
+        size_t n = raw_len - pos > 65535 ? 65535 : raw_len - pos;
+
+        z[off++] = (pos + n == raw_len) ? 1 : 0;
+        z[off++] = n & 0xff; z[off++] = n >> 8;
+        z[off++] = ~n & 0xff; z[off++] = (~n >> 8) & 0xff;
+        memcpy(z + off, raw + pos, n);
+        off += n;
+        pos += n;
+    }
+    b = (b << 16) | a;
+    z[off++] = b >> 24; z[off++] = b >> 16; z[off++] = b >> 8; z[off++] = b;
+    snprintf(path, sizeof(path), "screenshot-%04d.png", number++);
+    f = fopen(path, "wb");
+    if (f == NULL) {
+        goto done;
+    }
+    ihdr[0] = 0; ihdr[1] = 0; ihdr[2] = D3DGL_WIDTH >> 8; ihdr[3] = D3DGL_WIDTH & 0xff;
+    ihdr[4] = 0; ihdr[5] = 0; ihdr[6] = D3DGL_HEIGHT >> 8; ihdr[7] = D3DGL_HEIGHT & 0xff;
+    ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+    fwrite(sig, 1, 8, f);
+    png_chunk(f, "IHDR", ihdr, 13);
+    png_chunk(f, "IDAT", z, (uint32_t)off);
+    png_chunk(f, "IEND", NULL, 0);
+    fclose(f);
+    fprintf(stderr, "d3dgl: wrote %s\n", path);
+done:
+    free(rgba);
+    free(raw);
+    free(z);
+}
+
+static void screenshot_key_check(void) {
+    static int was_down = 0;
+    const bool* keys = SDL_GetKeyboardState(NULL);
+    int down = keys != NULL && keys[SDL_SCANCODE_F12];
+
+    if (down && !was_down) {
+        save_screenshot_png();
+    }
+    was_down = down;
+}
+
 HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surface, DWORD flags) {
     int window_width;
     int window_height;
@@ -1106,6 +1219,7 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     }
     make_gpu_current();
     dump_frame_if_requested();
+    screenshot_key_check();
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     SDL_GetWindowSizeInPixels(G.window, &window_width, &window_height);
     p_glDisable(GL_SCISSOR_TEST);
