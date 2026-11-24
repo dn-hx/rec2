@@ -1,5 +1,6 @@
 #include "58-crush2.h"
 
+#include "01-network.h"
 #include "07-structur.h"
 #include "09-funks.h"
 #include "15-displays.h"
@@ -254,6 +255,9 @@ int C2_HOOK_FASTCALL RepairModel(br_model* pModel, tModel_mash_context_local* pC
 #endif
 extern tS3_outlet* gCar_outlet;
 
+
+// GLOBAL: CARMA2_HW 0x0067c3b4
+tU32 gLast_credit_award_time;
 
 // GLOBAL: CARMA2_HW 0x0074d3b0
 int gCredits_wasting_car[3];
@@ -668,6 +672,7 @@ int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
     int bVar10;
     int uVar18;
     int iVar_k;
+    int damage_dealt;
     int loop_n;
     float fVar1;
     float fVar2;
@@ -687,7 +692,7 @@ int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
     bVar8 = 0;
     iVar11 = (int)PDGetTotalTime();
     bVar9 = 0;
-    uVar12 = (tU32)iVar11;
+    uVar12 = (tU32)(pCar1 != NULL && DCE_I(pCar1, 0xc) > 5 ? DCE_F(pCar1, 0x133c) : 0.0f);
     bVar5 = 0;
     if (pCar2 != NULL) {
         if (DCE_I(pCar2, 0xc) < 6) {
@@ -928,20 +933,22 @@ LAB_00440d1a:
     }
 LAB_00440db7:
     if (local_5c != NULL && local_58 != NULL) {
-        RecordOpponentTwattageOccurrence(local_58, local_5c);
-        iVar20 = (int)((char*)local_5c - (char*)local_58);
+        RecordOpponentTwattageOccurrence(local_5c, local_58);
+        /* orig 0x440de0..0x440e78: the victim's new damage is doubled (max 99) and summed, the attacker's cut to 10% */
+        damage_dealt = 0;
         for (loop_n = 0; loop_n < 0xc; loop_n++) {
-            if (local_58->damage_units[loop_n].last_level < local_58->damage_units[loop_n].damage_level) {
-                iVar15 = local_58->damage_units[loop_n].last_level;
-                local_58->damage_units[loop_n].damage_level = iVar15;
-                if (iVar15 > 0x62) {
+            iVar15 = local_58->damage_units[loop_n].last_level;
+            if (iVar15 < local_58->damage_units[loop_n].damage_level) {
+                local_58->damage_units[loop_n].damage_level = (int)(iVar15 - (local_58->damage_units[loop_n].damage_level - iVar15) * -2.0);
+                if (local_58->damage_units[loop_n].damage_level > 0x62) {
                     local_58->damage_units[loop_n].damage_level = 99;
                 }
+                damage_dealt += local_58->damage_units[loop_n].damage_level - local_58->damage_units[loop_n].last_level;
             }
-            if (local_5c->damage_units[loop_n].last_level < local_5c->damage_units[loop_n].damage_level) {
-                iVar15 = local_5c->damage_units[loop_n].last_level;
-                local_5c->damage_units[loop_n].damage_level = iVar15;
-                if (iVar15 < 0) {
+            iVar15 = local_5c->damage_units[loop_n].last_level;
+            if (iVar15 < local_5c->damage_units[loop_n].damage_level) {
+                local_5c->damage_units[loop_n].damage_level = (int)(iVar15 - (local_5c->damage_units[loop_n].damage_level - iVar15) * -0.1);
+                if (local_5c->damage_units[loop_n].damage_level < 0) {
                     local_5c->damage_units[loop_n].damage_level = 0;
                 }
             }
@@ -959,14 +966,26 @@ LAB_00440db7:
             }
         }
         if (local_5c != NULL && (DCE_I(local_5c, 0xc) == 8 || gNet_mode != 0) && local_58 != NULL) {
-            SetKnackeredFlag(local_5c);
+            SetKnackeredFlag(local_58);
             if (DCE_I(local_58, 0x1d4) != 0 && DCE_I(local_58, 0x1d8) == 0) {
                 DCE_I(local_58, 0x1d8) = 1;
                 if (gNet_mode == 0) {
-                    PratcamEvent(0);
-                    DoFancyHeadup(0);
-                    EarnCredits(0);
-                    AwardTime(0);
+                    /* orig 0x440f95: wasting a car */
+                    PratcamEvent(0x20);
+                    DoFancyHeadup(0x14);
+                    EarnCredits(100 * (int)((sqr(0.7 / local_58->softness_factor) * gCredits_wasting_car[gProgram_state.skill_level] - 50.0) * 0.01));
+                    AwardTime(gTime_wasting_car[gProgram_state.skill_level]);
+                } else {
+                    tNet_message* message;
+
+                    message = NetBuildGuaranteedMessage(0x19, 0);
+                    *(tPlayer_ID*)((tU8*)message + 0x1c) = NetPlayerFromCar(local_58)->ID;
+                    if (NetPlayerFromCar(local_5c) == NULL) {
+                        *(tPlayer_ID*)((tU8*)message + 0x20) = -2;
+                    } else {
+                        *(tPlayer_ID*)((tU8*)message + 0x20) = NetPlayerFromCar(local_5c)->ID;
+                    }
+                    NetGuaranteedSendMessageToEverybody(gCurrent_net_game, message, 0);
                 }
             }
             DCE_I(local_58, 0x13e4) = iVar11;
@@ -990,17 +1009,43 @@ LAB_00440db7:
                                  &local_54->collision_info->transform_matrix);
                 local_c.v[1] = local_c.v[1] + 0.15f;
             }
-            iVar13 = (int)uVar12;
-            if (DCE_I(local_58, 0x1cc) == 0 && gNet_mode == 0 && (iVar13 * 100 != 0 || DCE_I(local_58, 0x1d4) != 0)) {
-                if (DCE_I(local_58, 0x1d4) == 0) {
-                    EarnCredits(0);
-                    AwardTime(0);
-                    if (local_54 != NULL && (bVar10 || local_4c > 2 || local_4c > 1)) {
-                        DoFancyHeadup(0);
-                    }
+            /* orig 0x4410e2..0x4411ef: credits and time for the damage dealt */
+            damage_dealt = (int)(0.7 / local_58->softness_factor * damage_dealt);
+            if (DCE_I(local_58, 0x1cc) == 0 && gNet_mode == 0) {
+                int multiplier;
+                float damage_f;
+
+                multiplier = local_4c;
+                if (multiplier > 8) {
+                    multiplier = 8;
                 }
-                for (loop_n = 0; loop_n < 0xc; loop_n++) {
-                    local_58->damage_units[loop_n].last_level = local_58->damage_units[loop_n].damage_level;
+                damage_f = (float)damage_dealt;
+                iVar13 = 100 * (int)((gCredits_per_unit_car_damage[gProgram_state.skill_level] * damage_f * multiplier - 50.f) * 0.01f);
+                if (iVar13 != 0 || DCE_I(local_58, 0x1d4) != 0) {
+                    if (DCE_I(local_58, 0x1d4) == 0) {
+                        if (iVar13 >= 2000) {
+                            iVar13 = 2000;
+                        }
+                        EarnCredits(iVar13);
+                        gLast_credit_award_time = iVar11;
+                        iVar13 = 5 * (int)((gSeconds_per_unit_car_damage[gProgram_state.skill_level] * damage_f - 2.5) * 0.2);
+                        if (iVar13 >= 90) {
+                            iVar13 = 90;
+                        }
+                        AwardTime(iVar13);
+                        if (local_54 != NULL) {
+                            if (bVar10) {
+                                DoFancyHeadup(0x13);
+                            } else if (local_4c > 2) {
+                                DoFancyHeadup(3);
+                            } else if (local_4c > 1) {
+                                DoFancyHeadup(2);
+                            }
+                        }
+                    }
+                    for (loop_n = 0; loop_n < 0xc; loop_n++) {
+                        local_58->damage_units[loop_n].last_level = local_58->damage_units[loop_n].damage_level;
+                    }
                 }
             }
         }
