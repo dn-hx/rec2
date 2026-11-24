@@ -1211,6 +1211,15 @@ static void screenshot_key_check(void) {
             was_down = 0;
         }
     }
+    if ((frames % 8) == 4) {
+        FILE* t = fopen("/tmp/rec2-trace", "rb");
+
+        if (t != NULL) {
+            fclose(t);
+            remove("/tmp/rec2-trace");
+            gRec2_trace_frame = gFrame_number + 1; /* log every draw call of the next frame to stderr */
+        }
+    }
     if (down && !was_down) {
         save_screenshot_png();
     }
