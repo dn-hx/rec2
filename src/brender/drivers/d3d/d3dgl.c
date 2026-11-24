@@ -144,6 +144,7 @@ GL_FUNCTIONS(X)
 /* ---- Renderer state ---- */
 
 static int gFrame_number;
+int d3dgl_tracing_frame(void);
 
 static struct {
     SDL_Window* window;
@@ -1016,6 +1017,10 @@ HRESULT d3dgl_surf_AddAttachedSurface(d3dgl_object* surface, LPDIRECTDRAWSURFACE
 }
 
 int gRec2_trace_frame = -2;
+
+int d3dgl_tracing_frame(void) {
+    return gRec2_trace_frame >= 0 && gFrame_number + 1 == gRec2_trace_frame;
+}
 
 /* Debugging aid: REC2_DUMP_FRAME=<n> writes the n-th presented frame to REC2_DUMP_PATH (default frame.ppm) */
 static void dump_frame_if_requested(void) {

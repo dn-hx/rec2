@@ -102,13 +102,22 @@ void C2_HOOK_CDECL FUN_10005e30(br_primitive_state_d3d* self, br_uint_32 flags_c
             gINT_1001bba4 = 9;
         }
     }
+    /* original 0x10006043: (flags_cmp & 8) ? 2 : (flags_cmp >> 11) & 1 (PRIMF_DEPTH_BUFFER selects the depth-tested cases) */
     if (flags_cmp & 0x8) {
         t = 2;
-    } else if (flags_cmp & 0xb) {
-        t = 1;
     } else {
-        t = 0;
+        t = (flags_cmp >> 11) & 1;
     }
+#ifndef REC2_MATCHING
+    {
+        extern int d3dgl_tracing_frame(void);
+
+        if (d3dgl_tracing_frame()) {
+            fprintf(stderr, "BLOCK '%s' prim.flags=%x flags_cmp=%x t=%d cmap=%p blended=%d\n", block->p.identifier, (unsigned)self->prim.flags, (unsigned)flags_cmp, t,
+                (void*)self->prim.colour_map, self->prim.colour_map != NULL ? (int)self->prim.colour_map->buffer.blended : -1);
+        }
+    }
+#endif
     switch (t) {
     case 0:
     case 2:
