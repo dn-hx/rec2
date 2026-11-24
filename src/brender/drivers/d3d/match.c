@@ -108,7 +108,7 @@ void C2_HOOK_CDECL FUN_10005e30(br_primitive_state_d3d* self, br_uint_32 flags_c
     } else {
         t = (flags_cmp >> 11) & 1;
     }
-#ifndef REC2_MATCHING
+#if !defined(REC2_MATCHING) && !defined(_WIN32) /* d3dgl.c (the GL backend) is only built outside Windows */
     {
         extern int d3dgl_tracing_frame(void);
 
