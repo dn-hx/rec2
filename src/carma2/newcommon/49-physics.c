@@ -4573,6 +4573,12 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
     }
     for (i = 0; i < m; i++) {
         s = x_c[i];
+#ifndef REC2_MATCHING
+        if (s > 15.f || s < -15.f || s != s) {
+            fprintf(stderr, "BIGIMPULSE s=%g type=%d dist=%g m=%d n=%d i=%d a=%p b=%p da=(%g %g %g) pa=(%g %g %g)\n", s, pContacts[i].type, pContacts[i].field_0x0, m, n, i, (void*)pContacts[i].object_a, (void*)pContacts[i].object_b,
+                pContacts[i].direction_a.v[0], pContacts[i].direction_a.v[1], pContacts[i].direction_a.v[2], pContacts[i].point_a.v[0], pContacts[i].point_a.v[1], pContacts[i].point_a.v[2]);
+        }
+#endif
         if (s != 0.f && pContacts[i].type != 9) {
             obj_b = pContacts[i].object_b;
             obj_a = pContacts[i].object_a;
