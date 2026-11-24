@@ -1197,7 +1197,20 @@ static void screenshot_key_check(void) {
     static int was_down = 0;
     const bool* keys = SDL_GetKeyboardState(NULL);
     int down = keys != NULL && keys[SDL_SCANCODE_F12];
+    static int frames = 0;
 
+    /* no keyboard available (VM): touch /tmp/rec2-shot (or $REC2_SHOT_TRIGGER) and the next frames save a screenshot */
+    if ((++frames % 8) == 0) {
+        const char* trigger = getenv("REC2_SHOT_TRIGGER");
+        FILE* t = fopen(trigger != NULL ? trigger : "/tmp/rec2-shot", "rb");
+
+        if (t != NULL) {
+            fclose(t);
+            remove(trigger != NULL ? trigger : "/tmp/rec2-shot");
+            down = 1;
+            was_down = 0;
+        }
+    }
     if (down && !was_down) {
         save_screenshot_png();
     }
