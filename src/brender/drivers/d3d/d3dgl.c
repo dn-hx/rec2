@@ -20,6 +20,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -119,6 +120,8 @@ typedef struct {
     X(void, glUniform1i, (GLint, GLint))                                                                        \
     X(void, glUniform1f, (GLint, GLfloat))                                                                      \
     X(void, glUniform2f, (GLint, GLfloat, GLfloat))                                                             \
+    X(void, glUniform3f, (GLint, GLfloat, GLfloat, GLfloat))                                                    \
+    X(void, glUniform1fv, (GLint, GLsizei, const GLfloat*))                                                     \
     X(void, glGenVertexArrays, (GLsizei, GLuint*))                                                              \
     X(void, glBindVertexArray, (GLuint))                                                                        \
     X(void, glGenBuffers, (GLsizei, GLuint*))                                                                   \
@@ -166,6 +169,13 @@ static struct {
     GLint u_flat;
     GLint u_blendmode;
     GLint u_specular;
+    GLint u_fog;
+    GLint u_fog_colour;
+    GLint u_fog_table;
+    DWORD fog_start;        /* D3DRENDERSTATE_FOGTABLESTART/END the table was built for */
+    DWORD fog_end;
+    int fog_table_valid;
+    GLfloat fog_table[64];
 
     d3dgl_object* primary;
     d3dgl_object* back;
@@ -241,6 +251,7 @@ static const char* kSceneVertex =
     "out vec4 v_col;\n"
     "flat out vec4 v_colf;\n"
     "out vec2 v_uv;\n"
+    "out float v_w;\n"
     "void main() {\n"
     "    float w = a_pos.w > 1e-9 ? 1.0 / a_pos.w : 1e9;\n"
     "    vec2 ndc = vec2(a_pos.x / u_size.x * 2.0 - 1.0, a_pos.y / u_size.y * 2.0 - 1.0);\n"
@@ -249,6 +260,7 @@ static const char* kSceneVertex =
     "    v_col = a_col;\n"
     "    v_colf = a_col;\n"
     "    v_uv = a_uv;\n"
+    "    v_w = w;\n"
     "}\n";
 
 static const char* kSceneFragment =
@@ -261,7 +273,31 @@ static const char* kSceneFragment =
     "uniform int u_keyed;\n"
     "uniform int u_flat;\n"
     "uniform int u_blendmode;\n"
+    "uniform int u_fog;\n"
+    "uniform vec3 u_fog_colour;\n"
+    "uniform float u_fog_table[64];\n"
+    "in float v_w;\n"
     "out vec4 o_color;\n"
+    /* Glide table fog: entry i belongs to w = 2^(3 + i/4) / (8 - i%4) (guFogTableIndexToW); between two entries
+     * the fog value is interpolated */
+    "float fog_value(float w) {\n"
+    "    if (w <= 1.0) {\n"
+    "        return u_fog_table[0];\n"
+    "    }\n"
+    "    float e = floor(log2(w));\n"
+    "    float m = w / exp2(e);\n"
+    "    float lo = 1.0;\n"
+    "    float hi = 8.0 / 7.0;\n"
+    "    int j = 0;\n"
+    "    if (m >= 1.6) { j = 3; lo = 1.6; hi = 2.0; }\n"
+    "    else if (m >= 8.0 / 6.0) { j = 2; lo = 8.0 / 6.0; hi = 1.6; }\n"
+    "    else if (m >= 8.0 / 7.0) { j = 1; lo = 8.0 / 7.0; hi = 8.0 / 6.0; }\n"
+    "    int i = int(e) * 4 + j;\n"
+    "    if (i >= 63) {\n"
+    "        return u_fog_table[63];\n"
+    "    }\n"
+    "    return mix(u_fog_table[i], u_fog_table[i + 1], clamp((m - lo) / (hi - lo), 0.0, 1.0));\n"
+    "}\n"
     "void main() {\n"
     "    vec4 c = (u_flat != 0) ? v_colf : v_col;\n"
     "    if (u_textured != 0) {\n"
@@ -280,6 +316,9 @@ static const char* kSceneFragment =
     "        } else {\n"
     "            c = t;\n"
     "        }\n"
+    "    }\n"
+    "    if (u_fog != 0) {\n"
+    "        c.rgb = mix(c.rgb, u_fog_colour, fog_value(v_w) / 255.0);\n"
     "    }\n"
     "    o_color = c;\n"
     "}\n";
@@ -422,6 +461,10 @@ static int ensure_gl(void) {
     G.u_keyed = p_glGetUniformLocation(G.scene_prog, "u_keyed");
     G.u_flat = p_glGetUniformLocation(G.scene_prog, "u_flat");
     G.u_blendmode = p_glGetUniformLocation(G.scene_prog, "u_blendmode");
+    G.u_fog = p_glGetUniformLocation(G.scene_prog, "u_fog");
+    G.u_fog_colour = p_glGetUniformLocation(G.scene_prog, "u_fog_colour");
+    G.u_fog_table = p_glGetUniformLocation(G.scene_prog, "u_fog_table");
+    G.fog_table_valid = 0;
 
     p_glGenVertexArrays(1, &G.vao);
     p_glBindVertexArray(G.vao);
@@ -1475,6 +1518,56 @@ static GLenum compare_function(DWORD d3d_value) {
     }
 }
 
+/* The fog table of the original Glide driver (3dfx_win.bdd 0x10001100): the entries from 4*log2(fog_min) to
+ * 4*log2(fog_max) ramp linearly from 0 to 255, the ones before are 0 and the ones after 255. The indices are
+ * truncated and compared unsigned as in the original, so a fog_min below 1 gives a table of zeros (no fog). */
+static void build_fog_table(DWORD start_bits, DWORD end_bits) {
+    union {
+        DWORD d;
+        float f;
+    } start, end;
+    float k;
+    uint32_t lo, hi, i;
+
+    start.d = start_bits;
+    end.d = end_bits;
+    k = (float)(4.0 / log(2.0));
+    lo = (uint32_t)(int32_t)(log((double)start.f) * (double)k);
+    hi = (uint32_t)(int32_t)(log((double)end.f) * (double)k);
+    for (i = 0; i < 64; i++) {
+        uint8_t value;
+
+        if (i < lo) {
+            value = 0;
+        } else if (i <= hi) {
+            /* hi == lo would divide by zero in the original */
+            value = (hi == lo) ? 0xff : (uint8_t)((255u * i - 255u * lo) / (hi - lo));
+        } else {
+            value = 0xff;
+        }
+        G.fog_table[i] = (GLfloat)value;
+    }
+}
+
+static void apply_fog_state(void) {
+    DWORD colour;
+
+    if (!G.state[D3DRENDERSTATE_FOGENABLE]) {
+        p_glUniform1i(G.u_fog, 0);
+        return;
+    }
+    if (!G.fog_table_valid || G.fog_start != G.state[D3DRENDERSTATE_FOGTABLESTART] || G.fog_end != G.state[D3DRENDERSTATE_FOGTABLEEND]) {
+        G.fog_start = G.state[D3DRENDERSTATE_FOGTABLESTART];
+        G.fog_end = G.state[D3DRENDERSTATE_FOGTABLEEND];
+        build_fog_table(G.fog_start, G.fog_end);
+        G.fog_table_valid = 1;
+    }
+    colour = G.state[D3DRENDERSTATE_FOGCOLOR];
+    p_glUniform1i(G.u_fog, 1);
+    p_glUniform3f(G.u_fog_colour, (GLfloat)((colour >> 16) & 0xff) / 255.f, (GLfloat)((colour >> 8) & 0xff) / 255.f, (GLfloat)(colour & 0xff) / 255.f);
+    p_glUniform1fv(G.u_fog_table, 64, G.fog_table);
+}
+
 static void apply_render_state(void) {
     d3dgl_object* texture;
     DWORD handle;
@@ -1540,6 +1633,7 @@ static void apply_render_state(void) {
     p_glUniform1i(G.u_textured, textured);
     p_glUniform1i(G.u_keyed, keyed);
     p_glUniform1i(G.u_blendmode, (GLint)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND]);
+    apply_fog_state();
 }
 
 static void put_vertex(tGLVertex* out, const D3DTLVERTEX* in) {

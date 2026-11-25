@@ -58,6 +58,26 @@ void C2_HOOK_CDECL FUN_10005e30(br_primitive_state_d3d* self, br_uint_32 flags_c
 
     gCount_queued_render_states = 0;
     gINT_1001bba4 = 0;
+#if !defined(REC2_MATCHING) && !defined(_WIN32)
+    /* Port extension, not in d3d.bdd: the original D3D driver never draws fog. CARMA2_HW.EXE loads 3DFX_WIN
+     * (3dfx_win.bdd, Glide) unless started with -D3D, and that driver draws the material fog as Glide table fog
+     * (0x10001100). Pass the primitive state's fog on; d3dgl.c builds the same table. */
+    if (self->prim.fog_type != BRT_NONE) {
+        union {
+            float f;
+            DWORD d;
+        } fog_value;
+
+        QUEUE_RENDER_STATE(D3DRENDERSTATE_FOGENABLE, 1);
+        QUEUE_RENDER_STATE(D3DRENDERSTATE_FOGCOLOR, self->prim.fog_colour);
+        fog_value.f = self->prim.fog_min;
+        QUEUE_RENDER_STATE(D3DRENDERSTATE_FOGTABLESTART, fog_value.d);
+        fog_value.f = self->prim.fog_max;
+        QUEUE_RENDER_STATE(D3DRENDERSTATE_FOGTABLEEND, fog_value.d);
+    } else {
+        QUEUE_RENDER_STATE(D3DRENDERSTATE_FOGENABLE, 0);
+    }
+#endif
     if (flags_cmp & 0x400) {
         if (!(self->prim.flags & 2) && ((self->prim.flags & 0x80) || (self->prim.colour_map != NULL && self->prim.colour_map->buffer.blended))) {
             if (self->prim.flags & 0x200) {
