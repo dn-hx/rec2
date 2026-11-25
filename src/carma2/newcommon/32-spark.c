@@ -13,6 +13,7 @@
 #include "10-loading2.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include "00-car.h"
 #include "09-funks.h"
@@ -710,6 +711,27 @@ void C2_HOOK_FASTCALL CreateSparks(const br_vector3* pPosition, br_vector3* pVel
     int spark_count;
 
     force_length = (br_scalar)sqrt((double)(pForce->v[0] * pForce->v[0] + pForce->v[2] * pForce->v[2] + pForce->v[1] * pForce->v[1]));
+#ifndef REC2_MATCHING
+    {
+        /* Test aid: REC2_PHYS_LOG=1 logs each car/wall spark burst. push=+ means the contact force
+         * points from the contact towards the car centre (expected); dist is contact-to-centre distance. */
+        static int log_sparks = -1;
+        if (log_sparks < 0) {
+            log_sparks = getenv("REC2_PHYS_LOG") != NULL;
+        }
+        if (log_sparks && pCar != NULL && pCar->car_master_actor != NULL && force_length > 0.f) {
+            br_vector3 to_car;
+            float dist;
+            BrVector3Sub(&to_car, &pCar->car_master_actor->t.t.translate.t, pPosition);
+            dist = BrVector3Length(&to_car);
+            fprintf(stderr, "SPARK car=%s pos=(%.2f %.2f %.2f) normal=(%.2f %.2f %.2f) |F|=%.2f strength=%.2f v=(%.2f %.2f %.2f) dist=%.2f push=%c\n",
+                pCar->driver_name, pPosition->v[0], pPosition->v[1], pPosition->v[2],
+                pForce->v[0] / force_length, pForce->v[1] / force_length, pForce->v[2] / force_length, force_length, pStrength,
+                pVelocity->v[0], pVelocity->v[1], pVelocity->v[2], dist,
+                (to_car.v[0] * pForce->v[0] + to_car.v[1] * pForce->v[1] + to_car.v[2] * pForce->v[2]) >= 0.f ? '+' : '-');
+        }
+    }
+#endif
     force_normal.v[0] = pForce->v[0] / force_length;
     force_normal.v[1] = pForce->v[1] / force_length;
     force_normal.v[2] = pForce->v[2] / force_length;

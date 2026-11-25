@@ -1491,6 +1491,212 @@ extern tS3_outlet* gCar_outlet;
 
 // (reference only)
 // FUNCTION: CARMA2_HW 0x00443e80
+#ifndef REC2_MATCHING
+/*
+ * Test aid (non-matching builds only): REC2_AUTOPILOT=1 drives the player car along the AI path
+ * network. Each frame it finds the nearest path section, walks a look-ahead distance along the
+ * path (choosing the best-aligned section at junctions) and steers/throttles towards that point.
+ * When the car is stuck it reverses for a moment; if it has not moved 1.5 units away from one spot for
+ * 10 seconds, it recovers the car (as the recover key does). REC2_AUTOPILOT_LOG=1 prints its state once a second.
+ */
+#include <math.h>
+#include <stdlib.h>
+extern tS16 C2_HOOK_FASTCALL FindNearestPathSection(br_vector3* pActor_coords, br_vector3* pPath_direction, br_vector3* pIntersect, br_scalar* pDistance);
+
+static int gAutopilot = -1;
+static int gAutopilot_log;
+static tU32 gAutopilot_slow_since;
+static tU32 gAutopilot_reverse_until;
+static tU32 gAutopilot_last_log;
+static tU32 gAutopilot_anchor_time;
+static br_vector3 gAutopilot_anchor_pos;
+
+static int AutopilotNextSection(int pSection, int pEnd_node, const br_vector3* pIn_dir) {
+    const tPath_node* node;
+    int i;
+    int best;
+    float best_dot;
+
+    node = &gProgram_state.AI_vehicles.path_nodes[pEnd_node];
+    best = -1;
+    best_dot = -2.f;
+    for (i = 0; i < node->number_of_sections; i++) {
+        int s = node->sections[i];
+        const tPath_section* sec = &gProgram_state.AI_vehicles.path_sections[s];
+        int other;
+        br_vector3 d;
+        float len;
+        float dot;
+
+        if (s == pSection) {
+            continue;
+        }
+        if (sec->node_indices[0] == pEnd_node) {
+            other = sec->node_indices[1];
+        } else {
+            if (sec->one_way) {
+                continue;
+            }
+            other = sec->node_indices[0];
+        }
+        BrVector3Sub(&d, &gProgram_state.AI_vehicles.path_nodes[other].pos, &node->pos);
+        d.v[1] = 0.f;
+        len = BrVector3Length(&d);
+        if (len < 1e-4f) {
+            continue;
+        }
+        dot = (d.v[0] * pIn_dir->v[0] + d.v[2] * pIn_dir->v[2]) / len;
+        if (dot > best_dot) {
+            best_dot = dot;
+            best = s;
+        }
+    }
+    return best;
+}
+
+static void Autopilot(tCar_spec* pCar, tCar_controls* pKeys) {
+    br_vector3 pos;
+    br_vector3 heading;
+    br_vector3 path_dir;
+    br_vector3 point;
+    br_vector3 target;
+    br_vector3 to_target;
+    br_scalar distance;
+    float speed;
+    float remaining;
+    float cross;
+    float dot;
+    float angle;
+    int section;
+    int end_node;
+    int hops;
+    tU32 now;
+
+    if (gAutopilot < 0) {
+        gAutopilot = getenv("REC2_AUTOPILOT") != NULL;
+        gAutopilot_log = getenv("REC2_AUTOPILOT_LOG") != NULL;
+    }
+    if (!gAutopilot || gProgram_state.AI_vehicles.number_of_path_sections <= 0
+            || pCar->car_master_actor == NULL || pCar->collision_info == NULL) {
+        return;
+    }
+    now = PDGetTotalTime();
+    pos = pCar->car_master_actor->t.t.translate.t;
+    heading.v[0] = -pCar->car_master_actor->t.t.mat.m[2][0];
+    heading.v[1] = 0.f;
+    heading.v[2] = -pCar->car_master_actor->t.t.mat.m[2][2];
+    speed = BrVector3Length(&pCar->collision_info->v);
+
+    section = FindNearestPathSection(&pos, &path_dir, &point, &distance);
+    if (section < 0) {
+        return;
+    }
+    /* travel along the section in the direction the car is facing (one-way sections only forwards) */
+    if (path_dir.v[0] * heading.v[0] + path_dir.v[2] * heading.v[2] >= 0.f
+            || gProgram_state.AI_vehicles.path_sections[section].one_way) {
+        end_node = gProgram_state.AI_vehicles.path_sections[section].node_indices[1];
+    } else {
+        end_node = gProgram_state.AI_vehicles.path_sections[section].node_indices[0];
+        BrVector3Negate(&path_dir, &path_dir);
+    }
+    /* walk the look-ahead distance along the path */
+    remaining = 1.5f + speed * 8.f;
+    if (remaining > 8.f) {
+        remaining = 8.f;
+    }
+    target = point;
+    for (hops = 0; hops < 8; hops++) {
+        br_vector3 seg;
+        float seg_len;
+        const br_vector3* end_pos = &gProgram_state.AI_vehicles.path_nodes[end_node].pos;
+        int next;
+
+        BrVector3Sub(&seg, end_pos, &target);
+        seg_len = BrVector3Length(&seg);
+        if (seg_len >= remaining) {
+            BrVector3Scale(&seg, &seg, remaining / seg_len);
+            BrVector3Accumulate(&target, &seg);
+            break;
+        }
+        remaining -= seg_len;
+        target = *end_pos;
+        if (seg_len > 1e-4f) {
+            BrVector3Scale(&path_dir, &seg, 1.f / seg_len);
+        }
+        next = AutopilotNextSection(section, end_node, &path_dir);
+        if (next < 0) {
+            break;
+        }
+        end_node = gProgram_state.AI_vehicles.path_sections[next].node_indices[0] == end_node
+            ? gProgram_state.AI_vehicles.path_sections[next].node_indices[1]
+            : gProgram_state.AI_vehicles.path_sections[next].node_indices[0];
+        section = next;
+    }
+
+    BrVector3Sub(&to_target, &target, &pos);
+    cross = heading.v[0] * to_target.v[2] - heading.v[2] * to_target.v[0];
+    dot = heading.v[0] * to_target.v[0] + heading.v[2] * to_target.v[2];
+    angle = (float)atan2(cross, dot); /* > 0: target is to the right */
+
+    pKeys->left = 0;
+    pKeys->right = 0;
+    pKeys->acc = 0;
+    pKeys->dec = 0;
+    if (now < gAutopilot_reverse_until) {
+        /* reversing out of a wall: opposite lock */
+        pKeys->dec = 1;
+        pKeys->left = angle > 0.f;
+        pKeys->right = angle <= 0.f;
+    } else {
+        if (angle > 0.06f) {
+            pKeys->right = 1;
+        } else if (angle < -0.06f) {
+            pKeys->left = 1;
+        }
+        if (fabs(angle) > 1.2f && speed > 0.15f) {
+            pKeys->dec = 1;
+        } else {
+            pKeys->acc = 1;
+        }
+        if (speed < 0.02f && !gWait_for_it && gCountdown == 0) {
+            if (gAutopilot_slow_since == 0) {
+                gAutopilot_slow_since = now;
+            } else if (now - gAutopilot_slow_since > 2000) {
+                gAutopilot_reverse_until = now + 1500;
+                gAutopilot_slow_since = 0;
+            }
+        } else {
+            gAutopilot_slow_since = 0;
+        }
+    }
+    if (gWait_for_it || pCar->knackered) {
+        pKeys->acc = 0;
+        pKeys->dec = 0;
+    }
+    /* no progress for 10 s (countdown excluded): recover the car */
+    if (gWait_for_it || gCountdown != 0 || gAutopilot_anchor_time == 0
+            || (pos.v[0] - gAutopilot_anchor_pos.v[0]) * (pos.v[0] - gAutopilot_anchor_pos.v[0])
+                + (pos.v[1] - gAutopilot_anchor_pos.v[1]) * (pos.v[1] - gAutopilot_anchor_pos.v[1])
+                + (pos.v[2] - gAutopilot_anchor_pos.v[2]) * (pos.v[2] - gAutopilot_anchor_pos.v[2]) > 1.5f * 1.5f) {
+        gAutopilot_anchor_pos = pos;
+        gAutopilot_anchor_time = now;
+    } else if (now - gAutopilot_anchor_time > 10000) {
+        fprintf(stderr, "AUTOPILOT t=%u no progress for 10 s at (%.2f %.2f %.2f), recovering\n", now, pos.v[0], pos.v[1], pos.v[2]);
+        SetRecovery();
+        gAutopilot_anchor_time = 0;
+        gAutopilot_reverse_until = 0;
+        gAutopilot_slow_since = 0;
+    }
+    if (gAutopilot_log && now - gAutopilot_last_log > 1000) {
+        gAutopilot_last_log = now;
+        fprintf(stderr, "AUTOPILOT t=%u pos=(%.2f %.2f %.2f) section=%d off=%.2f speed=%.3f angle=%.2f keys=%c%c%c%c%s\n",
+            now, pos.v[0], pos.v[1], pos.v[2], section, distance, speed, angle,
+            pKeys->acc ? 'A' : '-', pKeys->dec ? 'B' : '-', pKeys->left ? 'L' : '-', pKeys->right ? 'R' : '-',
+            now < gAutopilot_reverse_until ? " reversing" : "");
+    }
+}
+#endif
+
 void C2_HOOK_FASTCALL PollCarControls(void) {
     tCar_controls keys;
     tJoystick joystick;
@@ -1636,6 +1842,9 @@ void C2_HOOK_FASTCALL PollCarControls(void) {
             keys.horn = 1;
         }
     }
+#ifndef REC2_MATCHING
+    Autopilot(c, &keys);
+#endif
     c->keys = keys;
     c->joystick = joystick;
 }

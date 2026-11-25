@@ -19,6 +19,7 @@
 #include "23-piping.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "01-network.h"
@@ -1466,6 +1467,63 @@ extern int gSkid_tag[2];
    operand order of other functions (0x431310 was 97.69% while they sat here). */
 
 // PARTIAL 90.16%: list copy emits memcpy rep movsb tail instead of rep movsd; minor register allocation
+#ifndef REC2_MATCHING
+/*
+ * Test aid (non-matching builds only): REC2_PHYS_LOG=1 logs per-car physics anomalies after each
+ * physics step: a large velocity change in one frame, an upward launch, fast spinning, or a
+ * non-finite position/velocity. Each line has the car, its position, velocity before/after and omega.
+ */
+static void PhysicsAnomalyLog(tU32 pTime, tU32 pFrame_period) {
+    static int enabled = -1;
+    static tCar_spec* cars[64];
+    static br_vector3 prev_v[64];
+    int i;
+
+    if (enabled < 0) {
+        enabled = getenv("REC2_PHYS_LOG") != NULL;
+    }
+    if (!enabled) {
+        return;
+    }
+    for (i = 0; i < gNum_cars_and_non_cars && i < 64; i++) {
+        tCar_spec* car = gActive_car_list[i];
+        const tPhysics_object* o;
+        br_vector3 dv;
+        float dv_len;
+        float w;
+        int finite;
+        int index;
+
+        if (car == NULL || car->driver <= 5 || car->collision_info == NULL || car->car_master_actor == NULL) {
+            continue;
+        }
+        o = car->collision_info;
+        index = i;
+        if (cars[index] != car) {
+            cars[index] = car;
+            prev_v[index] = o->v;
+            continue;
+        }
+        BrVector3Sub(&dv, &o->v, &prev_v[index]);
+        dv_len = BrVector3Length(&dv);
+        w = BrVector3Length(&o->omega);
+        finite = isfinite(o->v.v[0]) && isfinite(o->v.v[1]) && isfinite(o->v.v[2])
+            && isfinite(car->car_master_actor->t.t.translate.t.v[0])
+            && isfinite(car->car_master_actor->t.t.translate.t.v[1])
+            && isfinite(car->car_master_actor->t.t.translate.t.v[2]);
+        if (!finite || dv_len > 3.f || dv.v[1] > 1.5f || w > 12.f) {
+            fprintf(stderr, "PHYS t=%u dt=%u car=%s%s obj=%p pos=(%.2f %.2f %.2f) v_prev=(%.2f %.2f %.2f) v=(%.2f %.2f %.2f) dv=%.2f dvy=%.2f omega=(%.2f %.2f %.2f)%s%s%s%s\n",
+                pTime, pFrame_period, car->driver_name, car->driver == eDriver_local_human ? "[player]" : "", (void*)o,
+                car->car_master_actor->t.t.translate.t.v[0], car->car_master_actor->t.t.translate.t.v[1], car->car_master_actor->t.t.translate.t.v[2],
+                prev_v[index].v[0], prev_v[index].v[1], prev_v[index].v[2], o->v.v[0], o->v.v[1], o->v.v[2], dv_len, dv.v[1],
+                o->omega.v[0], o->omega.v[1], o->omega.v[2],
+                !finite ? " NONFINITE" : "", dv_len > 3.f ? " JUMP" : "", dv.v[1] > 1.5f ? " LAUNCH" : "", w > 12.f ? " SPIN" : "");
+        }
+        prev_v[index] = o->v;
+    }
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x00416340
 void C2_HOOK_FASTCALL ApplyPhysicsToCars(tU32 pLast_tick_time, tU32 pFrame_period) {
     int i;
@@ -1515,6 +1573,9 @@ void C2_HOOK_FASTCALL ApplyPhysicsToCars(tU32 pLast_tick_time, tU32 pFrame_perio
         }
     }
     PHILDoPhysics(&gCar_physics_callbacks, pLast_tick_time, pFrame_period);
+#ifndef REC2_MATCHING
+    PhysicsAnomalyLog(pLast_tick_time, pFrame_period);
+#endif
     if (TimeToSendData()) {
         SendCarData(gPHIL_last_physics_tick);
         SendMines(gPHIL_last_physics_tick);
