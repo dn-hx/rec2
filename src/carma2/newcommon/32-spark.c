@@ -3619,15 +3619,16 @@ void C2_HOOK_FASTCALL InitReplaySplashes(void) {
             if (object->water_d != 10000.0f) {
                 void* replay_object;
                 tU8 splash_type;
-                tCollision_info_owner* owner;
+                tCar_spec* owner;
 
                 replay_object = NULL;
                 if (PHILGetObjectProperty(object, 6) != gFLOAT_0058b008) {
                     replay_object = object;
                     splash_type = 0xff;
                 } else if (object != NULL && object->owner != NULL && object->flags_0x238 == 1) {
-                    owner = (tCollision_info_owner*)object->owner;
-                    if (owner == NULL || *(int*)&owner->field_0x0c <= 5) {
+                    /* flags_0x238 == 1: the owner is a car; original 0x4ff0a2 compares [owner+0xc] = tCar_spec driver */
+                    owner = (tCar_spec*)object->owner;
+                    if (owner == NULL || (int)owner->driver <= 5) {
                         replay_object = object->actor;
                         splash_type = 1;
                     }

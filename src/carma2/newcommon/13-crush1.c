@@ -4602,7 +4602,8 @@ void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
     shell = (br_actor*)model_actor->user;
     if (shell != NULL) {
         shell = shell->children;
-        if (shell != NULL && *(void**)((tU8*)shell + 0x34) != NULL) {
+        /* original 0x431783: mov ecx,[eax+0x34] = br_actor t.t.mat.m[0][2] tested as a 32-bit int (a byte offset is wrong on LP64) */
+        if (shell != NULL && *(tU32*)&shell->t.t.mat.m[0][2] != 0) {
             rnd = shell->render_style;
             found = 0;
             for (i = 0; i < 10; i++) {
