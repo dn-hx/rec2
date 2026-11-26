@@ -127,8 +127,12 @@ int gInventory_cycling;
 // GLOBAL: CARMA2_HW 0x006a0954
 tU32 gInventory_timeout;
 
+/* initialized, with gFizzle_in right after it, as in the original (PowerupCancel loop-end compare 0x006a0ac0) */
 // GLOBAL: CARMA2_HW 0x006a0a70
-int gInventory[20];
+int gInventory[20] = { 0 };
+
+// GLOBAL: CARMA2_HW 0x006a0ac0
+br_pixelmap* gFizzle_in[3] = { 0 };
 
 // GLOBAL: CARMA2_HW 0x006a0a6c
 int gINT_006a0a6c;
@@ -141,9 +145,6 @@ br_model* gModel_powerup_power;
 
 // GLOBAL: CARMA2_HW 0x006a0ae8
 br_model* gModel_powerup_offence;
-
-// GLOBAL: CARMA2_HW 0x006a0ac0
-br_pixelmap* gFizzle_in[3];
 
 // GLOBAL: CARMA2_HW 0x006a0950
 int gFizzle_height;
@@ -5289,15 +5290,16 @@ extern tS3_outlet* gCar_outlet;
 // GLOBAL: CARMA2_HW 0x006a0a68
 int gPissed_next_time;
 
+/* initialized, with gPissed_flicker_limit right after it (SetPissed/PissedEffect loop end) */
 // GLOBAL: CARMA2_HW 0x00705c14
-float gPissed_flicker_frames[3];
+float gPissed_flicker_frames[3] = { 0 };
 
 /* In the original image these sat 12 floats before / after gPissed_flicker_frames and were reached as p[-12] / p[12]. */
 static float gPissed_flicker_amplitude;
 static float gPissed_flicker_phase;
 
 // GLOBAL: CARMA2_HW 0x00705c20
-float gPissed_flicker_limit;
+float gPissed_flicker_limit = 0.f;
 
 // GLOBAL: CARMA2_HW 0x00705c74
 float gPissed_hold_time;
