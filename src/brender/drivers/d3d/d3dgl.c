@@ -552,7 +552,17 @@ static uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
 
 /* ---- Framebuffer synchronisation ---- */
 
+#ifdef __SWITCH__
+/* Temporary frame-rate profiling (logged to rec2_log.txt every 5 s). */
+extern unsigned gDprintf_count;
+static Uint64 g_prof_upload, g_prof_readback, g_prof_flip, g_prof_start;
+static unsigned g_prof_frames, g_prof_uploads, g_prof_readbacks;
+#endif
+
 static void upload_shadow(void) {
+#ifdef __SWITCH__
+    Uint64 prof_t0 = SDL_GetPerformanceCounter();
+#endif
     int i;
     uint8_t* rgba;
 
@@ -572,9 +582,16 @@ static void upload_shadow(void) {
     p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     free(rgba);
     G.gpu_stale = 0;
+#ifdef __SWITCH__
+    g_prof_upload += SDL_GetPerformanceCounter() - prof_t0;
+    g_prof_uploads++;
+#endif
 }
 
 static void read_back_shadow(void) {
+#ifdef __SWITCH__
+    Uint64 prof_t0 = SDL_GetPerformanceCounter();
+#endif
     int i;
     uint8_t* rgba;
 
@@ -590,6 +607,10 @@ static void read_back_shadow(void) {
     }
     free(rgba);
     G.shadow_valid = 1;
+#ifdef __SWITCH__
+    g_prof_readback += SDL_GetPerformanceCounter() - prof_t0;
+    g_prof_readbacks++;
+#endif
 }
 
 /* The framebuffer must be current before 3D drawing */
@@ -1281,6 +1302,10 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     int view_width;
     int view_height;
 
+#ifdef __SWITCH__
+    Uint64 prof_t0 = SDL_GetPerformanceCounter();
+#endif
+
     (void)surface;
     (void)override_surface;
     (void)flags;
@@ -1314,6 +1339,29 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     p_glBindVertexArray(G.vao);
     p_glDrawArrays(GL_TRIANGLES, 0, 3);
     SDL_GL_SwapWindow(G.window);
+#ifdef __SWITCH__
+    {
+        Uint64 now = SDL_GetPerformanceCounter();
+        double freq = (double)SDL_GetPerformanceFrequency();
+
+        g_prof_flip += now - prof_t0;
+        g_prof_frames++;
+        if (g_prof_start == 0) {
+            g_prof_start = now;
+        } else if ((double)(now - g_prof_start) / freq >= 5.0) {
+            double secs = (double)(now - g_prof_start) / freq;
+
+            fprintf(stderr, "PROF: %.1f fps | per frame ms: flip %.1f, upload %.1f (%u/frame x%.1f), readback %.1f (%.1f/frame) | dr_dprintf calls %u\n",
+                g_prof_frames / secs, 1000.0 * g_prof_flip / freq / g_prof_frames,
+                1000.0 * g_prof_upload / freq / g_prof_frames, g_prof_uploads, (double)g_prof_uploads / g_prof_frames,
+                1000.0 * g_prof_readback / freq / g_prof_frames, (double)g_prof_readbacks / g_prof_frames, gDprintf_count);
+            g_prof_start = now;
+            g_prof_frames = g_prof_uploads = g_prof_readbacks = 0;
+            g_prof_flip = g_prof_upload = g_prof_readback = 0;
+            gDprintf_count = 0;
+        }
+    }
+#endif
     return DD_OK;
 }
 

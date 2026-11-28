@@ -288,6 +288,9 @@ void C2_HOOK_FASTCALL OpenDiagnostics(void) {
 // Renamed from dprintf to avoid collisions to stdio
 // This function is stripped from the retail binary, we've guessed at the implementation
 // FUNCTION: CARMA2_HW 0x0044c590
+#ifdef __SWITCH__
+unsigned gDprintf_count;
+#endif
 void C2_HOOK_CDECL dr_dprintf(const char* fmt_string, ...) {
     va_list args;
     tU32 the_time;
@@ -298,6 +301,7 @@ void C2_HOOK_CDECL dr_dprintf(const char* fmt_string, ...) {
     }
     the_time = PDGetTotalTime();
 #ifdef __SWITCH__
+    gDprintf_count++;
     /* Mirror the diagnostics into the stderr log (rec2_log.txt); also covers a failed DIAGNOST.TXT open. */
     fprintf(stderr, "%7d.%03d: ", the_time / 1000, the_time % 1000);
     va_start(args, fmt_string);
