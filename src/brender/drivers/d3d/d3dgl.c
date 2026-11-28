@@ -555,7 +555,8 @@ static uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
 #ifdef __SWITCH__
 /* Temporary frame-rate profiling (logged to rec2_log.txt every 5 s). */
 extern unsigned gDprintf_count;
-static Uint64 g_prof_upload, g_prof_readback, g_prof_flip, g_prof_start;
+static Uint64 g_prof_upload, g_prof_readback, g_prof_flip, g_prof_start, g_prof_draw, g_prof_state, g_prof_blt, g_prof_clear;
+static unsigned g_prof_draws, g_prof_blts;
 static unsigned g_prof_frames, g_prof_uploads, g_prof_readbacks;
 #endif
 
@@ -992,7 +993,7 @@ HRESULT d3dgl_surf_Unlock(d3dgl_object* surface, LPVOID rect) {
     return DD_OK;
 }
 
-HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
+static HRESULT d3dgl_surf_Blt_impl(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
     d3dgl_object* target = surface;
     DWORD y;
     DWORD x;
@@ -1042,6 +1043,18 @@ HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFA
         target->gl_dirty = 1;
     }
     return DD_OK;
+}
+
+HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
+#ifdef __SWITCH__
+    Uint64 t0 = SDL_GetPerformanceCounter();
+    HRESULT r = d3dgl_surf_Blt_impl(surface, dst_rect, src, src_rect, flags, fx);
+
+    g_prof_blt += SDL_GetPerformanceCounter() - t0; g_prof_blts++;
+    return r;
+#else
+    return d3dgl_surf_Blt_impl(surface, dst_rect, src, src_rect, flags, fx);
+#endif
 }
 
 HRESULT d3dgl_surf_SetColorKey(d3dgl_object* surface, DWORD flags, LPDDCOLORKEY key) {
@@ -1351,13 +1364,17 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
         } else if ((double)(now - g_prof_start) / freq >= 5.0) {
             double secs = (double)(now - g_prof_start) / freq;
 
-            fprintf(stderr, "PROF: %.1f fps | per frame ms: flip %.1f, upload %.1f (%u/frame x%.1f), readback %.1f (%.1f/frame) | dr_dprintf calls %u\n",
-                g_prof_frames / secs, 1000.0 * g_prof_flip / freq / g_prof_frames,
+            fprintf(stderr, "PROF: %.1f fps | draw %.1f (%.0f calls), state %.1f, blt %.1f (%.1f), clear %.1f | flip %.1f, upload %.1f (%u/frame x%.1f), readback %.1f (%.1f/frame) | dr_dprintf calls %u\n",
+                g_prof_frames / secs, 1000.0 * g_prof_draw / freq / g_prof_frames, (double)g_prof_draws / g_prof_frames,
+                1000.0 * g_prof_state / freq / g_prof_frames, 1000.0 * g_prof_blt / freq / g_prof_frames, (double)g_prof_blts / g_prof_frames,
+                1000.0 * g_prof_clear / freq / g_prof_frames, 1000.0 * g_prof_flip / freq / g_prof_frames,
                 1000.0 * g_prof_upload / freq / g_prof_frames, g_prof_uploads, (double)g_prof_uploads / g_prof_frames,
                 1000.0 * g_prof_readback / freq / g_prof_frames, (double)g_prof_readbacks / g_prof_frames, gDprintf_count);
             g_prof_start = now;
             g_prof_frames = g_prof_uploads = g_prof_readbacks = 0;
             g_prof_flip = g_prof_upload = g_prof_readback = 0;
+            g_prof_draw = g_prof_state = g_prof_blt = g_prof_clear = 0;
+            g_prof_draws = g_prof_blts = 0;
             gDprintf_count = 0;
         }
     }
@@ -1504,12 +1521,24 @@ HRESULT d3dgl_dev_EnumTextureFormats(d3dgl_object* device, LPD3DENUMTEXTUREFORMA
     return D3D_OK;
 }
 
-HRESULT d3dgl_dev_SetRenderState(d3dgl_object* device, D3DRENDERSTATETYPE type, DWORD value) {
+static HRESULT d3dgl_dev_SetRenderState_impl(d3dgl_object* device, D3DRENDERSTATETYPE type, DWORD value) {
     (void)device;
     if (type < 64) {
         G.state[type] = value;
     }
     return D3D_OK;
+}
+
+HRESULT d3dgl_dev_SetRenderState(d3dgl_object* device, D3DRENDERSTATETYPE type, DWORD value) {
+#ifdef __SWITCH__
+    Uint64 t0 = SDL_GetPerformanceCounter();
+    HRESULT r = d3dgl_dev_SetRenderState_impl(device, type, value);
+
+    g_prof_state += SDL_GetPerformanceCounter() - t0;
+    return r;
+#else
+    return d3dgl_dev_SetRenderState_impl(device, type, value);
+#endif
 }
 
 static GLenum blend_factor(DWORD d3d_value, GLenum fallback) {
@@ -1707,7 +1736,7 @@ static int trace_draws(void) {
     return enabled || gRec2_trace_frame >= 0;
 }
 
-HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
+static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
     const D3DTLVERTEX* v = vertices;
     DWORD i;
     int out_count = 0;
@@ -1838,6 +1867,18 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
     return D3D_OK;
 }
 
+HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
+#ifdef __SWITCH__
+    Uint64 t0 = SDL_GetPerformanceCounter();
+    HRESULT r = d3dgl_dev_DrawIndexedPrimitive_impl(device, type, vertex_type, vertices, vertex_count, indices, index_count, flags);
+
+    g_prof_draw += SDL_GetPerformanceCounter() - t0; g_prof_draws++;
+    return r;
+#else
+    return d3dgl_dev_DrawIndexedPrimitive_impl(device, type, vertex_type, vertices, vertex_count, indices, index_count, flags);
+#endif
+}
+
 /* ---- IDirect3DViewport2 ---- */
 
 HRESULT d3dgl_vp_SetViewport(d3dgl_object* viewport, LPD3DVIEWPORT desc) {
@@ -1852,7 +1893,7 @@ HRESULT d3dgl_vp_SetBackground(d3dgl_object* viewport, D3DMATERIALHANDLE materia
     return D3D_OK;
 }
 
-HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
+static HRESULT d3dgl_vp_Clear_impl(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
     d3dgl_object* material;
     DWORD i;
     GLbitfield mask = 0;
@@ -1902,6 +1943,18 @@ HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWO
         G.shadow_valid = 0;
     }
     return D3D_OK;
+}
+
+HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
+#ifdef __SWITCH__
+    Uint64 t0 = SDL_GetPerformanceCounter();
+    HRESULT r = d3dgl_vp_Clear_impl(viewport, count, rects, flags);
+
+    g_prof_clear += SDL_GetPerformanceCounter() - t0;
+    return r;
+#else
+    return d3dgl_vp_Clear_impl(viewport, count, rects, flags);
+#endif
 }
 
 /* ---- IDirect3DMaterial2 ---- */
