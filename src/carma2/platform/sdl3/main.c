@@ -41,6 +41,35 @@ static bool SwitchParentalControlsAllow(void) {
     return allowed;
 }
 
+/*
+ * Homebrew starts at the console's default clocks (CPU 1020 MHz); the game's physics and software 2D drawing are
+ * CPU bound. Raise the CPU to 1785 MHz and the GPU to 768 MHz. The sessions stay open until the process exits.
+ */
+static ClkrstSession gSwitch_cpu_clk;
+static ClkrstSession gSwitch_gpu_clk;
+
+static void SwitchRaiseClocks(void) {
+    u32 hz = 0;
+
+    if (hosversionAtLeast(8, 0, 0)) {
+        if (R_SUCCEEDED(clkrstInitialize())) {
+            if (R_SUCCEEDED(clkrstOpenSession(&gSwitch_cpu_clk, PcvModuleId_CpuBus, 3))) {
+                clkrstSetClockRate(&gSwitch_cpu_clk, 1785000000);
+                clkrstGetClockRate(&gSwitch_cpu_clk, &hz);
+                fprintf(stderr, "rec2: CPU clock %u Hz\n", hz);
+            }
+            if (R_SUCCEEDED(clkrstOpenSession(&gSwitch_gpu_clk, PcvModuleId_GPU, 3))) {
+                clkrstSetClockRate(&gSwitch_gpu_clk, 768000000);
+                clkrstGetClockRate(&gSwitch_gpu_clk, &hz);
+                fprintf(stderr, "rec2: GPU clock %u Hz\n", hz);
+            }
+        }
+    } else if (R_SUCCEEDED(pcvInitialize())) {
+        pcvSetClockRate(PcvModule_CpuBus, 1785000000);
+        pcvSetClockRate(PcvModule_GPU, 768000000);
+    }
+}
+
 static void SwitchShowParentalBlock(void) {
     PadState pad;
     u64 start;
@@ -93,6 +122,7 @@ int main(int argc, char *argv[]) {
     SDL_SetLogOutputFunction(SwitchLogOutput, NULL);
     SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
     SW_MARK("main: started, log open");
+    SwitchRaiseClocks();
 #endif
     gAFE = 0;
     SetDefaultPedFolderNames();
