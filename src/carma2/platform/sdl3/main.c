@@ -5,6 +5,14 @@
 #include <stdio.h>
 #include <unistd.h>
 #define REC2_SWITCH_DIR "sdmc:/switch/rec2"
+#define SW_MARK(msg) fprintf(stderr, "rec2: %s\n", msg)
+
+static void SwitchLogOutput(void *userdata, int category, SDL_LogPriority priority, const char *message) {
+    (void)userdata;
+    fprintf(stderr, "sdl[%d/%d]: %s\n", category, (int)priority, message);
+}
+#else
+#define SW_MARK(msg) ((void)0)
 #endif
 
 #include "sdl3.h"
@@ -26,6 +34,10 @@ int main(int argc, char *argv[]) {
     }
     freopen(REC2_SWITCH_DIR "/rec2_log.txt", "w", stderr);
     setvbuf(stderr, NULL, _IONBF, 0);
+    stdout = stderr;
+    SDL_SetLogOutputFunction(SwitchLogOutput, NULL);
+    SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
+    SW_MARK("main: started, log open");
 #endif
     gAFE = 0;
     SetDefaultPedFolderNames();
@@ -47,6 +59,7 @@ int main(int argc, char *argv[]) {
             return 1;
         }
     }
+    SW_MARK("main: arguments parsed");
     path = SDL_GetCurrentDirectory();
     if (path == NULL) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_GetCurrentDirectory() failed (%s)", SDL_GetError());
@@ -62,6 +75,7 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    SW_MARK("main: SDL_Init ok");
     g_PerformanceFrequency = SDL_GetPerformanceFrequency();
 
     /* The D3D driver renders through OpenGL 3.2 core, which is also what macOS offers. */
@@ -77,10 +91,12 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     gHWnd = g_SDL_Window;
+    SW_MARK("main: window created, entering GameMain");
 
     const char* args[] = { "rec2", NULL };
 
     GameMain(1, args);
+    SW_MARK("main: GameMain returned");
 
     SDL_Quit();
     return 0;
