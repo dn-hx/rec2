@@ -1,6 +1,12 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#ifdef SDL_PLATFORM_SWITCH
+#include <stdio.h>
+#include <unistd.h>
+#define REC2_SWITCH_DIR "sdmc:/switch/rec2"
+#endif
+
 #include "sdl3.h"
 #include "sdl3_platform.h"
 
@@ -13,6 +19,14 @@ int main(int argc, char *argv[]) {
     int i;
     char *path;
 
+#ifdef SDL_PLATFORM_SWITCH
+    /* Game data (DATA/, music/, ...) lives in sdmc:/switch/rec2; keep a log next to it. */
+    if (chdir(REC2_SWITCH_DIR) != 0) {
+        return 1;
+    }
+    freopen(REC2_SWITCH_DIR "/rec2_log.txt", "w", stderr);
+    setvbuf(stderr, NULL, _IONBF, 0);
+#endif
     gAFE = 0;
     SetDefaultPedFolderNames();
     for (i = 1; i < argc; i++) {

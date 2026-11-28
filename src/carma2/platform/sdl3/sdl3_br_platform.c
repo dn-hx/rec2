@@ -6,7 +6,7 @@
 
 #ifdef SDL_PLATFORM_WINDOWS
 #include <windows.h>
-#else
+#elif !defined(SDL_PLATFORM_SWITCH)
 #include <sys/mman.h>
 #endif
 
@@ -37,6 +37,11 @@ void PDMapImageSection(void *base, size_t size, br_uint_32 flags) {
     if (VirtualProtect(base, size, new_protect, &prev_protect) == 0) {
         abort();
     }
+#elif defined(SDL_PLATFORM_SWITCH)
+    /* No mprotect on Horizon; BRender images are never loaded from files in a native build. */
+    (void)base;
+    (void)size;
+    (void)flags;
 #else
     int new_protect = 0;
     if (flags & kMemory_section_read) {

@@ -151,3 +151,9 @@ endforeach()
 register_hw_sw_target(c2_platform)
 register_hw_sw_target(c2_platform_brender)
 register_hw_sw_target(rec2)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # Homebrew package: rec2_hw.nro. Game data is read from the SD card (see sdl3/main.c).
+    nx_generate_nacp(OUTPUT rec2_hw.nacp NAME "Carmageddon 2 (rec2)" AUTHOR "rec2 developers" VERSION "0.1.0")
+    nx_create_nro(rec2_hw NACP rec2_hw.nacp)
+endif()

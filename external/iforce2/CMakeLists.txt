@@ -4,6 +4,11 @@
 #
 # Copyright 2022-2026 rec2 developers
 
-add_library(IForce2::IForce2 SHARED IMPORTED GLOBAL)
+if(CMAKE_TARGET_SUPPORTS_SHARED_LIBS)
+    add_library(IForce2::IForce2 SHARED IMPORTED GLOBAL)
+    set_property(TARGET IForce2::IForce2 PROPERTY IMPORTED_IMPLIB "${CMAKE_CURRENT_LIST_DIR}/lib/x86/iforce2.lib")
+else()
+    # No dynamic linking (e.g. Nintendo Switch): header-only stand-in, only the WIN32 platform uses the library
+    add_library(IForce2::IForce2 INTERFACE IMPORTED GLOBAL)
+endif()
 set_property(TARGET IForce2::IForce2 PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/include")
-set_property(TARGET IForce2::IForce2 PROPERTY IMPORTED_IMPLIB "${CMAKE_CURRENT_LIST_DIR}/lib/x86/iforce2.lib")

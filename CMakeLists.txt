@@ -95,6 +95,17 @@ if(NOT MSVC)
     add_compile_options(-Wno-format-overflow)
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # devkitA64's GCC (14+) rejects legacy C constructs the decompiled sources still use
+    add_compile_options(
+        -Wno-error=return-mismatch
+        -Wno-error=implicit-function-declaration
+        -Wno-error=implicit-int
+        -Wno-error=int-conversion
+        -Wno-error=incompatible-pointer-types
+    )
+endif()
+
 if(REC2_VENDORED)
     add_subdirectory(external/libtiff EXCLUDE_FROM_ALL)
     add_subdirectory(external/zlib EXCLUDE_FROM_ALL)
