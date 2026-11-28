@@ -467,7 +467,18 @@ static int C2_HOOK_FASTCALL SDL3ReadAxis(int pIndex, SDL_GamepadAxis pAxis, floa
     if (info == NULL || !SDL_GamepadHasAxis(info->gamepad, pAxis)) {
         return -1;
     }
-    value = info->axis_motions[pAxis] + 0x8000;
+    value = info->axis_motions[pAxis];
+    if (pAxis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && pAxis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+        /* Dead zone: stick drift must not count as throttle/brake (it also blocks reversing). */
+        if (value > -gJoystick_deadzone && value < gJoystick_deadzone) {
+            value = 0;
+        } else if (value > 0) {
+            value = (int)((float)(value - gJoystick_deadzone) * 32767.f / (32767.f - gJoystick_deadzone));
+        } else {
+            value = (int)((float)(value + gJoystick_deadzone) * 32768.f / (32768.f - gJoystick_deadzone));
+        }
+    }
+    value += 0x8000;
     value = (int)((float)(value - 0x7fff) * pScale + 0x7fff);
     if (value < 0) {
         value = 0;
@@ -494,6 +505,23 @@ int C2_HOOK_FASTCALL GetDirectInputJoy1X(void) {
 
         a = a <= 0.5f ? a * 0.5f : 0.25f + (a - 0.5f) * 1.5f;
         n = n < 0.f ? -a : a;
+        {
+            /* Smoothing: the steering may only move so fast, like the keyboard ramp (slower out, faster back to centre). */
+            static float steer;
+            static Uint64 steer_ticks;
+            Uint64 now = SDL_GetTicks();
+            float dt = steer_ticks == 0 ? 0.f : (float)(now - steer_ticks) / 1000.f;
+            float rate = ((n < 0.f ? -n : n) < (steer < 0.f ? -steer : steer) || n * steer < 0.f) ? 6.f : 2.5f;
+            float step = rate * (dt > 0.1f ? 0.1f : dt);
+
+            steer_ticks = now;
+            if (n > steer + step) {
+                n = steer + step;
+            } else if (n < steer - step) {
+                n = steer - step;
+            }
+            steer = n;
+        }
         value = (int)(n * 32767.f) + 0x7fff;
         if (value < 0) {
             value = 0;
