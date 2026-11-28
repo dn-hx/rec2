@@ -297,6 +297,17 @@ void C2_HOOK_CDECL dr_dprintf(const char* fmt_string, ...) {
         OpenDiagnostics();
     }
     the_time = PDGetTotalTime();
+#ifdef __SWITCH__
+    /* Mirror the diagnostics into the stderr log (rec2_log.txt); also covers a failed DIAGNOST.TXT open. */
+    fprintf(stderr, "%7d.%03d: ", the_time / 1000, the_time % 1000);
+    va_start(args, fmt_string);
+    vfprintf(stderr, fmt_string, args);
+    va_end(args);
+    fputs("\n", stderr);
+#endif
+    if (gDiagnostic_file == NULL) {
+        return;
+    }
     fprintf(gDiagnostic_file, "%7d.%03d: ", the_time / 1000, the_time % 1000);
 
     va_start(args, fmt_string);
