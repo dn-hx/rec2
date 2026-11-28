@@ -5,6 +5,7 @@
 #include "globvars.h"
 #include "joystick.h"
 #include "platform.h"
+#include "brender/brender.h"
 
 #include <SDL3/SDL.h>
 
@@ -13,6 +14,11 @@ int gASCII_shift_table[151];
 int gScan_code[SDL_SCANCODE_COUNT];
 int gJoystick_deadzone = 8000;
 int gINT_00595f9c = 1;
+
+/* ZL/ZR are analogue axes in SDL; expose them as two extra buttons so they can be bound like any other. */
+#define SDL3_TRIGGER_BUTTON_ZL 30
+#define SDL3_TRIGGER_BUTTON_ZR 31
+#define SDL3_TRIGGER_THRESHOLD 8000
 
 static int gLast_joystick_index = -1;
 static bool gJoysticks_enabled = true;
@@ -145,6 +151,15 @@ bool C2_HOOK_FASTCALL SDL3HandleGamepadEvent(const SDL_Event* pEvent) {
             if (pEvent->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
                 if (pEvent->gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) {
                     g_Joystick_infos[index].axis_motions[pEvent->gaxis.axis] = pEvent->gaxis.value;
+                }
+                if (pEvent->gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || pEvent->gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+                    Uint64 trigger_mask = (Uint64)1 << (pEvent->gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? SDL3_TRIGGER_BUTTON_ZL : SDL3_TRIGGER_BUTTON_ZR);
+
+                    if (pEvent->gaxis.value > SDL3_TRIGGER_THRESHOLD) {
+                        g_Joystick_infos[index].buttons |= trigger_mask;
+                    } else {
+                        g_Joystick_infos[index].buttons &= ~trigger_mask;
+                    }
                 }
             } else if (pEvent->gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) {
                 Uint64 mask = (Uint64)1 << pEvent->gbutton.button;
@@ -436,6 +451,12 @@ void C2_HOOK_FASTCALL PDReadJoySticks(void) {
         for (j = 0; j < SDL_GAMEPAD_AXIS_COUNT; j++) {
             info->axis_motions[j] = SDL_GetGamepadAxis(info->gamepad, (SDL_GamepadAxis)j);
         }
+        if (info->axis_motions[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > SDL3_TRIGGER_THRESHOLD) {
+            info->buttons |= (Uint64)1 << SDL3_TRIGGER_BUTTON_ZL;
+        }
+        if (info->axis_motions[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > SDL3_TRIGGER_THRESHOLD) {
+            info->buttons |= (Uint64)1 << SDL3_TRIGGER_BUTTON_ZR;
+        }
     }
 }
 
@@ -638,6 +659,17 @@ void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
     tU32 buttons = PDGetJoystickButtonStates();
     int i;
 
+#ifdef SDL_PLATFORM_SWITCH
+    /*
+     * + / - are Enter / Escape and L / R are the mouse buttons (outside a race). The game treats every pressed
+     * joystick key as "a key was pressed" and drops mouse mode, so these must not show up as joystick keys.
+     */
+    buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_START) | ((tU32)1 << SDL_GAMEPAD_BUTTON_BACK));
+    if (!gProgram_state.racing) {
+        buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) | ((tU32)1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    }
+#endif
+
     for (i = 0; i < 32; i++) {
         keys[107 + i] = (buttons & ((tU32)1 << i)) != 0;
     }
@@ -707,7 +739,7 @@ void C2_HOOK_FASTCALL FUN_00459a70(void) {
  *   right stick         mouse cursor (640x480 game coordinates)
  *   L / R               left / right mouse button
  *   D-pad               arrow keys
- *   A / B / Plus        Enter / Escape / Escape
+ *   + / -               Enter / Escape (A, B and the rest stay free for the game's own controls)
  * The left stick and the triggers are left alone: they steer and drive through the game's joystick support.
  */
 typedef struct {
@@ -720,9 +752,8 @@ static const tSwitch_key_map kSwitch_key_map[] = {
     { SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN },
     { SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT },
     { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT },
-    { SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_RETURN },  /* Switch A (right) */
-    { SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_ESCAPE }, /* Switch B (bottom) */
-    { SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_ESCAPE },
+    { SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_RETURN }, /* Switch + */
+    { SDL_GAMEPAD_BUTTON_BACK, SDL_SCANCODE_ESCAPE },  /* Switch - */
 };
 
 #define SWITCH_DOUBLE_CLICK_MS 400
@@ -752,6 +783,32 @@ static void SwitchSetKey(SDL_Scancode pScancode, bool pDown) {
     state[pScancode] = pDown;
 }
 
+extern char* gKey_names[153];
+
+/* Joycon names for the "JOY 1 Bn" entries (key 107 + n, name index key + 2). */
+static const char* const kSwitch_button_names[32] = {
+    "Joycon B", "Joycon A", "Joycon Y", "Joycon X", "Joycon -", "Joycon Home", "Joycon +", "Joycon L Stick",
+    "Joycon R Stick", "Joycon L", "Joycon R", "Joycon Up", "Joycon Down", "Joycon Left", "Joycon Right", "Joycon Misc",
+    "Joycon Paddle 1", "Joycon Paddle 2", "Joycon Paddle 3", "Joycon Paddle 4", "Joycon Touchpad", "Joycon Misc 2",
+    "Joycon Misc 3", "Joycon Misc 4", "Joycon Misc 5", "Joycon Misc 6", "Joycon 26", "Joycon 27", "Joycon 28", "Joycon 29",
+    "Joycon ZL", "Joycon ZR",
+};
+
+static void SwitchRenameKeys(void) {
+    int i;
+
+    if (gKey_names[109] == NULL || SDL_strncmp(gKey_names[109], "JOY", 3) != 0) {
+        return;
+    }
+    for (i = 0; i < 32; i++) {
+        char* name = BrMemAllocate((br_size_t)SDL_strlen(kSwitch_button_names[i]) + 1, kMem_misc);
+
+        BrMemFree(gKey_names[109 + i]);
+        SDL_strlcpy(name, kSwitch_button_names[i], SDL_strlen(kSwitch_button_names[i]) + 1);
+        gKey_names[109 + i] = name;
+    }
+}
+
 void SDL3SwitchControllerAsKeyboardMouse(void) {
     int i;
     int k;
@@ -763,6 +820,7 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
     Uint64 now;
     float dt;
 
+    SwitchRenameKeys();
     SDL_memset(want_key, 0, sizeof(want_key));
     for (i = 0; i < g_Count_Joystick_infos; i++) {
         SDL_Gamepad* pad = g_Joystick_infos[i].gamepad;
