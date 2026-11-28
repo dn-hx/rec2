@@ -484,7 +484,25 @@ static tU32 C2_HOOK_FASTCALL SDL3ReadButton(int pIndex, int pButton) {
 }
 
 int C2_HOOK_FASTCALL GetDirectInputJoy1X(void) {
-    return SDL3ReadAxis(gJoystick_index, SDL_GAMEPAD_AXIS_LEFTX, gJoystick_x_steering);
+    int value = SDL3ReadAxis(gJoystick_index, SDL_GAMEPAD_AXIS_LEFTX, gJoystick_x_steering);
+
+#ifdef SDL_PLATFORM_SWITCH
+    if (value >= 0) {
+        /* Gentler steering: the first half of the stick travel gives only a quarter of the output. */
+        float n = (float)(value - 0x7fff) / 32767.f;
+        float a = n < 0.f ? -n : n;
+
+        a = a <= 0.5f ? a * 0.5f : 0.25f + (a - 0.5f) * 1.5f;
+        n = n < 0.f ? -a : a;
+        value = (int)(n * 32767.f) + 0x7fff;
+        if (value < 0) {
+            value = 0;
+        } else if (value > 0xffff) {
+            value = 0xffff;
+        }
+    }
+#endif
+    return value;
 }
 
 int C2_HOOK_FASTCALL GetDirectInputJoy1Y(void) {
@@ -795,17 +813,37 @@ static const char* const kSwitch_button_names[32] = {
 };
 
 static void SwitchRenameKeys(void) {
+    static bool logged;
     int i;
+    int base = -1;
 
-    if (gKey_names[109] == NULL || SDL_strncmp(gKey_names[109], "JOY", 3) != 0) {
+    if (gKey_names[0] == NULL) {
+        return;
+    }
+    /* First "joy..." entry (any case, leading junk skipped) is joystick 1 button 1. */
+    for (i = 0; i < 153 && base < 0; i++) {
+        const char* n = gKey_names[i];
+
+        while (n != NULL && *n != '\0' && !SDL_isalnum((unsigned char)*n)) {
+            n++;
+        }
+        if (n != NULL && SDL_strncasecmp(n, "joy", 3) == 0) {
+            base = i;
+        }
+    }
+    if (!logged) {
+        logged = true;
+        SDL_Log("Key names: first joy entry at %d; [107]='%s' [109]='%s'", base, gKey_names[107] != NULL ? gKey_names[107] : "(null)", gKey_names[109] != NULL ? gKey_names[109] : "(null)");
+    }
+    if (base < 0 || base + 32 > 153 || SDL_strncmp(gKey_names[base], "Joycon", 6) == 0) {
         return;
     }
     for (i = 0; i < 32; i++) {
         char* name = BrMemAllocate((br_size_t)SDL_strlen(kSwitch_button_names[i]) + 1, kMem_misc);
 
-        BrMemFree(gKey_names[109 + i]);
+        BrMemFree(gKey_names[base + i]);
         SDL_strlcpy(name, kSwitch_button_names[i], SDL_strlen(kSwitch_button_names[i]) + 1);
-        gKey_names[109 + i] = name;
+        gKey_names[base + i] = name;
     }
 }
 
