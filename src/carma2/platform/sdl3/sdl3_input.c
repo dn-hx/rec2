@@ -699,3 +699,141 @@ int* C2_HOOK_FASTCALL GetJoystickEffect(int index) {
 
 void C2_HOOK_FASTCALL FUN_00459a70(void) {
 }
+
+#ifdef SDL_PLATFORM_SWITCH
+/*
+ * The game's menus are driven by mouse and keyboard; a Switch has neither. Translate the controller:
+ *   right stick         mouse cursor (640x480 game coordinates)
+ *   X / Y               left / right mouse button
+ *   D-pad, left stick   arrow keys
+ *   A / B / Plus        Enter / Escape / Escape
+ *   ZR / ZL             Up / Down (accelerate / brake with the default keys)
+ */
+typedef struct {
+    SDL_GamepadButton button;
+    SDL_Scancode scancode;
+} tSwitch_key_map;
+
+static const tSwitch_key_map kSwitch_key_map[] = {
+    { SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_UP },
+    { SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN },
+    { SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT },
+    { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT },
+    { SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_RETURN },
+    { SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_ESCAPE },
+    { SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_ESCAPE },
+};
+
+extern float gPD_mouse_position_x;
+extern float gPD_mouse_position_y;
+
+static bool gSwitch_key_held[SDL_SCANCODE_COUNT];
+static bool gSwitch_left_down;
+static bool gSwitch_right_down;
+static Uint64 gSwitch_last_ticks;
+
+static void SwitchSetKey(SDL_Scancode pScancode, bool pDown) {
+    int count = 0;
+    bool* state = (bool*)SDL_GetKeyboardState(&count);
+
+    if (state == NULL || (int)pScancode >= count || gSwitch_key_held[pScancode] == pDown) {
+        return;
+    }
+    gSwitch_key_held[pScancode] = pDown;
+    state[pScancode] = pDown;
+}
+
+static void SwitchSetMouseButton(int pButton, bool* pHeld, bool pDown) {
+    SDL_Event e;
+
+    if (*pHeld == pDown) {
+        return;
+    }
+    *pHeld = pDown;
+    SDL_zero(e);
+    e.type = pDown ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.timestamp = SDL_GetTicksNS();
+    e.button.button = pButton;
+    e.button.down = pDown;
+    e.button.x = gPD_mouse_position_x;
+    e.button.y = gPD_mouse_position_y;
+    SDL_PushEvent(&e);
+}
+
+void SDL3SwitchControllerAsKeyboardMouse(void) {
+    int i;
+    int k;
+    bool want_key[SDL_SCANCODE_COUNT];
+    bool left = false;
+    bool right = false;
+    float dx = 0.f;
+    float dy = 0.f;
+    Uint64 now;
+    float dt;
+
+    SDL_memset(want_key, 0, sizeof(want_key));
+    for (i = 0; i < g_Count_Joystick_infos; i++) {
+        SDL_Gamepad* pad = g_Joystick_infos[i].gamepad;
+        float rx;
+        float ry;
+        int lx;
+        int ly;
+
+        if (pad == NULL) {
+            continue;
+        }
+        for (k = 0; k < (int)SDL_arraysize(kSwitch_key_map); k++) {
+            if (SDL_GetGamepadButton(pad, kSwitch_key_map[k].button)) {
+                want_key[kSwitch_key_map[k].scancode] = true;
+            }
+        }
+        lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
+        ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
+        want_key[SDL_SCANCODE_LEFT] |= lx < -16000;
+        want_key[SDL_SCANCODE_RIGHT] |= lx > 16000;
+        want_key[SDL_SCANCODE_UP] |= ly < -16000 || SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
+        want_key[SDL_SCANCODE_DOWN] |= ly > 16000 || SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000;
+
+        rx = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32768.f;
+        ry = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32768.f;
+        if (rx > -0.2f && rx < 0.2f) {
+            rx = 0.f;
+        }
+        if (ry > -0.2f && ry < 0.2f) {
+            ry = 0.f;
+        }
+        dx += rx * (rx < 0.f ? -rx : rx);
+        dy += ry * (ry < 0.f ? -ry : ry);
+        left |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST);
+        right |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH);
+    }
+
+    now = SDL_GetTicks();
+    dt = gSwitch_last_ticks == 0 ? 0.f : (float)(now - gSwitch_last_ticks) / 1000.f;
+    gSwitch_last_ticks = now;
+    if (dt > 0.1f) {
+        dt = 0.1f;
+    }
+    if (dx != 0.f || dy != 0.f) {
+        gPD_mouse_position_x += dx * 500.f * dt;
+        gPD_mouse_position_y += dy * 500.f * dt;
+        if (gPD_mouse_position_x < 0.f) {
+            gPD_mouse_position_x = 0.f;
+        } else if (gPD_mouse_position_x > 639.f) {
+            gPD_mouse_position_x = 639.f;
+        }
+        if (gPD_mouse_position_y < 0.f) {
+            gPD_mouse_position_y = 0.f;
+        } else if (gPD_mouse_position_y > 479.f) {
+            gPD_mouse_position_y = 479.f;
+        }
+    }
+    SwitchSetMouseButton(1, &gSwitch_left_down, left);
+    SwitchSetMouseButton(3, &gSwitch_right_down, right);
+    for (k = 0; k < SDL_SCANCODE_COUNT; k++) {
+        if (want_key[k] || gSwitch_key_held[k]) {
+            SwitchSetKey((SDL_Scancode)k, want_key[k]);
+        }
+    }
+}
+#endif

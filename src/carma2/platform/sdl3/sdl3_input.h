@@ -16,6 +16,9 @@ extern void PDSetKeyArray(int *pKeys, int pMark);
 
 extern void PDReadJoySticks(void);
 
+/* Nintendo Switch: drive the menus (mouse and keyboard in the original) from the controller. */
+extern void SDL3SwitchControllerAsKeyboardMouse(void);
+
 extern int GetDirectInputJoy1X(void);
 
 extern int GetDirectInputJoy1Y(void);

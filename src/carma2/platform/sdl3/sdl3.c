@@ -286,6 +286,9 @@ void SDL3ServiceMessages(void) {
             SDL3HandleGamepadEvent(&event);
         }
     }
+#ifdef SDL_PLATFORM_SWITCH
+    SDL3SwitchControllerAsKeyboardMouse();
+#endif
 }
 
 void PDReallyAllocateActionReplayBuffer(void) {
