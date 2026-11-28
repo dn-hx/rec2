@@ -702,12 +702,13 @@ void C2_HOOK_FASTCALL FUN_00459a70(void) {
 
 #ifdef SDL_PLATFORM_SWITCH
 /*
- * The game's menus are driven by mouse and keyboard; a Switch has neither. Translate the controller:
+ * The game's menus are driven by mouse and keyboard; a Switch has neither. Translate the controller
+ * (Nintendo layout: A is the right face button, B the bottom one):
  *   right stick         mouse cursor (640x480 game coordinates)
- *   X / Y               left / right mouse button
- *   D-pad, left stick   arrow keys
+ *   L / R               left / right mouse button
+ *   D-pad               arrow keys
  *   A / B / Plus        Enter / Escape / Escape
- *   ZR / ZL             Up / Down (accelerate / brake with the default keys)
+ * The left stick and the triggers are left alone: they steer and drive through the game's joystick support.
  */
 typedef struct {
     SDL_GamepadButton button;
@@ -719,18 +720,26 @@ static const tSwitch_key_map kSwitch_key_map[] = {
     { SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN },
     { SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT },
     { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT },
-    { SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_RETURN },
-    { SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_ESCAPE },
+    { SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_RETURN },  /* Switch A (right) */
+    { SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_ESCAPE }, /* Switch B (bottom) */
     { SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_ESCAPE },
 };
 
+#define SWITCH_DOUBLE_CLICK_MS 400
+
 extern float gPD_mouse_position_x;
 extern float gPD_mouse_position_y;
+extern bool gMouseLButtonDown;
+extern bool gMouseRButtonDown;
+extern float gCursorPos_LastClick_x;
+extern float gCursorPos_LastClick_y;
+extern bool gCursorPos_LastClick_Valid;
 
 static bool gSwitch_key_held[SDL_SCANCODE_COUNT];
-static bool gSwitch_left_down;
-static bool gSwitch_right_down;
 static Uint64 gSwitch_last_ticks;
+static Uint64 gSwitch_last_click_ms;
+static bool gSwitch_left_prev;
+static bool gSwitch_right_prev;
 
 static void SwitchSetKey(SDL_Scancode pScancode, bool pDown) {
     int count = 0;
@@ -741,23 +750,6 @@ static void SwitchSetKey(SDL_Scancode pScancode, bool pDown) {
     }
     gSwitch_key_held[pScancode] = pDown;
     state[pScancode] = pDown;
-}
-
-static void SwitchSetMouseButton(int pButton, bool* pHeld, bool pDown) {
-    SDL_Event e;
-
-    if (*pHeld == pDown) {
-        return;
-    }
-    *pHeld = pDown;
-    SDL_zero(e);
-    e.type = pDown ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-    e.button.timestamp = SDL_GetTicksNS();
-    e.button.button = pButton;
-    e.button.down = pDown;
-    e.button.x = gPD_mouse_position_x;
-    e.button.y = gPD_mouse_position_y;
-    SDL_PushEvent(&e);
 }
 
 void SDL3SwitchControllerAsKeyboardMouse(void) {
@@ -776,8 +768,6 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
         SDL_Gamepad* pad = g_Joystick_infos[i].gamepad;
         float rx;
         float ry;
-        int lx;
-        int ly;
 
         if (pad == NULL) {
             continue;
@@ -787,13 +777,6 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
                 want_key[kSwitch_key_map[k].scancode] = true;
             }
         }
-        lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
-        ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
-        want_key[SDL_SCANCODE_LEFT] |= lx < -16000;
-        want_key[SDL_SCANCODE_RIGHT] |= lx > 16000;
-        want_key[SDL_SCANCODE_UP] |= ly < -16000 || SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
-        want_key[SDL_SCANCODE_DOWN] |= ly > 16000 || SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000;
-
         rx = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32768.f;
         ry = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32768.f;
         if (rx > -0.2f && rx < 0.2f) {
@@ -804,8 +787,8 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
         }
         dx += rx * (rx < 0.f ? -rx : rx);
         dy += ry * (ry < 0.f ? -ry : ry);
-        left |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST);
-        right |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH);
+        left |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+        right |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
     }
 
     now = SDL_GetTicks();
@@ -828,8 +811,23 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
             gPD_mouse_position_y = 479.f;
         }
     }
-    SwitchSetMouseButton(1, &gSwitch_left_down, left);
-    SwitchSetMouseButton(3, &gSwitch_right_down, right);
+    /* Set the game's mouse state directly; no SDL mouse events are involved. */
+    if (left != gSwitch_left_prev) {
+        if (left) {
+            if (now - gSwitch_last_click_ms < SWITCH_DOUBLE_CLICK_MS) {
+                gCursorPos_LastClick_x = gPD_mouse_position_x;
+                gCursorPos_LastClick_y = gPD_mouse_position_y;
+                gCursorPos_LastClick_Valid = true;
+            }
+            gSwitch_last_click_ms = now;
+        }
+        gMouseLButtonDown = left;
+        gSwitch_left_prev = left;
+    }
+    if (right != gSwitch_right_prev) {
+        gMouseRButtonDown = right;
+        gSwitch_right_prev = right;
+    }
     for (k = 0; k < SDL_SCANCODE_COUNT; k++) {
         if (want_key[k] || gSwitch_key_held[k]) {
             SwitchSetKey((SDL_Scancode)k, want_key[k]);
