@@ -225,14 +225,22 @@ void C2_HOOK_FASTCALL ReinitialiseRenderStuff(void) {
 // CheckTimedDemo
 
 // void InitialiseApplication(int argc, char **argv);
+#ifdef __SWITCH__
+#define SW_TRACE(name) dr_dprintf("SWITCH TRACE: InitialiseApplication: " name)
+#else
+#define SW_TRACE(name) ((void)0)
+#endif
 #define InitialiseApplication(pArgc, pArgv) \
     do { \
         tTWTVFS twt; \
         \
         gProgram_state.sausage_eater_mode = gSausage_override; \
+        SW_TRACE("InitQuickTimeStuff"); \
         InitQuickTimeStuff(); \
         memset(gTexture_maps, 0, sizeof(gTexture_maps)); \
+        SW_TRACE("InitPackFiles"); \
         InitPackFiles(); \
+        SW_TRACE("MAMSInitMem"); \
         MAMSInitMem(); \
         if (gAustere_override || PDDoWeLeadAnAustereExistance()) { \
             gAusterity_mode = 1; \
@@ -240,69 +248,113 @@ void C2_HOOK_FASTCALL ReinitialiseRenderStuff(void) {
             gAusterity_mode = 0; \
         } \
         srand((unsigned int)time(NULL)); \
+        SW_TRACE("BrV1dbBeginWrapper_Float"); \
         BrV1dbBeginWrapper_Float(); \
+        SW_TRACE("CreateStainlessClasses"); \
         CreateStainlessClasses(); \
+        SW_TRACE("PDInstallErrorHandlers"); \
         PDInstallErrorHandlers(); \
+        SW_TRACE("InstallFindFailedHooks"); \
         InstallFindFailedHooks(); \
+        SW_TRACE("InstallDRMemCalls"); \
         InstallDRMemCalls(); \
+        SW_TRACE("InstallDRFileCalls"); \
         InstallDRFileCalls(); \
+        SW_TRACE("twt = OpenPackFileAndSetTiffLoading"); \
         twt = OpenPackFileAndSetTiffLoading(gApplication_path); \
         gApplicationDataTwtMounted = 1; \
+        SW_TRACE("InitFogificateMaterials"); \
         InitFogificateMaterials(); \
+        SW_TRACE("PDInitTimer"); \
         PDInitTimer(); \
+        SW_TRACE("InitWobbleStuff"); \
         InitWobbleStuff(); \
+        SW_TRACE("LoadGeneralParameters"); \
         LoadGeneralParameters(); \
         PrintMemoryDump(0, "AFTER LOADING GENERAL PARAMETERS"); \
+        SW_TRACE("DefaultNetName"); \
         DefaultNetName(); \
         strcpy(gProgram_state.player_name, "MAX DAMAGE"); \
+        SW_TRACE("RestoreOptions"); \
         RestoreOptions(); \
+        SW_TRACE("LoadKeyMapping"); \
         LoadKeyMapping(); \
+        SW_TRACE("if "); \
         if (!PDInitScreenVars(pArgc, pArgv)) { \
             FatalError(0); \
         } \
+        SW_TRACE("CalcGrafDataIndex"); \
         CalcGrafDataIndex(); \
+        SW_TRACE("PDSaveOriginalPalette"); \
         PDSaveOriginalPalette(); \
+        SW_TRACE("PDInitScreen"); \
         PDInitScreen(); \
+        SW_TRACE("InitializeBRenderEnvironment"); \
         InitializeBRenderEnvironment(); \
         PrintMemoryDump(0, "AFTER INITIALISING BRENDER"); \
+        SW_TRACE("CheckTimedDemo"); \
         CheckTimedDemo(); \
+        SW_TRACE("InitDRFonts"); \
         InitDRFonts(); \
+        SW_TRACE("gBig_font = LoadBRFont"); \
         gBig_font = LoadBRFont("BIGFONT.FNT"); \
+        SW_TRACE("gFont_7 = LoadBRFont"); \
         gFont_7 = LoadBRFont("FONT7.FNT"); \
+        SW_TRACE("gHeadup_font = LoadBRFont"); \
         gHeadup_font = LoadBRFont("HEADUP.FNT"); \
         PrintMemoryDump(0, "AFTER LOADING FONTS"); \
+        SW_TRACE("InitExplosions"); \
         InitExplosions(); \
         PrintMemoryDump(0, "AFTER INITIALISING EXPLOSIONS"); \
+        SW_TRACE("LoadMiscStrings"); \
         LoadMiscStrings(); \
         PrintMemoryDump(0, "AFTER LOADING MISC STRING"); \
+        SW_TRACE("InitialiseStorageSpace"); \
         InitialiseStorageSpace(0, &gMisc_storage_space, 1000, 5, 1000, 1000, 10); \
+        SW_TRACE("LoadInRegistees"); \
         LoadInRegistees(); \
+        SW_TRACE("InitMap"); \
         InitMap(); \
         PrintMemoryDump(0, "AFTER INITIALISING GENERAL STORAGE AND LOADING IN REG"); \
+        SW_TRACE("Init2DStuffForPolyFonts"); \
         Init2DStuffForPolyFonts(); \
+        SW_TRACE("InitLineStuff"); \
         InitLineStuff(); \
+        SW_TRACE("InitSmokeStuff"); \
         InitSmokeStuff(); \
         PrintMemoryDump(0, "AFTER INITING LINE AND SMOKE STUFF"); \
+        SW_TRACE("Init2DStuff"); \
         Init2DStuff(); \
+        SW_TRACE("InitTintedPolyStuff"); \
         InitTintedPolyStuff(); \
         gHud_tinted1 = CreateTintedPoly(0, 0, 640, 480, 2, 0, 0, 0); \
         gHud_tinted2 = CreateTintedPoly(0, 0, 640, 480, 3, 2, 0, 0); \
         PrintMemoryDump(0, "AFTER INITING 2D STUFF"); \
+        SW_TRACE("InitLightingEffects"); \
         InitLightingEffects(); \
+        SW_TRACE("LoadInterfaceStrings"); \
         LoadInterfaceStrings(); \
         PrintMemoryDump(0, "AFTER INITING INTERFACE STRINGS"); \
         PrintMemoryDump(0, "AFTER INITING ACTION REPLAY"); \
+        SW_TRACE("InitPhysics"); \
         InitPhysics(); \
         PrintMemoryDump(0, "AFTER INITING PHYSICS"); \
+        SW_TRACE("InitCrushSystems"); \
         InitCrushSystems(); \
         PrintMemoryDump(0, "AFTER INITING CRUSH SYSTEMS"); \
+        SW_TRACE("InitTreeSurgery"); \
         InitTreeSurgery(); \
+        SW_TRACE("FlicPaletteAllocate"); \
         FlicPaletteAllocate(); \
+        SW_TRACE("InitInterfaceLoadState"); \
         InitInterfaceLoadState(); \
+        SW_TRACE("InitTransientBitmaps"); \
         InitTransientBitmaps(); \
         PrintMemoryDump(0, "AFTER INITING OTHER INTERFACE STUFF"); \
+        SW_TRACE("InitSound"); \
         InitSound(); \
         PrintMemoryDump(0, "AFTER INITING SOUND"); \
+        SW_TRACE("InitHeadups"); \
         InitHeadups(); \
         PrintMemoryDump(0, "AFTER INITING HEADUPS"); \
         gDefault_track_material = BrMaterialAllocate("gDefault_track_material"); \
@@ -312,32 +364,51 @@ void C2_HOOK_FASTCALL ReinitialiseRenderStuff(void) {
         gDefault_track_material->ka = 1.0f; \
         gDefault_track_material->kd = 0.0f; \
         gDefault_track_material->ks = 0.0f; \
+        SW_TRACE("BrMaterialAdd"); \
         BrMaterialAdd(gDefault_track_material); \
+        SW_TRACE("InitPowerups"); \
         InitPowerups(); \
         PrintMemoryDump(0, "AFTER INITING POWERUPS"); \
+        SW_TRACE("InitShadow"); \
         InitShadow(); \
         PrintMemoryDump(0, "AFTER INITING SHADOW"); \
+        SW_TRACE("InitFlics"); \
         InitFlics(); \
+        SW_TRACE("AllocateStandardLamp"); \
         AllocateStandardLamp(); \
+        SW_TRACE("InitPanGameAIWorld"); \
         InitPanGameAIWorld(); \
         PrintMemoryDump(0, "AFTER INITING AI WORLD"); \
+        SW_TRACE("LoadPowerups"); \
         LoadPowerups(); \
         PrintMemoryDump(0, "AFTER LOADING POWERUPS"); \
+        SW_TRACE("LoadRaces"); \
         LoadRaces(gRace_list, &gNumber_of_races, -1); \
         PrintMemoryDump(0, "AFTER LOADING RACES"); \
+        SW_TRACE("InitPaletteAnimate"); \
         InitPaletteAnimate(); \
+        SW_TRACE("InitRayCasting"); \
         InitRayCasting(); \
+        SW_TRACE("InitDepthEffects"); \
         InitDepthEffects(); \
         PrintMemoryDump(0, "AFTER INITING DEPTH EFFECTS"); \
+        SW_TRACE("InitSmashing"); \
         InitSmashing(); \
         PrintMemoryDump(0, "AFTER INITING SMASHING"); \
+        SW_TRACE("InitialiseStorageSpace"); \
         InitialiseStorageSpace(0, &gOur_car_storage_space, 200, 2, 200, 200, 10); \
+        SW_TRACE("InitialiseStorageSpace"); \
         InitialiseStorageSpace(0, &gTheir_cars_storage_space, 1500, 50, 1500, 1500, 50); \
+        SW_TRACE("InitialiseStorageSpace"); \
         InitialiseStorageSpace(0, &gDroneStorage, 500, 50, 500, 228, 10); \
+        SW_TRACE("InitialiseStorageSpace"); \
         InitialiseStorageSpace(0, &gPedStorage, 200, 10, 100, 500, 200); \
+        SW_TRACE("InitialiseStorageSpace"); \
         InitialiseStorageSpace(0, &gTrack_storage_space, 1000, 50, 1000, 1000, 50); \
+        SW_TRACE("FinishLoadingGeneral"); \
         FinishLoadingGeneral(); \
         PrintMemoryDump(0, "AFTER FINISHING LOADING GENERAL"); \
+        SW_TRACE("InitOilSpills"); \
         InitOilSpills(); \
         for (;;) { \
             if (!gAustere_time) { \
@@ -347,19 +418,26 @@ void C2_HOOK_FASTCALL ReinitialiseRenderStuff(void) {
                 break; \
             } \
         } \
+        SW_TRACE("ClearEntireScreen"); \
         ClearEntireScreen(); \
+        SW_TRACE("InitSkids"); \
         InitSkids(); \
         PrintMemoryDump(0, "AFTER INITING SPILLS AND SKIDS"); \
+        SW_TRACE("InitPolyPedSystem"); \
         InitPolyPedSystem(); \
         gProgram_state.track_spec.the_actor = NULL; \
+        SW_TRACE("gCD_is_in_drive = TestForOriginalCarmaCDinDrive"); \
         gCD_is_in_drive = TestForOriginalCarmaCDinDrive(); \
+        SW_TRACE("LoadHeadupImages"); \
         LoadHeadupImages(); \
+        SW_TRACE("InitGame"); \
         InitGame(gDev_initial_race); \
         BrMatrix34Identity(&gCamera_to_world); \
         BrMatrix34Identity(&gRearview_camera_to_world); \
         PrintMemoryDump(0, "AFTER APPLICATION INITIALISATION (JUST INITED PED SYSTEM)"); \
         memset(gPickedup_powerups, 0, sizeof(gPickedup_powerups)); \
         memset(gUnknown_00705b80, 0, sizeof(gUnknown_00705b80)); \
+        SW_TRACE("ClosePackFileAndSetTiffLoading"); \
         ClosePackFileAndSetTiffLoading(twt); \
         gApplicationDataTwtMounted = 0; \
     } while (0)
@@ -395,8 +473,17 @@ void C2_HOOK_FASTCALL DoDevelopmentThings(void) {
 // FUNCTION: CARMA2_HW 0x0047dd20
 void C2_HOOK_FASTCALL InitialiseDeathRace(int pArgc, const char** pArgv) {
 
+#ifdef __SWITCH__
+    dr_dprintf("SWITCH TRACE: InitialiseDeathRace begin");
+#endif
     PDInitialiseSystem();
+#ifdef __SWITCH__
+    dr_dprintf("SWITCH TRACE: PDInitialiseSystem done");
+#endif
     DoDevelopmentThings();
+#ifdef __SWITCH__
+    dr_dprintf("SWITCH TRACE: DoDevelopmentThings done");
+#endif
     InitialiseApplication(pArgc, pArgv);
     gInitialisation_finished = 1;
 }
