@@ -3230,7 +3230,7 @@ void C2_HOOK_FASTCALL MungeRepulseRays(tU32 pTime) {
                         *(float*)((char*)afStack_90 + iVar15 + 8) = fVar6 * fVar3;
                         iVar15 = iVar9;
                     } while (iVar9 < 0x3c);
-                    pfVar11 = *(float**)((char*)model + 8);
+                    pfVar11 = (float*)model->vertices;
                     iVar15 = 0;
                     uVar10 = (unsigned int)(model->nvertices >> 1);
                     pfVar16 = pfVar11 + uVar10 * 10;
@@ -4176,7 +4176,7 @@ void C2_HOOK_FASTCALL MinePreCollisionStuff(void) {
             continue;
         }
         obj->field_0xf0 = 1;
-        WriteHierarchyNetworkStuff((undefined4*)((char*)obj + 0x294), obj, 2);
+        WriteHierarchyNetworkStuff((undefined4*)obj->field_0x294, obj, 2);
         obj->field_0x261 = 0;
     }
 }
@@ -5412,7 +5412,7 @@ void C2_HOOK_FASTCALL PissedEffect(tPowerup* pPowerup, tU32 pTime) {
                     c = gCosine_array[-idx];
                 }
                 v = (c * amp - gConst_minus_1p0) * gCamera_angle * gConst_radians_to_degrees;
-                *(tU16*)((tU8*)gCamera->type_data + 6) = (tU16)(int)v;
+                ((br_camera*)gCamera->type_data)->field_of_view = (br_angle)(tU16)(int)v;
             }
             p += 1;
         }
