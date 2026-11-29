@@ -3643,6 +3643,14 @@ int C2_HOOK_FASTCALL Controls_Infunc(tFrontend_spec* pFrontend) {
             strcpy(gKey_names[i], s);
         }
         PFfclose(f);
+#ifdef __SWITCH__
+        {
+            extern void SDL3SwitchRenameKeyNames(void);
+
+            /* Joycon names for the joystick buttons, before the controls menu copies the texts */
+            SDL3SwitchRenameKeyNames();
+        }
+#endif
     }
     gFrontend_controls_count_keys = 29;
     gOrig_key_map_index = gKey_map_index;

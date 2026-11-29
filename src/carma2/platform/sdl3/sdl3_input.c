@@ -840,8 +840,7 @@ static const char* const kSwitch_button_names[32] = {
     "Joycon ZL", "Joycon ZR",
 };
 
-static void SwitchRenameKeys(void) {
-    static bool logged;
+void SDL3SwitchRenameKeyNames(void) {
     int i;
     int base = -1;
 
@@ -858,10 +857,6 @@ static void SwitchRenameKeys(void) {
         if (n != NULL && SDL_strncasecmp(n, "joy", 3) == 0) {
             base = i;
         }
-    }
-    if (!logged) {
-        logged = true;
-        SDL_Log("Key names: first joy entry at %d; [107]='%s' [109]='%s'", base, gKey_names[107] != NULL ? gKey_names[107] : "(null)", gKey_names[109] != NULL ? gKey_names[109] : "(null)");
     }
     if (base < 0 || base + 32 > 153 || SDL_strncmp(gKey_names[base], "Joycon", 6) == 0) {
         return;
@@ -886,7 +881,7 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
     Uint64 now;
     float dt;
 
-    SwitchRenameKeys();
+    SDL3SwitchRenameKeyNames();
     SDL_memset(want_key, 0, sizeof(want_key));
     for (i = 0; i < g_Count_Joystick_infos; i++) {
         SDL_Gamepad* pad = g_Joystick_infos[i].gamepad;
