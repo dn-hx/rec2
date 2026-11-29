@@ -4282,7 +4282,7 @@ void C2_HOOK_FASTCALL ActivateMine(tShit_mine* pMine, tPowerup* pPowerup, tCar_s
 
     pMine->flags = 5;
     pMine->flags = 5 + (pPowerup->integer_params[0] != 0 ? 0x40 : 0);
-    pMine->next_think_time = GetTotalTime() - (tU32)(pPowerup->float_params[0] * -1000.0);
+    pMine->next_think_time = GetTotalTime() - (tU32)(int)(pPowerup->float_params[0] * -1000.0); /* via int: a negative double to unsigned is UB (clamps to 0 on aarch64) */
     pMine->field3_0xc = pPowerup->float_params[1];
     pMine->initial_y_speed_factor = pPowerup->float_params[2];
     pMine->initial_z_omega_factor = pPowerup->float_params[3];
