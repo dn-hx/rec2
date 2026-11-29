@@ -353,9 +353,20 @@ void C2_HOOK_FASTCALL EndPipingSession2(int pMunge_reentrancy) {
     gLocal_buffer_size += 2;
     if (((tU32*)gLocal_buffer)[1] != 0 && gLocal_buffer_size <= 15000) {
         if ((uintptr_t)gPipe_record_ptr + gLocal_buffer_size > (uintptr_t)gPipe_buffer_phys_end) {
+#if defined(__LP64__) || defined(_WIN64)
+            /*
+             * The loop below finds the oldest session by walking chunks with 32-bit owner sizes, but the 64-bit
+             * port stores some chunks with 8-byte owners, so the walk goes astray (crash after the buffer wraps in
+             * a long race). Start the recording over instead of evicting the oldest sessions.
+             */
+            gPipe_record_ptr = gPipe_buffer_start;
+            gPipe_buffer_working_end = gPipe_buffer_phys_end;
+            gPipe_buffer_oldest = NULL;
+#else
             gPipe_buffer_working_end = gPipe_record_ptr;
             gPipe_buffer_oldest = gPipe_buffer_start;
             gPipe_record_ptr = gPipe_buffer_start;
+#endif
         }
         while ((uintptr_t)gPipe_record_ptr <= (uintptr_t)gPipe_buffer_oldest
             && (uintptr_t)gPipe_record_ptr + gLocal_buffer_size > (uintptr_t)gPipe_buffer_oldest) {
