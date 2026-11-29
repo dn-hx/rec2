@@ -2282,6 +2282,12 @@ HRESULT d3dgl_tex_Load(d3dgl_object* texture, LPDIRECT3DTEXTURE2 source) {
         return DDERR_GENERIC;
     }
     size = (size_t)texture->width * texture->height * 2;
+    /* The game reloads the same texture into a device texture for almost every draw; only re-upload to the GPU when
+     * the contents or the colour key really changed. */
+    if (texture->gl_tex != 0 && !texture->gl_dirty && memcmp(texture->pixels, source->pixels, size) == 0 && memcmp(&texture->pf, &source->pf, sizeof(texture->pf)) == 0
+        && (!source->has_key || (texture->has_key && memcmp(&texture->key, &source->key, sizeof(texture->key)) == 0))) {
+        return D3D_OK;
+    }
     memcpy(texture->pixels, source->pixels, size);
     texture->pf = source->pf;
     if (source->has_key) {
