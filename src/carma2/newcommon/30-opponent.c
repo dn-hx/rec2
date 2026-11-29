@@ -3561,6 +3561,10 @@ void C2_HOOK_FASTCALL RecordOpponentTwattageOccurrence(tCar_spec* pTwatter, tCar
                     }
                 }
             }
+            if (twattee_opponent_spec == NULL) {
+                /* not in the opponent or cop lists: nothing to update (the original would fault here) */
+                return;
+            }
             if (pTwattee->scary_bang) {
                 if (gOpponents[twattee_opponent_spec->index].strength_rating < 5) {
                     twattee_opponent_spec->car_spec->acc_force = 0.f;
@@ -3591,6 +3595,9 @@ void C2_HOOK_FASTCALL RecordOpponentTwattageOccurrence(tCar_spec* pTwatter, tCar
                         break;
                     }
                 }
+            }
+            if (twatter_opponent_spec == NULL) {
+                return;
             }
             twatter_index = twatter_opponent_spec->index;
             if (twatter_opponent_spec->current_objective == eOOT_pursue_and_twat && twatter_opponent_spec->pursue_car_data.pursuee == pTwattee) {
@@ -3633,6 +3640,9 @@ void C2_HOOK_FASTCALL RecordOpponentTwattageOccurrence(tCar_spec* pTwatter, tCar
                         break;
                     }
                 }
+            }
+            if (twattee_opponent_spec == NULL || twatter_opponent_spec == NULL) {
+                return;
             }
             if (pTwattee->scary_bang) {
                 if (gOpponents[twattee_opponent_spec->index].strength_rating < 5) {
