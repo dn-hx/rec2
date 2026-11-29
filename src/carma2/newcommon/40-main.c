@@ -142,13 +142,7 @@ void C2_HOOK_FASTCALL GameMain(int pArgc, const char** pArgv) {
     OpenDiagnostics();
 
     strcat(gApplication_path, "DATA");
-#ifdef __SWITCH__
-    dr_dprintf("SWITCH TRACE: GameMain before UsePathFile (%s)", gApplication_path);
-#endif
     UsePathFileToDetermineIfFullInstallation();
-#ifdef __SWITCH__
-    dr_dprintf("SWITCH TRACE: GameMain after UsePathFile, installed=%d", gCD_fully_installed);
-#endif
     if (!gCD_fully_installed) {
         if (GetRegisterSourceLocation(location)) {
             if (!PDCheckDriveExists(location)) {
@@ -158,9 +152,6 @@ void C2_HOOK_FASTCALL GameMain(int pArgc, const char** pArgv) {
         }
     }
     InitialiseDeathRace(pArgc, pArgv);
-#ifdef __SWITCH__
-    dr_dprintf("SWITCH TRACE: GameMain InitialiseDeathRace returned");
-#endif
     DoProgram();
     QuitGame();
 }
