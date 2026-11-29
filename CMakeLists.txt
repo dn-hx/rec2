@@ -52,6 +52,12 @@ if(REC2_MATCHING)
     set(CMAKE_SHARED_LINKER_FLAGS_MINSIZEREL "/incremental:no")
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # The game was written for x86, where plain char is signed (e.g. negative codes in text strings select a font).
+    # aarch64 GCC defaults to unsigned char.
+    add_compile_options(-fsigned-char)
+endif()
+
 if(REC2_MATCHING)
     include_directories("${PROJECT_SOURCE_DIR}/src/msvc500/include")
     add_compile_definitions(-DREC2_MATCHING)
