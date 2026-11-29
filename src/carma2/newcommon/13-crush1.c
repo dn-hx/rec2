@@ -3563,7 +3563,7 @@ tCrush_info* C2_HOOK_FASTCALL GetNonCar(tCrush_info_buffer* pInfo_buffer, br_act
             child_actor = object->actor;
             child_info = child_actor->type_data;
             child_actor->type_data = NULL;
-            child_car = *(tCar_spec**)(*(char**)(*(char**)((char*)child_actor->user + 8) + 0x34) + 0x2c);
+            child_car = ((tUser_crush_data*)child_actor->user)->crush_data->detach_data->field_0x2c; /* typed: raw 32-bit offsets break on LP64 */
             if (child_car->car_crush_spec->detached_count != 8) {
                 PipeSingleRelink(0, child_actor);
                 BrActorRemove(child_actor);
@@ -7251,7 +7251,7 @@ tPhysics_object* C2_HOOK_FASTCALL SemiDetachBit(tCar_spec* pCar, br_actor* pActo
             child_actor = object->actor;
             child_info = child_actor->type_data;
             child_actor->type_data = (void*)(uintptr_t)zero;
-            child_car = *(tCar_spec**)(*(char**)(*(char**)((char*)child_actor->user + 8) + 0x34) + 0x2c);
+            child_car = ((tUser_crush_data*)child_actor->user)->crush_data->detach_data->field_0x2c; /* typed: raw 32-bit offsets break on LP64 */
             child_crush_spec = child_car->car_crush_spec;
             if (child_crush_spec->detached_count != 8) {
                 PipeSingleRelink(0, child_actor);
@@ -9658,7 +9658,6 @@ void C2_HOOK_FASTCALL ReceivedFullyDetachBit(tU8* pContents) {
     tU8 frame[0x48];
     tCar_spec* car;
     tPhysics_object* bit;
-    tPhysics_object** slot;
     br_actor* actor;
     intptr_t hit;
     tCrush_net_full_detach_bit_list_item* item;
@@ -9676,15 +9675,13 @@ void C2_HOOK_FASTCALL ReceivedFullyDetachBit(tU8* pContents) {
     if (car->car_crush_spec != NULL) {
         count = car->car_crush_spec->field_0x270;
         if (count > 0) {
-            slot = (tPhysics_object**)((char*)car->car_crush_spec + 0x27c);
             i = 0;
             do {
-                if (*(tU8*)((char*)*slot + 0x190) == pContents[8]) {
-                    bit = *slot;
+                if (car->car_crush_spec->field_0x274[i].field_0x8->uid == pContents[8]) {
+                    bit = car->car_crush_spec->field_0x274[i].field_0x8;
                     goto found;
                 }
                 i++;
-                slot += 5;
             } while (i < count);
         }
     }
@@ -9733,7 +9730,7 @@ static __inline tCar_spec* AttachedBitFromID(tCar_crush_spec* pCar_crush, tU8 pI
 
     if (pCar_crush != NULL) {
         for (i = 0; i < pCar_crush->field_0x2b0; i++) {
-            if (*(tU8*)((char*)pCar_crush->field_0x2b4[i].field_0x8 + 0x190) == pId) {
+            if (pCar_crush->field_0x2b4[i].field_0x8->uid == pId) {
                 return (tCar_spec*)pCar_crush->field_0x2b4[i].field_0x0;
             }
         }
@@ -9746,7 +9743,7 @@ static __inline tCar_spec* SemiDetachedBitFromID(tCar_crush_spec* pCar_crush, tU
 
     if (pCar_crush != NULL) {
         for (i = 0; i < pCar_crush->field_0x270; i++) {
-            if (*(tU8*)((char*)pCar_crush->field_0x274[i].field_0x8 + 0x190) == pId) {
+            if (pCar_crush->field_0x274[i].field_0x8->uid == pId) {
                 return (tCar_spec*)pCar_crush->field_0x274[i].field_0x0;
             }
         }

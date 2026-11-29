@@ -584,27 +584,22 @@ int C2_HOOK_FASTCALL EliminateFaces(tPhysics_object* pObject, int* pCtx, br_matr
 
 // FUNCTION: CARMA2_HW 0x00423c00
 int C2_HOOK_FASTCALL GetSphereToEdgePoints(tPhysics_object* pObject, float* pSphere, tPhysics_joint_force* pWalls, int pCount, int pUnused, br_vector3* pStart, br_vector3* pEnd, br_matrix34* pUnused2) {
-    int local_4;
-    char* puVar1;
+    int i;
+    tFace_ref* face;
 
-    local_4 = (int)pObject->box_face_start;
-    puVar1 = (char*)gFace_list__car + local_4 * 0x50;
-    if (local_4 < (int)pObject->box_face_end) {
-        do {
-            if ((*(tU32*)(puVar1 + 0x40) & 0x80) == 0) {
-                if ((*(tU32*)(puVar1 + 0x40) & 1) == 0) {
-                    pCount = CheckSingleEdgeWithSphere((br_vector3*)(puVar1 + 0x4), (br_vector3*)(puVar1 + 0x10), pObject, pSphere, pWalls, pCount, pStart, pEnd, (tFace_ref*)puVar1);
-                }
-                if ((*(tU32*)(puVar1 + 0x40) & 2) == 0) {
-                    pCount = CheckSingleEdgeWithSphere((br_vector3*)(puVar1 + 0x10), (br_vector3*)(puVar1 + 0x1c), pObject, pSphere, pWalls, pCount, pStart, pEnd, (tFace_ref*)puVar1);
-                }
-                if ((*(tU32*)(puVar1 + 0x40) & 4) == 0) {
-                    pCount = CheckSingleEdgeWithSphere((br_vector3*)(puVar1 + 0x1c), (br_vector3*)(puVar1 + 0x4), pObject, pSphere, pWalls, pCount, pStart, pEnd, (tFace_ref*)puVar1);
-                }
+    /* typed face walk: tFace_ref is 0x50 bytes on 32-bit but larger on LP64, and holds pointers */
+    for (i = (int)pObject->box_face_start, face = &gFace_list__car[i]; i < (int)pObject->box_face_end; i++, face++) {
+        if ((face->flags & 0x80) == 0) {
+            if ((face->flags & 1) == 0) {
+                pCount = CheckSingleEdgeWithSphere(&face->v[0], &face->v[1], pObject, pSphere, pWalls, pCount, pStart, pEnd, face);
             }
-            local_4 = local_4 + 1;
-            puVar1 = puVar1 + 0x50;
-        } while (local_4 < (int)pObject->box_face_end);
+            if ((face->flags & 2) == 0) {
+                pCount = CheckSingleEdgeWithSphere(&face->v[1], &face->v[2], pObject, pSphere, pWalls, pCount, pStart, pEnd, face);
+            }
+            if ((face->flags & 4) == 0) {
+                pCount = CheckSingleEdgeWithSphere(&face->v[2], &face->v[0], pObject, pSphere, pWalls, pCount, pStart, pEnd, face);
+            }
+        }
     }
     return pCount;
 }
