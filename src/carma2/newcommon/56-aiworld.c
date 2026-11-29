@@ -580,8 +580,8 @@ intptr_t C2_HOOK_CDECL FireOffBitsCB(br_actor* pActor, void* pArg) {
     if (panel_actor == NULL) {
         goto fail;
     }
-    BrMatrix34ApplyP(&tmp1, &pCar->collision_info->cmpos, (br_matrix34*)((tU8*)pCar->collision_info->actor + 0x2c));
-    BrMatrix34ApplyP(&tmp2, &panel_actor->cmpos, (br_matrix34*)((tU8*)panel_actor->actor + 0x2c));
+    BrMatrix34ApplyP(&tmp1, &pCar->collision_info->cmpos, &pCar->collision_info->actor->t.t.mat);
+    BrMatrix34ApplyP(&tmp2, &panel_actor->cmpos, &panel_actor->actor->t.t.mat);
     dx = tmp2.v[0] - tmp1.v[0];
     dy = tmp2.v[1] - tmp1.v[1];
     dz = tmp2.v[2] - tmp1.v[2];
