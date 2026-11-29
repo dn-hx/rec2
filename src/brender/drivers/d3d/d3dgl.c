@@ -1482,6 +1482,33 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     make_gpu_current();
     dump_frame_if_requested();
     screenshot_key_check();
+#ifdef __SWITCH__
+    {
+        /*
+         * The loading screen drawn by main.c stays up while the game only has black frames (start-up, data loading):
+         * those flips are not presented. Checking stops at the first frame with content.
+         */
+        static int hold_loading = 1;
+
+        if (hold_loading) {
+            static uint8_t probe[D3DGL_WIDTH * D3DGL_HEIGHT * 4];
+            int i;
+            int lit = 0;
+
+            p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+            p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, probe);
+            for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT; i += 7) {
+                if (probe[i * 4] > 6 || probe[i * 4 + 1] > 6 || probe[i * 4 + 2] > 6) {
+                    lit++;
+                }
+            }
+            if (lit < 200 && SDL_GetTicks() < 40000) {
+                return DD_OK;
+            }
+            hold_loading = 0;
+        }
+    }
+#endif
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     SDL_GetWindowSizeInPixels(G.window, &window_width, &window_height);
     p_glDisable(GL_SCISSOR_TEST);

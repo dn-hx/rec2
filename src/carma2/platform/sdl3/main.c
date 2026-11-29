@@ -50,8 +50,6 @@ static bool SwitchParentalControlsRestricted(void) {
     return restricted;
 }
 
-#define SWITCH_LOADING_SCREEN_MS 2500
-
 extern const unsigned char loading_png[];
 extern const unsigned int loading_png_len;
 extern const unsigned char loading_restricted_png[];
@@ -134,8 +132,6 @@ static void SwitchShowLoadingScreen(SDL_Window* window, bool restricted) {
     }
     SDL_DestroySurface(rgba);
     SDL_GL_DestroyContext(ctx);
-    /* the game starts up in well under a second: keep the screen readable for a moment */
-    SDL_Delay(SWITCH_LOADING_SCREEN_MS);
 }
 #else
 #define SW_MARK(msg) ((void)0)
