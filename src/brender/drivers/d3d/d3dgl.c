@@ -741,6 +741,8 @@ static uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
 extern unsigned gDprintf_count;
 static Uint64 g_prof_upload, g_prof_readback, g_prof_flip, g_prof_start, g_prof_draw, g_prof_state, g_prof_blt, g_prof_clear;
 static unsigned g_prof_draws, g_prof_blts;
+static Uint64 g_prof_conv, g_prof_gl_state, g_prof_gl_buf, g_prof_gl_draw;
+static unsigned long g_prof_verts;
 static unsigned g_prof_frames, g_prof_uploads, g_prof_readbacks;
 #endif
 
@@ -1554,11 +1556,16 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
                 1000.0 * g_prof_clear / freq / g_prof_frames, 1000.0 * g_prof_flip / freq / g_prof_frames,
                 1000.0 * g_prof_upload / freq / g_prof_frames, g_prof_uploads, (double)g_prof_uploads / g_prof_frames,
                 1000.0 * g_prof_readback / freq / g_prof_frames, (double)g_prof_readbacks / g_prof_frames, gDprintf_count);
+            fprintf(stderr, "PROF2: per frame ms: convert %.1f (%lu verts), gl state %.1f, bufferdata %.1f, drawarrays %.1f\n",
+                1000.0 * g_prof_conv / freq / g_prof_frames, g_prof_verts / g_prof_frames, 1000.0 * g_prof_gl_state / freq / g_prof_frames,
+                1000.0 * g_prof_gl_buf / freq / g_prof_frames, 1000.0 * g_prof_gl_draw / freq / g_prof_frames);
             g_prof_start = now;
             g_prof_frames = g_prof_uploads = g_prof_readbacks = 0;
             g_prof_flip = g_prof_upload = g_prof_readback = 0;
             g_prof_draw = g_prof_state = g_prof_blt = g_prof_clear = 0;
             g_prof_draws = g_prof_blts = 0;
+            g_prof_conv = g_prof_gl_state = g_prof_gl_buf = g_prof_gl_draw = 0;
+            g_prof_verts = 0;
             gDprintf_count = 0;
         }
     }
@@ -1982,6 +1989,9 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
     if (!G.ready || index_count == 0) {
         return D3D_OK;
     }
+#ifdef __SWITCH__
+    Uint64 prof_c0 = SDL_GetPerformanceCounter();
+#endif
     needed = (int)(index_count * 3);
     if (G.vertex_buffer_size < needed) {
         free(G.vertex_buffer);
@@ -2043,6 +2053,10 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
     if (out_count == 0) {
         return D3D_OK;
     }
+#ifdef __SWITCH__
+    g_prof_conv += SDL_GetPerformanceCounter() - prof_c0;
+    g_prof_verts += out_count;
+#endif
 
     if (trace_draws()) {
         static int draw_counter = 0;
@@ -2086,6 +2100,10 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
         }
     }
 
+#ifdef __SWITCH__
+    Uint64 prof_g0 = SDL_GetPerformanceCounter();
+    Uint64 prof_g1, prof_g2;
+#endif
     make_gpu_current();
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glDisable(GL_SCISSOR_TEST);
@@ -2093,8 +2111,19 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
     apply_render_state();
     p_glBindVertexArray(G.vao);
     p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
+#ifdef __SWITCH__
+    prof_g1 = SDL_GetPerformanceCounter();
+    g_prof_gl_state += prof_g1 - prof_g0;
+#endif
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(tGLVertex) * out_count), G.vertex_buffer, GL_STREAM_DRAW);
+#ifdef __SWITCH__
+    prof_g2 = SDL_GetPerformanceCounter();
+    g_prof_gl_buf += prof_g2 - prof_g1;
+#endif
     p_glDrawArrays(mode, 0, out_count);
+#ifdef __SWITCH__
+    g_prof_gl_draw += SDL_GetPerformanceCounter() - prof_g2;
+#endif
     G.shadow_valid = 0;
     return D3D_OK;
 }
