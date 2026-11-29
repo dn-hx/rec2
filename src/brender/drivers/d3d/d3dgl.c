@@ -64,6 +64,9 @@ struct d3dgl_object {
     DDCOLORKEY key;
     unsigned gl_tex;
     int gl_dirty;
+    uint64_t content_hash; /* hash of pixels + format + colour key, valid when hash_valid and !gl_dirty */
+    int hash_valid;
+    int cache_hint;
     GLint gl_mag; /* last filters set on gl_tex (0 = not set yet) */
     GLint gl_min;
     DWORD handle;
@@ -1794,6 +1797,149 @@ static GLenum compare_function(DWORD d3d_value) {
     }
 }
 
+
+/* ---- GL texture cache keyed by texture contents ----
+ * The game destroys and recreates its device textures whenever a texture flips between the opaque and the blended
+ * pass, so the same pixels reach Texture::Load again and again. Re-converting and re-uploading them dominated the
+ * frame time on the Switch. GL textures are therefore found by a hash of the contents and shared. */
+typedef struct {
+    uint64_t hash;
+    GLuint tex;
+    DWORD width;
+    DWORD height;
+    unsigned last_use;
+    GLint mag;
+    GLint min;
+} tTexCacheEntry;
+
+#define TEXCACHE_MAX 2048
+#define TEXCACHE_PIXEL_BUDGET (24u * 1024u * 1024u)
+static tTexCacheEntry texcache[TEXCACHE_MAX];
+static int texcache_count;
+static unsigned long texcache_pixels;
+static unsigned texcache_clock;
+
+static uint64_t hash_mix(uint64_t h, uint64_t v) {
+    h = (h ^ v) * 0x9E3779B97F4A7C15ULL;
+    return h ^ (h >> 29);
+}
+
+static uint64_t texture_content_hash(const d3dgl_object* t) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    size_t bytes = (size_t)t->width * t->height * 2;
+    size_t i;
+    const uint8_t* p = (const uint8_t*)t->pixels;
+
+    h = hash_mix(h, ((uint64_t)t->width << 32) | t->height);
+    h = hash_mix(h, ((uint64_t)t->pf.dwRBitMask << 32) | t->pf.dwGBitMask);
+    h = hash_mix(h, ((uint64_t)t->pf.dwBBitMask << 32) | t->pf.dwRGBAlphaBitMask);
+    h = hash_mix(h, t->has_key ? (((uint64_t)t->key.dwColorSpaceLowValue << 32) | t->key.dwColorSpaceHighValue) | 0x8000000000000000ULL : 0);
+    for (i = 0; i + 8 <= bytes; i += 8) {
+        uint64_t v;
+
+        memcpy(&v, p + i, 8);
+        h = hash_mix(h, v);
+    }
+    for (; i < bytes; i++) {
+        h = hash_mix(h, p[i]);
+    }
+    return h;
+}
+
+static void texcache_evict(int index) {
+    GLuint tex = texcache[index].tex;
+
+    texcache_pixels -= (unsigned long)texcache[index].width * texcache[index].height;
+    p_glDeleteTextures(1, &tex);
+    texcache[index].tex = 0;
+}
+
+/* Returns the cache entry holding the GL texture for this texture's current contents, uploading it if needed. */
+static tTexCacheEntry* texcache_get(d3dgl_object* t) {
+    int i;
+    int slot = -1;
+    unsigned long pixels = (unsigned long)t->width * t->height;
+
+    texcache_clock++;
+    if (t->cache_hint >= 0 && t->cache_hint < texcache_count) {
+        tTexCacheEntry* e = &texcache[t->cache_hint];
+
+        if (e->tex != 0 && e->hash == t->content_hash && e->width == t->width && e->height == t->height) {
+            e->last_use = texcache_clock;
+            return e;
+        }
+    }
+    for (i = 0; i < texcache_count; i++) {
+        tTexCacheEntry* e = &texcache[i];
+
+        if (e->tex != 0 && e->hash == t->content_hash && e->width == t->width && e->height == t->height) {
+            e->last_use = texcache_clock;
+            t->cache_hint = i;
+            return e;
+        }
+    }
+    /* miss: make room, then convert and upload */
+    while (texcache_pixels + pixels > TEXCACHE_PIXEL_BUDGET && texcache_pixels != 0) {
+        int oldest = -1;
+
+        for (i = 0; i < texcache_count; i++) {
+            if (texcache[i].tex != 0 && (oldest < 0 || (int)(texcache[i].last_use - texcache[oldest].last_use) < 0)) {
+                oldest = i;
+            }
+        }
+        if (oldest < 0) {
+            break;
+        }
+        texcache_evict(oldest);
+    }
+    for (i = 0; i < texcache_count; i++) {
+        if (texcache[i].tex == 0) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        if (texcache_count < TEXCACHE_MAX) {
+            slot = texcache_count++;
+        } else {
+            int oldest = 0;
+
+            for (i = 1; i < texcache_count; i++) {
+                if ((int)(texcache[i].last_use - texcache[oldest].last_use) < 0) {
+                    oldest = i;
+                }
+            }
+            texcache_evict(oldest);
+            slot = oldest;
+        }
+    }
+#ifdef __SWITCH__
+    {
+        Uint64 prof_t = SDL_GetPerformanceCounter();
+
+        t->gl_tex = 0;
+        upload_texture(t);
+        g_prof_texup += SDL_GetPerformanceCounter() - prof_t;
+        g_prof_texups++;
+        g_prof_texpix += t->width * t->height;
+    }
+#else
+    t->gl_tex = 0;
+    upload_texture(t);
+#endif
+    texcache[slot].hash = t->content_hash;
+    texcache[slot].tex = t->gl_tex;
+    texcache[slot].width = t->width;
+    texcache[slot].height = t->height;
+    texcache[slot].last_use = texcache_clock;
+    texcache[slot].mag = 0;
+    texcache[slot].min = 0;
+    texcache_pixels += pixels;
+    t->gl_tex = 0; /* owned by the cache entry */
+    t->cache_hint = slot;
+    return &texcache[slot];
+}
+
 /* The fog table of the original Glide driver (3dfx_win.bdd 0x10001100): the entries from 4*log2(fog_min) to
  * 4*log2(fog_max) ramp linearly from 0 to 255, the ones before are 0 and the ones after 255. The indices are
  * truncated and compared unsigned as in the original, so a fog_min below 1 gives a table of zeros (no fog). */
@@ -1923,31 +2069,26 @@ static void apply_render_state(void) {
     p_glActiveTexture(GL_TEXTURE0);
     if (texture != NULL && texture->kind == KIND_SURFACE && texture->pixels != NULL) {
         GLint filter;
+        tTexCacheEntry* entry;
 
-        if (texture->gl_dirty || texture->gl_tex == 0) {
-#ifdef __SWITCH__
-            Uint64 prof_t = SDL_GetPerformanceCounter();
-
-            upload_texture(texture);
-            g_prof_texup += SDL_GetPerformanceCounter() - prof_t;
-            g_prof_texups++;
-            g_prof_texpix += texture->width * texture->height;
-#else
-            upload_texture(texture);
-#endif
+        if (texture->gl_dirty || !texture->hash_valid) {
+            texture->content_hash = texture_content_hash(texture);
+            texture->hash_valid = 1;
+            texture->gl_dirty = 0;
         }
-        p_glBindTexture(GL_TEXTURE_2D, texture->gl_tex);
+        entry = texcache_get(texture);
+        p_glBindTexture(GL_TEXTURE_2D, entry->tex);
         filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2) ? GL_LINEAR : GL_NEAREST;
-        if (texture->gl_mag != filter) {
+        if (entry->mag != filter) {
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-            texture->gl_mag = filter;
+            entry->mag = filter;
         }
         filter = (G.state[D3DRENDERSTATE_TEXTUREMIN] == 2) ? GL_LINEAR : GL_NEAREST;
-        if (texture->gl_min != filter) {
+        if (entry->min != filter) {
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            texture->gl_min = filter;
+            entry->min = filter;
         }
         textured = 1;
         keyed = texture->has_key;
