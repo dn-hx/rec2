@@ -338,7 +338,7 @@ extern int C2_HOOK_FASTCALL FindFaceWithPoint(tFace_ref* pFace, br_vector3* pPoi
 extern void C2_HOOK_FASTCALL ExtrapolateGeometryCoordinates2(const int* pIndices, const float* pTransform, const float* pPoint, float* pResult);
 extern void C2_HOOK_FASTCALL ExtrapolateGeometryCoordinates(const void* pMap, br_vector2* pUV, br_vector3* pOut);
 extern br_actor* C2_HOOK_FASTCALL AddDecal(tFace_ref* pFace, br_vertex* pQuad, br_material* pMaterial, tU16* pPoly_array, tU16* pVertex_array);
-extern int C2_HOOK_FASTCALL InsertQuad(const void* pMap, br_actor* pActor, br_vertex* pQuad, tU8* pEdge_at_bounds, tU8** pCorner, br_material* pMaterial, tU16* pPoly_array, tU16* pVertex_array);
+extern int C2_HOOK_FASTCALL InsertQuad(const void* pMap, br_actor* pActor, br_vertex* pQuad, tU8* pEdge_at_bounds, br_vertex** pCorner, br_material* pMaterial, tU16* pPoly_array, tU16* pVertex_array);
 extern void C2_HOOK_FASTCALL SplondificatalizeIdentifier(br_material* pMaterial, char** pIdentifier, char pIndex);
 extern void C2_HOOK_CDECL SetCharacterPhysicsLevelAR(tPed_character_instance* pCharacter, tU32 pLevel);
 extern void C2_HOOK_FASTCALL SetThisPedPhysicing(tPedestrian* pPed);

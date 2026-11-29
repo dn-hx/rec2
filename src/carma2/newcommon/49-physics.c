@@ -629,7 +629,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithSphere(br_vector3* pEdgeStart, br_vector
     SphereEdgeCollide(pEdgeStart, pEdgeEnd, pStart, pEnd, (tCollision_shape_sphere_data*)pSphere, (br_vector3*)local_c, (br_vector3*)local_24, (br_scalar*)&pSphere, 0, 0);
     if (*(float*)&pSphere <= 1.0f) {
         BrMatrix34TApplyV((br_vector3*)local_48, (br_vector3*)local_24, &pObject->transform_matrix);
-        BrMatrix34TApplyV((br_vector3*)local_3c, (br_vector3*)local_24, (br_matrix34*)(*(char**)pObject + 0x2c));
+        BrMatrix34TApplyV((br_vector3*)local_3c, (br_vector3*)local_24, &pObject->actor->t.t.mat);
         fVar1 = 1.0f - *(float*)&pSphere;
         local_3c[0] = *(float*)&pSphere * local_3c[0];
         local_3c[1] = *(float*)&pSphere * local_3c[1];
