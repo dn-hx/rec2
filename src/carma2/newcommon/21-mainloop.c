@@ -906,17 +906,9 @@ static void CheckTimer(void) {
     tS32 time_in_seconds;
 #ifdef __SWITCH__
     extern int gSwitch_no_peds;
-    static int announced;
-    static char no_ped_text[] = "Parental controls: no pedestrians";
 
     if (gSwitch_no_peds) {
-        if (gCountdown) {
-            announced = 0;
-        } else if (!gRace_finished) {
-            if (!announced) {
-                announced = 1;
-                NewTextHeadupSlot(4, 0, 5000, -4, no_ped_text);
-            }
+        if (!gCountdown && !gRace_finished) {
             /* races that need pedestrians cannot be played: end them at once */
             if (gCurrent_race.race_spec->race_type == kRaceType_Peds) {
                 RaceCompleted(eRace_over_1);

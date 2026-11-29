@@ -210,12 +210,10 @@ static SDL_Surface* SwitchBuildLoadingImage(bool restricted) {
         SDL_free(buf);
         fclose(f);
     }
-    /* "LOADING" in a framed panel in the empty area right of the logo, the note in a bar at the bottom */
-    SwitchDrawPanel(out, 962, 404, 298, 100);
-    SwitchDrawText(out, "LOADING", 1111, 454, 5, 255, 255, 255, 1);
+    /* a note in a framed bar at the bottom when parental controls remove the pedestrians */
     if (restricted) {
         SwitchDrawPanel(out, 28, 684, 1224, 30);
-        SwitchDrawText(out, "Parental controls: this game runs without pedestrians.", 640, 699, 2, 255, 226, 130, 0);
+        SwitchDrawText(out, "Parental controls active: Pedestrians are deactivated.", 640, 699, 2, 255, 226, 130, 0);
     }
     return out;
 }
