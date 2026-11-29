@@ -1498,32 +1498,15 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
         scale = (float)window_height / D3DGL_HEIGHT;
     }
 #ifdef __SWITCH__
-    {
-        /* optional zoom: sdmc:/switch/rec2/fill holds 0..100 (0 = letterbox, 100 = fill the screen, cropping top/bottom) */
-        static int fill_pct = -1;
-        float fill_scale;
-
-        if (fill_pct < 0) {
-            FILE* f = fopen("sdmc:/switch/rec2/fill", "r");
-            int v = 0;
-
-            if (f != NULL) {
-                if (fscanf(f, "%d", &v) != 1) {
-                    v = 100;
-                }
-                fclose(f);
-            }
-            fill_pct = v < 0 ? 0 : (v > 100 ? 100 : v);
-        }
-        fill_scale = (float)window_width / D3DGL_WIDTH;
-        if (fill_scale > scale) {
-            scale += (fill_scale - scale) * fill_pct / 100.0f;
-        }
-    }
-#endif
+    /* stretch the whole frame to the 16:9 screen; the 3D cameras compensate with a wider aspect (see 02-init.c) */
+    view_width = window_width;
+    view_height = window_height;
+    p_glViewport(0, 0, view_width, view_height);
+#else
     view_width = (int)(D3DGL_WIDTH * scale);
     view_height = (int)(D3DGL_HEIGHT * scale);
     p_glViewport((window_width - view_width) / 2, (window_height - view_height) / 2, view_width, view_height);
+#endif
     p_glUseProgram(G.present_prog);
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindTexture(GL_TEXTURE_2D, G.color_tex);

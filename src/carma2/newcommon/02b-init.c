@@ -62,6 +62,9 @@ void C2_HOOK_FASTCALL AllocateCamera(void) {
 
         f = (float)gWidth;
         camera_ptr->aspect = f / (float)gHeight;
+#ifdef __SWITCH__
+        camera_ptr->aspect *= 4.0f / 3.0f; /* frame is stretched to 16:9: widen the view so proportions stay right */
+#endif
     }
 
     if (gCamera_list[0] == NULL) {
@@ -85,6 +88,9 @@ void C2_HOOK_FASTCALL AllocateCamera(void) {
     camera_ptr->yon_z = (br_scalar)((double)gCamera_yon / 2.0);
     f = (float)gWidth;
     camera_ptr->aspect = f / (float)gHeight;
+#ifdef __SWITCH__
+    camera_ptr->aspect *= 4.0f / 3.0f; /* frame is stretched to 16:9: widen the view so proportions stay right */
+#endif
     if (gRearview_camera == NULL) {
         FatalError(kFatalError_CannotAllocateCamera);
     }

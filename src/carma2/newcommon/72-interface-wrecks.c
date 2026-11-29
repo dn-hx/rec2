@@ -67,6 +67,9 @@ int C2_HOOK_FASTCALL WrecksInFunc(tFrontend_spec* pFrontend) {
     gFrontend_wrecks_light = BrActorAllocate(BR_ACTOR_LIGHT, NULL);
 
     ((br_camera*)gFrontend_wrecks_camera->type_data)->aspect = 1.6346154f;
+#ifdef __SWITCH__
+    ((br_camera*)gFrontend_wrecks_camera->type_data)->aspect *= 4.0f / 3.0f;
+#endif
     ((br_camera*)gFrontend_wrecks_camera->type_data)->field_of_view = BR_ANGLE_DEG(55);
     ((br_camera*)gFrontend_wrecks_camera->type_data)->hither_z = 1.f;
     ((br_camera*)gFrontend_wrecks_camera->type_data)->yon_z = 100.f;

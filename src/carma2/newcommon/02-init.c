@@ -129,6 +129,9 @@ void C2_HOOK_FASTCALL ReinitialiseForwardCamera(void) {
         d = (float)gWidth;
         height = (float)gHeight;
         camera_ptr->aspect = d / height;
+#ifdef __SWITCH__
+        camera_ptr->aspect *= 4.0f / 3.0f; /* frame is stretched to 16:9: widen the view so proportions stay right */
+#endif
         d = gYon_multiplier;
         camera_ptr->yon_z = d * gCamera_yon;
         switch (gProgram_state.which_view) {
@@ -181,6 +184,9 @@ void C2_HOOK_FASTCALL ReinitialiseRearviewCamera(void) {
     width = (float)(gProgram_state.current_car.mirror_right - gProgram_state.current_car.mirror_left);
     height = (float)(gProgram_state.current_car.mirror_bottom - gProgram_state.current_car.mirror_top);
     camera_ptr->aspect = width / height;
+#ifdef __SWITCH__
+    camera_ptr->aspect *= 4.0f / 3.0f; /* frame is stretched to 16:9: widen the view so proportions stay right */
+#endif
     BrVector3Set(&gRearview_camera->t.t.translate.t,
         gProgram_state.current_car.mirror_x_offset,
         gProgram_state.current_car.mirror_y_offset,
