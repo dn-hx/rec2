@@ -3,6 +3,7 @@
 
 #ifdef SDL_PLATFORM_SWITCH
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 #include <switch.h>
 #define REC2_SWITCH_DIR "sdmc:/switch/rec2"
@@ -48,27 +49,52 @@ static bool SwitchParentalControlsRestricted(void) {
     return restricted;
 }
 
-static void SwitchShowParentalNotice(void) {
-    PadState pad;
-    u64 start;
+extern const unsigned char loading_png[];
+extern const unsigned int loading_png_len;
+extern const unsigned char loading_restricted_png[];
+extern const unsigned int loading_restricted_png_len;
 
-    consoleInit(NULL);
-    printf("\n\n  Carmageddon 2 is rated 18+.\n\n");
-    printf("  Parental controls are set to a lower age, so the game\n");
-    printf("  runs without pedestrians.\n\n");
-    printf("  Press A to continue.\n");
-    consoleUpdate(NULL);
-    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-    padInitializeDefault(&pad);
-    start = armGetSystemTick();
-    while (appletMainLoop()) {
-        padUpdate(&pad);
-        if ((padGetButtonsDown(&pad) & HidNpadButton_A) != 0 || armTicksToNs(armGetSystemTick() - start) > 10000000000ULL) {
-            break;
-        }
-        consoleUpdate(NULL);
+/*
+ * Show the loading screen (with a note about the missing pedestrians when parental controls restrict the game) by
+ * drawing straight into the display framebuffer before SDL takes over the window. The last frame stays on screen
+ * until the game presents its first frame.
+ */
+static void SwitchShowLoadingScreen(bool restricted) {
+    SDL_IOStream* io;
+    SDL_Surface* png;
+    SDL_Surface* rgba;
+    Framebuffer fb;
+    u32 stride;
+    u8* dst;
+    int y;
+
+    if (restricted) {
+        io = SDL_IOFromConstMem(loading_restricted_png, loading_restricted_png_len);
+    } else {
+        io = SDL_IOFromConstMem(loading_png, loading_png_len);
     }
-    consoleExit(NULL);
+    png = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
+    if (png == NULL) {
+        return;
+    }
+    rgba = SDL_ConvertSurface(png, SDL_PIXELFORMAT_ABGR8888); /* bytes R,G,B,A in memory */
+    SDL_DestroySurface(png);
+    if (rgba == NULL) {
+        return;
+    }
+    framebufferCreate(&fb, nwindowGetDefault(), 1280, 720, PIXEL_FORMAT_RGBA_8888, 2);
+    framebufferMakeLinear(&fb);
+    for (y = 0; y < 2; y++) {
+        int row;
+
+        dst = (u8*)framebufferBegin(&fb, &stride);
+        for (row = 0; row < 720 && row < rgba->h; row++) {
+            memcpy(dst + (size_t)row * stride, (u8*)rgba->pixels + (size_t)row * rgba->pitch, (size_t)(rgba->w < 1280 ? rgba->w : 1280) * 4);
+        }
+        framebufferEnd(&fb);
+    }
+    framebufferClose(&fb);
+    SDL_DestroySurface(rgba);
 }
 #else
 #define SW_MARK(msg) ((void)0)
@@ -89,8 +115,8 @@ int main(int argc, char *argv[]) {
 #ifdef SDL_PLATFORM_SWITCH
     if (SwitchParentalControlsRestricted()) {
         gSwitch_no_peds = 1;
-        SwitchShowParentalNotice();
     }
+    SwitchShowLoadingScreen(gSwitch_no_peds != 0);
     /* Game data (DATA/, music/, ...) lives in sdmc:/switch/rec2; keep a log next to it. */
     if (chdir(REC2_SWITCH_DIR) != 0) {
         return 1;
