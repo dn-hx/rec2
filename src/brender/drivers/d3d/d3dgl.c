@@ -64,6 +64,7 @@ struct d3dgl_object {
     DDCOLORKEY key;
     unsigned gl_tex;
     int gl_dirty;
+    struct d3dgl_object* alias; /* device texture: the source surface whose GL texture is drawn (set by Texture::Load) */
     GLint gl_mag; /* last filters set on gl_tex (0 = not set yet) */
     GLint gl_min;
     DWORD handle;
@@ -916,6 +917,13 @@ static d3dgl_object* new_object(int kind) {
 static void free_object(d3dgl_object* obj) {
     forget_handle(obj);
     if (obj->kind == KIND_SURFACE) {
+        int h;
+
+        for (h = 1; h <= G.count_handles; h++) {
+            if (G.handles[h] != NULL && G.handles[h]->alias == obj) {
+                G.handles[h]->alias = NULL;
+            }
+        }
         if (obj->gl_tex != 0 && G.ready) {
             p_glDeleteTextures(1, &obj->gl_tex);
         }
@@ -1923,34 +1931,35 @@ static void apply_render_state(void) {
     p_glActiveTexture(GL_TEXTURE0);
     if (texture != NULL && texture->kind == KIND_SURFACE && texture->pixels != NULL) {
         GLint filter;
+        d3dgl_object* owner = (texture->alias != NULL && texture->alias->pixels != NULL) ? texture->alias : texture;
 
-        if (texture->gl_dirty || texture->gl_tex == 0) {
+        if (owner->gl_dirty || owner->gl_tex == 0) {
 #ifdef __SWITCH__
             Uint64 prof_t = SDL_GetPerformanceCounter();
 
-            upload_texture(texture);
+            upload_texture(owner);
             g_prof_texup += SDL_GetPerformanceCounter() - prof_t;
             g_prof_texups++;
-            g_prof_texpix += texture->width * texture->height;
+            g_prof_texpix += owner->width * owner->height;
 #else
-            upload_texture(texture);
+            upload_texture(owner);
 #endif
         }
-        p_glBindTexture(GL_TEXTURE_2D, texture->gl_tex);
+        p_glBindTexture(GL_TEXTURE_2D, owner->gl_tex);
         filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2) ? GL_LINEAR : GL_NEAREST;
-        if (texture->gl_mag != filter) {
+        if (owner->gl_mag != filter) {
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-            texture->gl_mag = filter;
+            owner->gl_mag = filter;
         }
         filter = (G.state[D3DRENDERSTATE_TEXTUREMIN] == 2) ? GL_LINEAR : GL_NEAREST;
-        if (texture->gl_min != filter) {
+        if (owner->gl_min != filter) {
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            texture->gl_min = filter;
+            owner->gl_min = filter;
         }
         textured = 1;
-        keyed = texture->has_key;
+        keyed = owner->has_key;
     } else {
         p_glBindTexture(GL_TEXTURE_2D, G.white_tex);
     }
@@ -2282,19 +2291,15 @@ HRESULT d3dgl_tex_Load(d3dgl_object* texture, LPDIRECT3DTEXTURE2 source) {
         return DDERR_GENERIC;
     }
     size = (size_t)texture->width * texture->height * 2;
-    /* The game reloads the same texture into a device texture for almost every draw; only re-upload to the GPU when
-     * the contents or the colour key really changed. */
-    if (texture->gl_tex != 0 && !texture->gl_dirty && memcmp(texture->pixels, source->pixels, size) == 0 && memcmp(&texture->pf, &source->pf, sizeof(texture->pf)) == 0
-        && (!source->has_key || (texture->has_key && memcmp(&texture->key, &source->key, sizeof(texture->key)) == 0))) {
-        return D3D_OK;
-    }
     memcpy(texture->pixels, source->pixels, size);
     texture->pf = source->pf;
     if (source->has_key) {
         texture->has_key = 1;
         texture->key = source->key;
     }
-    texture->gl_dirty = 1;
+    /* The GL texture of the source is drawn: the game destroys and recreates device textures whenever a texture flips
+     * between the opaque and the blended pass, and re-uploading each time is far too slow. */
+    texture->alias = source;
     return D3D_OK;
 }
 
