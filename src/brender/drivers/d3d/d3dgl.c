@@ -743,6 +743,9 @@ static Uint64 g_prof_upload, g_prof_readback, g_prof_flip, g_prof_start, g_prof_
 static unsigned g_prof_draws, g_prof_blts;
 static Uint64 g_prof_conv, g_prof_gl_state, g_prof_gl_buf, g_prof_gl_draw;
 static unsigned long g_prof_verts;
+static Uint64 g_prof_texup;
+static unsigned g_prof_texups;
+static unsigned long g_prof_texpix;
 static unsigned g_prof_frames, g_prof_uploads, g_prof_readbacks;
 #endif
 
@@ -1556,6 +1559,11 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
                 1000.0 * g_prof_clear / freq / g_prof_frames, 1000.0 * g_prof_flip / freq / g_prof_frames,
                 1000.0 * g_prof_upload / freq / g_prof_frames, g_prof_uploads, (double)g_prof_uploads / g_prof_frames,
                 1000.0 * g_prof_readback / freq / g_prof_frames, (double)g_prof_readbacks / g_prof_frames, gDprintf_count);
+            fprintf(stderr, "PROF3: texture uploads per frame %.1f (%.0f kpix) taking %.1f ms\n", (double)g_prof_texups / g_prof_frames,
+                (double)g_prof_texpix / 1000.0 / g_prof_frames, 1000.0 * g_prof_texup / freq / g_prof_frames);
+            g_prof_texup = 0;
+            g_prof_texups = 0;
+            g_prof_texpix = 0;
             fprintf(stderr, "PROF2: per frame ms: convert %.1f (%lu verts), gl state %.1f, bufferdata %.1f, drawarrays %.1f\n",
                 1000.0 * g_prof_conv / freq / g_prof_frames, g_prof_verts / g_prof_frames, 1000.0 * g_prof_gl_state / freq / g_prof_frames,
                 1000.0 * g_prof_gl_buf / freq / g_prof_frames, 1000.0 * g_prof_gl_draw / freq / g_prof_frames);
@@ -1917,7 +1925,16 @@ static void apply_render_state(void) {
         GLint filter;
 
         if (texture->gl_dirty || texture->gl_tex == 0) {
+#ifdef __SWITCH__
+            Uint64 prof_t = SDL_GetPerformanceCounter();
+
             upload_texture(texture);
+            g_prof_texup += SDL_GetPerformanceCounter() - prof_t;
+            g_prof_texups++;
+            g_prof_texpix += texture->width * texture->height;
+#else
+            upload_texture(texture);
+#endif
         }
         p_glBindTexture(GL_TEXTURE_2D, texture->gl_tex);
         filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2) ? GL_LINEAR : GL_NEAREST;
