@@ -383,6 +383,9 @@ void C2_HOOK_CDECL V1Faces_ScratchAllocate(br_geometry* self, br_soft_renderer* 
         rend.vertex_heap_pointers = (void*)sp;
         sp += SCRATCH_ALIGN(rend.nvertices * sizeof(*rend.vertex_heap_pointers));
         memset(rend.vertex_heap_pointers, 0, rend.nvertices * sizeof(*rend.vertex_heap_pointers));
+    } else {
+        /* Not allocated for this model: a stale pointer into released scratch memory (or NULL) must not be used */
+        rend.vertex_heap_pointers = NULL;
     }
 
     memset(rend.vertex_counts, 0, rend.nvertices * sizeof(*rend.vertex_counts));
