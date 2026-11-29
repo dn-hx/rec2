@@ -270,8 +270,18 @@ void C2_HOOK_FASTCALL CloseDiagnostics(void) {
 
 }
 
+#ifdef __SWITCH__
+/* Set in platform/sdl3/main.c when sdmc:/switch/rec2/debug_log exists; logging to the SD card is otherwise off. */
+extern _Bool gSwitch_debug_log;
+#endif
+
 // FUNCTION: CARMA2_HW 0x0044c580
 void C2_HOOK_FASTCALL OpenDiagnostics(void) {
+#ifdef __SWITCH__
+    if (!gSwitch_debug_log) {
+        return;
+    }
+#endif
 #ifndef REC2_MATCHING
     // FIXME: use c2_stdio functions
     //    gDiagnostic_file = fopen("DIAGNOST.TXT", "w");
@@ -288,20 +298,21 @@ void C2_HOOK_FASTCALL OpenDiagnostics(void) {
 // Renamed from dprintf to avoid collisions to stdio
 // This function is stripped from the retail binary, we've guessed at the implementation
 // FUNCTION: CARMA2_HW 0x0044c590
-#ifdef __SWITCH__
-unsigned gDprintf_count;
-#endif
 void C2_HOOK_CDECL dr_dprintf(const char* fmt_string, ...) {
     va_list args;
     tU32 the_time;
 
+#ifdef __SWITCH__
+    if (!gSwitch_debug_log) {
+        return;
+    }
+#endif
 #ifndef REC2_MATCHING
     if (gDiagnostic_file == NULL) {
         OpenDiagnostics();
     }
     the_time = PDGetTotalTime();
 #ifdef __SWITCH__
-    gDprintf_count++;
     /* Mirror the diagnostics into the stderr log (rec2_log.txt); also covers a failed DIAGNOST.TXT open. */
     fprintf(stderr, "%7d.%03d: ", the_time / 1000, the_time % 1000);
     va_start(args, fmt_string);

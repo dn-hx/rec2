@@ -6,7 +6,12 @@
 #include <unistd.h>
 #include <switch.h>
 #define REC2_SWITCH_DIR "sdmc:/switch/rec2"
-#define SW_MARK(msg) fprintf(stderr, "rec2: %s\n", msg)
+/*
+ * Logging to the SD card is off by default (it costs time and wears the card). Create an empty file
+ * sdmc:/switch/rec2/debug_log to get rec2_log.txt and DIAGNOST.TXT.
+ */
+bool gSwitch_debug_log;
+#define SW_MARK(msg) do { if (gSwitch_debug_log) fprintf(stderr, "rec2: %s\n", msg); } while (0)
 
 static void SwitchLogOutput(void *userdata, int category, SDL_LogPriority priority, const char *message) {
     (void)userdata;
@@ -87,11 +92,14 @@ int main(int argc, char *argv[]) {
     if (chdir(REC2_SWITCH_DIR) != 0) {
         return 1;
     }
-    freopen(REC2_SWITCH_DIR "/rec2_log.txt", "w", stderr);
-    setvbuf(stderr, NULL, _IONBF, 0);
-    stdout = stderr;
-    SDL_SetLogOutputFunction(SwitchLogOutput, NULL);
-    SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
+    gSwitch_debug_log = access(REC2_SWITCH_DIR "/debug_log", F_OK) == 0;
+    if (gSwitch_debug_log) {
+        freopen(REC2_SWITCH_DIR "/rec2_log.txt", "w", stderr);
+        setvbuf(stderr, NULL, _IONBF, 0);
+        stdout = stderr;
+        SDL_SetLogOutputFunction(SwitchLogOutput, NULL);
+        SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
+    }
     SW_MARK("main: started, log open");
 #endif
     gAFE = 0;
