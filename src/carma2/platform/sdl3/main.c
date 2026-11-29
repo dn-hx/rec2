@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <switch.h>
+#include <SDL3/SDL_opengl.h>
 #define REC2_SWITCH_DIR "sdmc:/switch/rec2"
 /*
  * Logging to the SD card is off by default (it costs time and wears the card). Create an empty file
@@ -56,17 +57,35 @@ extern const unsigned int loading_restricted_png_len;
 
 /*
  * Show the loading screen (with a note about the missing pedestrians when parental controls restrict the game) by
- * drawing straight into the display framebuffer before SDL takes over the window. The last frame stays on screen
- * until the game presents its first frame.
+ * drawing it once into the freshly created GL window. The frame stays on screen until the game presents its first
+ * frame. Uses a throw-away context, the renderer creates its own later.
  */
-static void SwitchShowLoadingScreen(bool restricted) {
+static void SwitchShowLoadingScreen(SDL_Window* window, bool restricted) {
+    typedef void (*pfn_genobj)(GLsizei, GLuint*);
+    typedef void (*pfn_bind)(GLenum, GLuint);
+    typedef void (*pfn_teximage)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*);
+    typedef void (*pfn_texparam)(GLenum, GLenum, GLint);
+    typedef void (*pfn_fbtex)(GLenum, GLenum, GLenum, GLuint, GLint);
+    typedef void (*pfn_blit)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
+    typedef void (*pfn_clear)(GLbitfield);
     SDL_IOStream* io;
     SDL_Surface* png;
     SDL_Surface* rgba;
-    Framebuffer fb;
-    u32 stride;
-    u8* dst;
-    int y;
+    SDL_GLContext ctx;
+    pfn_genobj gen_textures;
+    pfn_bind bind_texture;
+    pfn_teximage tex_image;
+    pfn_texparam tex_param;
+    pfn_genobj gen_fbos;
+    pfn_bind bind_fbo;
+    pfn_fbtex fb_tex;
+    pfn_blit blit;
+    pfn_clear clear;
+    GLuint tex = 0;
+    GLuint fbo = 0;
+    int w;
+    int h;
+    int i;
 
     if (restricted) {
         io = SDL_IOFromConstMem(loading_restricted_png, loading_restricted_png_len);
@@ -79,22 +98,40 @@ static void SwitchShowLoadingScreen(bool restricted) {
     }
     rgba = SDL_ConvertSurface(png, SDL_PIXELFORMAT_ABGR8888); /* bytes R,G,B,A in memory */
     SDL_DestroySurface(png);
-    if (rgba == NULL) {
+    ctx = SDL_GL_CreateContext(window);
+    gen_textures = (pfn_genobj)SDL_GL_GetProcAddress("glGenTextures");
+    bind_texture = (pfn_bind)SDL_GL_GetProcAddress("glBindTexture");
+    tex_image = (pfn_teximage)SDL_GL_GetProcAddress("glTexImage2D");
+    tex_param = (pfn_texparam)SDL_GL_GetProcAddress("glTexParameteri");
+    gen_fbos = (pfn_genobj)SDL_GL_GetProcAddress("glGenFramebuffers");
+    bind_fbo = (pfn_bind)SDL_GL_GetProcAddress("glBindFramebuffer");
+    fb_tex = (pfn_fbtex)SDL_GL_GetProcAddress("glFramebufferTexture2D");
+    blit = (pfn_blit)SDL_GL_GetProcAddress("glBlitFramebuffer");
+    clear = (pfn_clear)SDL_GL_GetProcAddress("glClear");
+    if (rgba == NULL || ctx == NULL || gen_textures == NULL || blit == NULL || gen_fbos == NULL) {
+        SDL_DestroySurface(rgba);
+        if (ctx != NULL) {
+            SDL_GL_DestroyContext(ctx);
+        }
         return;
     }
-    framebufferCreate(&fb, nwindowGetDefault(), 1280, 720, PIXEL_FORMAT_RGBA_8888, 2);
-    framebufferMakeLinear(&fb);
-    for (y = 0; y < 2; y++) {
-        int row;
-
-        dst = (u8*)framebufferBegin(&fb, &stride);
-        for (row = 0; row < 720 && row < rgba->h; row++) {
-            memcpy(dst + (size_t)row * stride, (u8*)rgba->pixels + (size_t)row * rgba->pitch, (size_t)(rgba->w < 1280 ? rgba->w : 1280) * 4);
-        }
-        framebufferEnd(&fb);
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+    gen_textures(1, &tex);
+    bind_texture(GL_TEXTURE_2D, tex);
+    tex_param(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    tex_param(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    tex_image(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba->pixels);
+    gen_fbos(1, &fbo);
+    bind_fbo(GL_READ_FRAMEBUFFER, fbo);
+    fb_tex(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    bind_fbo(GL_DRAW_FRAMEBUFFER, 0);
+    for (i = 0; i < 3; i++) {
+        clear(GL_COLOR_BUFFER_BIT);
+        blit(0, 0, rgba->w, rgba->h, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        SDL_GL_SwapWindow(window);
     }
-    framebufferClose(&fb);
     SDL_DestroySurface(rgba);
+    SDL_GL_DestroyContext(ctx);
 }
 #else
 #define SW_MARK(msg) ((void)0)
@@ -116,7 +153,6 @@ int main(int argc, char *argv[]) {
     if (SwitchParentalControlsRestricted()) {
         gSwitch_no_peds = 1;
     }
-    SwitchShowLoadingScreen(gSwitch_no_peds != 0);
     /* Game data (DATA/, music/, ...) lives in sdmc:/switch/rec2; keep a log next to it. */
     if (chdir(REC2_SWITCH_DIR) != 0) {
         return 1;
@@ -191,6 +227,9 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     gHWnd = g_SDL_Window;
+#ifdef SDL_PLATFORM_SWITCH
+    SwitchShowLoadingScreen(g_SDL_Window, gSwitch_no_peds != 0);
+#endif
     SW_MARK("main: window created, entering GameMain");
 
     const char* args[] = { "rec2", NULL };
