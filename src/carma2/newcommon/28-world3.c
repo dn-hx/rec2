@@ -2531,8 +2531,8 @@ void C2_HOOK_FASTCALL SetSmashableModel(br_actor* pActor) {
                     strcpy(pActor->identifier, s);
                 }
 
-                if ((gCurrent_race.race_spec->race_type >= 4 && *(tU16*)((char*)spec + 0x2ac) == gCurrent_race.race_spec->options.cars.count_opponents)
-                        || (gNet_mode != eNet_mode_none && gCurrent_net_game->type == eNet_game_type_2 && *(tU16*)((char*)spec + 0x2ac) == 1)) {
+                if ((gCurrent_race.race_spec->race_type >= 4 && (tU16)spec->mode_data.shrapnel.connotations.variable_changes.runtime_changes[0].field_0x2 /* was a raw 0x2ac offset */ == gCurrent_race.race_spec->options.cars.count_opponents)
+                        || (gNet_mode != eNet_mode_none && gCurrent_net_game->type == eNet_game_type_2 && (tU16)spec->mode_data.shrapnel.connotations.variable_changes.runtime_changes[0].field_0x2 /* was a raw 0x2ac offset */ == 1)) {
                     AddSmashTarget(pActor->model, pActor, -1);
                 }
             }
