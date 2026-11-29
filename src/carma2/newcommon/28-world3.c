@@ -1919,6 +1919,15 @@ void C2_HOOK_FASTCALL SpawnPedsOnFace(br_face* pFace, br_model* pModel) {
     if (material->identifier[7] != '?') {
         return;
     }
+#ifdef __SWITCH__
+    {
+        extern int gSwitch_no_peds;
+
+        if (gSwitch_no_peds) {
+            return;
+        }
+    }
+#endif
     if (gPed_count >= 2000) {
         return;
     }

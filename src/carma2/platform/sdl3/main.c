@@ -11,6 +11,8 @@
  * sdmc:/switch/rec2/debug_log to get rec2_log.txt and DIAGNOST.TXT.
  */
 bool gSwitch_debug_log;
+/* set when parental controls restrict the console below 18: the game then runs without pedestrians */
+int gSwitch_no_peds;
 #define SW_MARK(msg) do { if (gSwitch_debug_log) fprintf(stderr, "rec2: %s\n", msg); } while (0)
 
 static void SwitchLogOutput(void *userdata, int category, SDL_LogPriority priority, const char *message) {
@@ -22,45 +24,46 @@ static void SwitchLogOutput(void *userdata, int category, SDL_LogPriority priori
 
 /*
  * Homebrew is not covered by the console's own parental-control rating check, so enforce it here: the game is
- * rated 18+ and refuses to start when parental controls are on with a lower age limit (unless a parent has
- * temporarily unlocked the restrictions). If the service cannot be queried the game starts.
+ * rated 18+; when parental controls are on with a lower age limit (and not temporarily unlocked) it runs without
+ * pedestrians. If the service cannot be queried the game runs normally.
  */
-static bool SwitchParentalControlsAllow(void) {
+static bool SwitchParentalControlsRestricted(void) {
     bool enabled = false;
     bool unlocked = false;
     PctlRestrictionSettings settings;
-    bool allowed = true;
+    bool restricted = false;
 
     if (R_FAILED(pctlInitialize())) {
-        return true;
+        return false;
     }
     if (R_SUCCEEDED(pctlIsRestrictionEnabled(&enabled)) && enabled) {
         if (R_FAILED(pctlIsRestrictionTemporaryUnlocked(&unlocked))) {
             unlocked = false;
         }
         if (!unlocked && R_SUCCEEDED(pctlGetCurrentSettings(&settings)) && settings.rating_age < REC2_SWITCH_MIN_AGE) {
-            allowed = false;
+            restricted = true;
         }
     }
     pctlExit();
-    return allowed;
+    return restricted;
 }
 
-static void SwitchShowParentalBlock(void) {
+static void SwitchShowParentalNotice(void) {
     PadState pad;
     u64 start;
 
     consoleInit(NULL);
     printf("\n\n  Carmageddon 2 is rated 18+.\n\n");
-    printf("  It cannot be started because parental controls are set to a lower age.\n\n");
-    printf("  Press A to exit.\n");
+    printf("  Parental controls are set to a lower age, so the game\n");
+    printf("  runs without pedestrians.\n\n");
+    printf("  Press A to continue.\n");
     consoleUpdate(NULL);
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
     start = armGetSystemTick();
     while (appletMainLoop()) {
         padUpdate(&pad);
-        if ((padGetButtonsDown(&pad) & HidNpadButton_A) != 0 || armTicksToNs(armGetSystemTick() - start) > 15000000000ULL) {
+        if ((padGetButtonsDown(&pad) & HidNpadButton_A) != 0 || armTicksToNs(armGetSystemTick() - start) > 10000000000ULL) {
             break;
         }
         consoleUpdate(NULL);
@@ -84,9 +87,9 @@ int main(int argc, char *argv[]) {
     char *path;
 
 #ifdef SDL_PLATFORM_SWITCH
-    if (!SwitchParentalControlsAllow()) {
-        SwitchShowParentalBlock();
-        return 1;
+    if (SwitchParentalControlsRestricted()) {
+        gSwitch_no_peds = 1;
+        SwitchShowParentalNotice();
     }
     /* Game data (DATA/, music/, ...) lives in sdmc:/switch/rec2; keep a log next to it. */
     if (chdir(REC2_SWITCH_DIR) != 0) {
