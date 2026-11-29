@@ -64,6 +64,8 @@ struct d3dgl_object {
     DDCOLORKEY key;
     unsigned gl_tex;
     int gl_dirty;
+    GLint gl_mag; /* last filters set on gl_tex (0 = not set yet) */
+    GLint gl_min;
     DWORD handle;
     struct d3dgl_object* back;
     struct d3dgl_object* depth;
@@ -404,6 +406,187 @@ static int load_gl_functions(void) {
     return missing == 0;
 }
 
+/* ---- Redundant GL call filtering ----
+ * Every GL call is expensive on the Switch's driver, and every draw re-applied the whole state. These wrappers
+ * remember the last value of the hot state and skip calls that would not change anything. */
+#define GLC_UNKNOWN 0xFFFFFFFFu
+static GLuint c_program = GLC_UNKNOWN;
+static GLuint c_fbo = GLC_UNKNOWN;
+static GLuint c_vao = GLC_UNKNOWN;
+static GLuint c_vbo = GLC_UNKNOWN;
+static GLuint c_tex0 = GLC_UNKNOWN;
+static GLenum c_active = GL_TEXTURE0;
+static GLint c_vp[4];
+static int c_vp_valid;
+static int c_cap[4] = { -1, -1, -1, -1 }; /* depth test, cull face, blend, scissor test */
+static GLenum c_depthfunc = GLC_UNKNOWN;
+static GLenum c_cullface = GLC_UNKNOWN;
+static GLenum c_bsrc = GLC_UNKNOWN;
+static GLenum c_bdst = GLC_UNKNOWN;
+static int c_depthmask = -1;
+
+static void glc_reset(void) {
+    int i;
+
+    c_program = c_fbo = c_vao = c_vbo = c_tex0 = GLC_UNKNOWN;
+    c_active = GL_TEXTURE0;
+    c_vp_valid = 0;
+    for (i = 0; i < 4; i++) {
+        c_cap[i] = -1;
+    }
+    c_depthfunc = c_cullface = c_bsrc = c_bdst = GLC_UNKNOWN;
+    c_depthmask = -1;
+}
+
+static int glc_cap_index(GLenum cap) {
+    switch (cap) {
+    case GL_DEPTH_TEST:
+        return 0;
+    case GL_CULL_FACE:
+        return 1;
+    case GL_BLEND:
+        return 2;
+    case GL_SCISSOR_TEST:
+        return 3;
+    default:
+        return -1;
+    }
+}
+
+static void glc_set_cap(GLenum cap, int on) {
+    int i = glc_cap_index(cap);
+
+    if (i >= 0) {
+        if (c_cap[i] == on) {
+            return;
+        }
+        c_cap[i] = on;
+    }
+    if (on) {
+        (p_glEnable)(cap);
+    } else {
+        (p_glDisable)(cap);
+    }
+}
+
+static void glc_Enable(GLenum cap) { glc_set_cap(cap, 1); }
+static void glc_Disable(GLenum cap) { glc_set_cap(cap, 0); }
+
+static void glc_UseProgram(GLuint p) {
+    if (c_program != p) {
+        c_program = p;
+        (p_glUseProgram)(p);
+    }
+}
+
+static void glc_BindFramebuffer(GLenum target, GLuint f) {
+    if (target != GL_FRAMEBUFFER) {
+        (p_glBindFramebuffer)(target, f);
+    } else if (c_fbo != f) {
+        c_fbo = f;
+        (p_glBindFramebuffer)(target, f);
+    }
+}
+
+static void glc_BindVertexArray(GLuint v) {
+    if (c_vao != v) {
+        c_vao = v;
+        (p_glBindVertexArray)(v);
+    }
+}
+
+static void glc_BindBuffer(GLenum target, GLuint b) {
+    if (target != GL_ARRAY_BUFFER) {
+        (p_glBindBuffer)(target, b);
+    } else if (c_vbo != b) {
+        c_vbo = b;
+        (p_glBindBuffer)(target, b);
+    }
+}
+
+static void glc_ActiveTexture(GLenum unit) {
+    if (c_active != unit) {
+        c_active = unit;
+        (p_glActiveTexture)(unit);
+    }
+}
+
+static void glc_BindTexture(GLenum target, GLuint t) {
+    if (target != GL_TEXTURE_2D || c_active != GL_TEXTURE0) {
+        (p_glBindTexture)(target, t);
+    } else if (c_tex0 != t) {
+        c_tex0 = t;
+        (p_glBindTexture)(target, t);
+    }
+}
+
+static void glc_DeleteTextures(GLsizei n, const GLuint* textures) {
+    GLsizei i;
+
+    for (i = 0; i < n; i++) {
+        if (textures[i] == c_tex0) {
+            c_tex0 = GLC_UNKNOWN;
+        }
+    }
+    (p_glDeleteTextures)(n, textures);
+}
+
+static void glc_Viewport(GLint x, GLint y, GLsizei w, GLsizei h) {
+    if (c_vp_valid && c_vp[0] == x && c_vp[1] == y && c_vp[2] == w && c_vp[3] == h) {
+        return;
+    }
+    c_vp[0] = x;
+    c_vp[1] = y;
+    c_vp[2] = w;
+    c_vp[3] = h;
+    c_vp_valid = 1;
+    (p_glViewport)(x, y, w, h);
+}
+
+static void glc_DepthMask(GLboolean m) {
+    if (c_depthmask != (int)m) {
+        c_depthmask = (int)m;
+        (p_glDepthMask)(m);
+    }
+}
+
+static void glc_DepthFunc(GLenum f) {
+    if (c_depthfunc != f) {
+        c_depthfunc = f;
+        (p_glDepthFunc)(f);
+    }
+}
+
+static void glc_CullFace(GLenum f) {
+    if (c_cullface != f) {
+        c_cullface = f;
+        (p_glCullFace)(f);
+    }
+}
+
+static void glc_BlendFunc(GLenum s, GLenum d) {
+    if (c_bsrc != s || c_bdst != d) {
+        c_bsrc = s;
+        c_bdst = d;
+        (p_glBlendFunc)(s, d);
+    }
+}
+
+#define p_glEnable(a) glc_Enable(a)
+#define p_glDisable(a) glc_Disable(a)
+#define p_glUseProgram(a) glc_UseProgram(a)
+#define p_glBindFramebuffer(a, b) glc_BindFramebuffer(a, b)
+#define p_glBindVertexArray(a) glc_BindVertexArray(a)
+#define p_glBindBuffer(a, b) glc_BindBuffer(a, b)
+#define p_glActiveTexture(a) glc_ActiveTexture(a)
+#define p_glBindTexture(a, b) glc_BindTexture(a, b)
+#define p_glDeleteTextures(a, b) glc_DeleteTextures(a, b)
+#define p_glViewport(a, b, c, d) glc_Viewport(a, b, c, d)
+#define p_glDepthMask(a) glc_DepthMask(a)
+#define p_glDepthFunc(a) glc_DepthFunc(a)
+#define p_glCullFace(a) glc_CullFace(a)
+#define p_glBlendFunc(a, b) glc_BlendFunc(a, b)
+
 static void reset_render_state(void) {
     int i;
 
@@ -446,6 +629,7 @@ static int ensure_gl(void) {
         fprintf(stderr, "d3dgl: SDL_GL_CreateContext failed: %s\n", SDL_GetError());
         return 0;
     }
+    glc_reset();
     if (!load_gl_functions()) {
         return 0;
     }
@@ -1627,10 +1811,20 @@ static void build_fog_table(DWORD start_bits, DWORD end_bits) {
 }
 
 static void apply_fog_state(void) {
+    static int last_fog = -1;
+    static DWORD last_colour, last_start, last_end;
+    static GLuint last_prog = GLC_UNKNOWN;
     DWORD colour;
 
+    if (last_prog != G.scene_prog) {
+        last_prog = G.scene_prog;
+        last_fog = -1;
+    }
     if (!G.state[D3DRENDERSTATE_FOGENABLE]) {
-        p_glUniform1i(G.u_fog, 0);
+        if (last_fog != 0) {
+            last_fog = 0;
+            p_glUniform1i(G.u_fog, 0);
+        }
         return;
     }
     if (!G.fog_table_valid || G.fog_start != G.state[D3DRENDERSTATE_FOGTABLESTART] || G.fog_end != G.state[D3DRENDERSTATE_FOGTABLEEND]) {
@@ -1640,6 +1834,13 @@ static void apply_fog_state(void) {
         G.fog_table_valid = 1;
     }
     colour = G.state[D3DRENDERSTATE_FOGCOLOR];
+    if (last_fog == 1 && last_colour == colour && last_start == G.fog_start && last_end == G.fog_end) {
+        return;
+    }
+    last_fog = 1;
+    last_colour = colour;
+    last_start = G.fog_start;
+    last_end = G.fog_end;
     p_glUniform1i(G.u_fog, 1);
     p_glUniform3f(G.u_fog_colour, (GLfloat)((colour >> 16) & 0xff) / 255.f, (GLfloat)((colour >> 8) & 0xff) / 255.f, (GLfloat)(colour & 0xff) / 255.f);
     p_glUniform1fv(G.u_fog_table, 64, G.fog_table);
@@ -1651,8 +1852,20 @@ static void apply_render_state(void) {
     int textured = 0;
     int keyed = 0;
 
+    static int last_flat = -1, last_textured = -1, last_keyed = -1, last_blendmode = -1, size_set = 0;
+    static GLuint last_scene_prog = GLC_UNKNOWN;
+    int flat;
+
     p_glUseProgram(G.scene_prog);
-    p_glUniform2f(G.u_size, (GLfloat)D3DGL_WIDTH, (GLfloat)D3DGL_HEIGHT);
+    if (last_scene_prog != G.scene_prog) {
+        last_scene_prog = G.scene_prog;
+        last_flat = last_textured = last_keyed = last_blendmode = -1;
+        size_set = 0;
+    }
+    if (!size_set) {
+        p_glUniform2f(G.u_size, (GLfloat)D3DGL_WIDTH, (GLfloat)D3DGL_HEIGHT);
+        size_set = 1;
+    }
 
     if (G.state[D3DRENDERSTATE_ZENABLE]) {
         p_glEnable(GL_DEPTH_TEST);
@@ -1684,7 +1897,11 @@ static void apply_render_state(void) {
         p_glDisable(GL_BLEND);
     }
 
-    p_glUniform1i(G.u_flat, G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT);
+    flat = G.state[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT;
+    if (flat != last_flat) {
+        last_flat = flat;
+        p_glUniform1i(G.u_flat, flat);
+    }
 
     handle = G.state[D3DRENDERSTATE_TEXTUREHANDLE];
     texture = (handle != 0 && handle <= (DWORD)G.count_handles) ? G.handles[handle] : NULL;
@@ -1697,19 +1914,34 @@ static void apply_render_state(void) {
         }
         p_glBindTexture(GL_TEXTURE_2D, texture->gl_tex);
         filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2) ? GL_LINEAR : GL_NEAREST;
-        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        if (texture->gl_mag != filter) {
+            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+            texture->gl_mag = filter;
+        }
         filter = (G.state[D3DRENDERSTATE_TEXTUREMIN] == 2) ? GL_LINEAR : GL_NEAREST;
-        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        if (texture->gl_min != filter) {
+            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+            texture->gl_min = filter;
+        }
         textured = 1;
         keyed = texture->has_key;
     } else {
         p_glBindTexture(GL_TEXTURE_2D, G.white_tex);
     }
-    p_glUniform1i(G.u_textured, textured);
-    p_glUniform1i(G.u_keyed, keyed);
-    p_glUniform1i(G.u_blendmode, (GLint)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND]);
+    if (textured != last_textured) {
+        last_textured = textured;
+        p_glUniform1i(G.u_textured, textured);
+    }
+    if (keyed != last_keyed) {
+        last_keyed = keyed;
+        p_glUniform1i(G.u_keyed, keyed);
+    }
+    if ((int)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND] != last_blendmode) {
+        last_blendmode = (int)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND];
+        p_glUniform1i(G.u_blendmode, last_blendmode);
+    }
     apply_fog_state();
 }
 
