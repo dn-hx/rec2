@@ -32,9 +32,11 @@ static brp_vertex *heapVertexAdd(br_primitive_heap* heap, brp_vertex* src, br_bo
     C2_HOOK_BUG_ON(sizeof(brp_vertex) != 0x40);
 
     if (share && rend.vertex_heap_pointers != NULL) {
-        if (src >= rend.temp_vertices) {
-            n = src - rend.temp_vertices;
-            if (n < rend.nvertices) {
+        /* Compare the pointers before subtracting: on 64-bit the difference of a far-away vertex truncated to int
+         * could look like a small (or negative) index */
+        if (src >= rend.temp_vertices && src < rend.temp_vertices + rend.nvertices) {
+            n = (int)(src - rend.temp_vertices);
+            {
                 if (rend.vertex_heap_pointers[n] == NULL) {
                     rend.vertex_heap_pointers[n] = (brp_vertex*)heap->current;
                     memcpy(rend.vertex_heap_pointers[n], src, sizeof(brp_vertex));
