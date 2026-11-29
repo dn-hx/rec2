@@ -93,6 +93,9 @@ cmake_dependent_option(REC2_FIX_BUGS "Fix rec2 bugs" ON "NOT REC2_MATCHING" OFF)
 
 if(NOT MSVC)
     add_compile_options(-Wno-format-overflow)
+    # The decompiled code type-puns pointers and structs all over the place (e.g. a br_vertex*[] handed around as tU8**).
+    # With -O2 GCC's strict aliasing rules then dropped writes and glass never broke.
+    add_compile_options(-fno-strict-aliasing)
 endif()
 
 # Fused multiply-add (the default contraction on arm64 GCC/Clang) changes float rounding. The game compares floats

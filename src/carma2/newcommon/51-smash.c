@@ -3012,33 +3012,39 @@ static void SmashSpecMarkCutEdge(tSmashable_item_spec* pSpec, int pAlready_marke
 }
 
 /* Reorder a triangle so that its two first vertices form the longest edge. */
-static void SmashOrderTriangleByLongestEdge(tU8** pCorner) {
-    float* v0;
-    float* v1;
-    float* v2;
-    tU8* swap;
+/* Returns which corners to swap so that corner 0-1 is the longest edge: 0 = none, 1 = swap 1 and 2, 2 = swap 0 and 2.
+ * (The corners are typed pointers of different vertex types, so the swap itself is done by the caller.) */
+static int SmashLongestEdgeOrder(const float* v0, const float* v1, const float* v2) {
     float d01;
     float d02;
     float d12;
 
-    v0 = (float*)pCorner[0];
-    v1 = (float*)pCorner[1];
-    v2 = (float*)pCorner[2];
     d01 = (v0[0] - v1[0]) * (v0[0] - v1[0]) + (v0[2] - v1[2]) * (v0[2] - v1[2]) + (v0[1] - v1[1]) * (v0[1] - v1[1]);
     d02 = (v0[0] - v2[0]) * (v0[0] - v2[0]) + (v0[2] - v2[2]) * (v0[2] - v2[2]) + (v0[1] - v2[1]) * (v0[1] - v2[1]);
     d12 = (v1[0] - v2[0]) * (v1[0] - v2[0]) + (v1[2] - v2[2]) * (v1[2] - v2[2]) + (v1[1] - v2[1]) * (v1[1] - v2[1]);
-    swap = pCorner[0];
     if (d02 <= d01 || d02 <= d12) {
         if (d01 < d12 && d02 < d12) {
-            pCorner[0] = pCorner[2];
-            pCorner[2] = swap;
+            return 2;
         }
-    } else {
-        swap = pCorner[1];
-        pCorner[1] = pCorner[2];
-        pCorner[2] = swap;
+        return 0;
     }
+    return 1;
 }
+
+#define SMASH_ORDER_TRIANGLE(pCorner, pType) \
+    do { \
+        int order_ = SmashLongestEdgeOrder((const float*)(pCorner)[0], (const float*)(pCorner)[1], (const float*)(pCorner)[2]); \
+        pType swap_; \
+        if (order_ == 1) { \
+            swap_ = (pCorner)[1]; \
+            (pCorner)[1] = (pCorner)[2]; \
+            (pCorner)[2] = swap_; \
+        } else if (order_ == 2) { \
+            swap_ = (pCorner)[0]; \
+            (pCorner)[0] = (pCorner)[2]; \
+            (pCorner)[2] = swap_; \
+        } \
+    } while (0)
 
 /* If the triangle contains both vertices of the edge (pIndex0, pIndex1), return its third vertex index, else -1. */
 static int SmashFindTriangleApex(const br_uint_16* pVertices, int pIndex0, int pIndex1) {
@@ -3185,7 +3191,7 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
         for (k = 0; k < 3; k++) {
             corner[k] = &model->vertices[current_face->vertices[k]];
         }
-        SmashOrderTriangleByLongestEdge((tU8**)corner);
+        SMASH_ORDER_TRIANGLE(corner, br_vertex*);
         idx0 = corner[0] - model->vertices;
         idx1 = corner[1] - model->vertices;
         apex = -1;
@@ -3233,7 +3239,7 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
         for (k = 0; k < 3; k++) {
             corner2[k] = &group->vertices[current_group_face->vertices[k]];
         }
-        SmashOrderTriangleByLongestEdge((tU8**)corner2);
+        SMASH_ORDER_TRIANGLE(corner2, fmt_vertex*);
         idx0 = corner2[0] - group->vertices;
         idx1 = corner2[1] - group->vertices;
         apex = -1;
@@ -3515,7 +3521,7 @@ float C2_HOOK_FASTCALL ProcessTexture(tPhysics_object* pObject, br_material* pMa
                 level_actor = AddDecal(face_ref, quad, clone->trigger_object.material, clone->mode_data.texture_change.field_0x78, clone->mode_data.texture_change.field_0x70);
                 clone->field_0x2d4 = level_actor;
             } else {
-                if (!InsertQuad(&mapinfo, face_ref->a, quad, edge_at_bounds, (tU8**)corner, clone->trigger_object.material, clone->mode_data.texture_change.field_0x78, clone->mode_data.texture_change.field_0x70)) {
+                if (!InsertQuad(&mapinfo, face_ref->a, quad, edge_at_bounds, corner, clone->trigger_object.material, clone->mode_data.texture_change.field_0x78, clone->mode_data.texture_change.field_0x70)) {
                     FreeEnvSmash(clone);
                     gCount_track_smashable_environment_specs--;
                     return gFLOAT_0058af20;
@@ -3745,7 +3751,7 @@ br_actor* C2_HOOK_FASTCALL AddDecal(tFace_ref* pFace, br_vertex* pQuad, br_mater
 }
 
 // FUNCTION: CARMA2_HW 0x004f39a0
-int C2_HOOK_FASTCALL InsertQuad(const void* pMap, br_actor* pActor, br_vertex* pQuad, tU8* pEdge_at_bounds, tU8** pCorner, br_material* pMaterial, tU16* pPoly_array, tU16* pVertex_array) {
+int C2_HOOK_FASTCALL InsertQuad(const void* pMap, br_actor* pActor, br_vertex* pQuad, tU8* pEdge_at_bounds, br_vertex** pCorner, br_material* pMaterial, tU16* pPoly_array, tU16* pVertex_array) {
     int max_faces;
     float u_center;
     float v_center;
@@ -3772,9 +3778,9 @@ int C2_HOOK_FASTCALL InsertQuad(const void* pMap, br_actor* pActor, br_vertex* p
     }
     max_vertices = BrResSize(model->vertices) / sizeof(br_vertex);
     max_faces = BrResSize(model->faces) / sizeof(br_face);
-    u_center = ((((br_vertex*)pCorner[3])->map.v[0] + ((br_vertex*)pCorner[1])->map.v[0]) + ((br_vertex*)pCorner[2])->map.v[0]) + ((br_vertex*)pCorner[0])->map.v[0];
+    u_center = (((pCorner[3])->map.v[0] + (pCorner[1])->map.v[0]) + (pCorner[2])->map.v[0]) + (pCorner[0])->map.v[0];
     u_center = u_center * gFloat_0058afb0;
-    v_center = ((((br_vertex*)pCorner[3])->map.v[1] + ((br_vertex*)pCorner[2])->map.v[1]) + ((br_vertex*)pCorner[1])->map.v[1]) + ((br_vertex*)pCorner[0])->map.v[1];
+    v_center = (((pCorner[3])->map.v[1] + (pCorner[2])->map.v[1]) + (pCorner[1])->map.v[1]) + (pCorner[0])->map.v[1];
     v_center = v_center * gFloat_0058afb0;
     for (i = 0; i < 4; i++) {
         if (((br_vertex*)pCorner[i])->map.v[0] < u_center) {
