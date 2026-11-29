@@ -739,18 +739,6 @@ static uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
 
 /* ---- Framebuffer synchronisation ---- */
 
-#ifdef __SWITCH__
-/* Temporary frame-rate profiling (logged to rec2_log.txt every 5 s). */
-extern unsigned gDprintf_count;
-static Uint64 g_prof_upload, g_prof_readback, g_prof_flip, g_prof_start, g_prof_draw, g_prof_state, g_prof_blt, g_prof_clear;
-static unsigned g_prof_draws, g_prof_blts;
-static Uint64 g_prof_conv, g_prof_gl_state, g_prof_gl_buf, g_prof_gl_draw;
-static unsigned long g_prof_verts;
-static Uint64 g_prof_texup;
-static unsigned g_prof_texups;
-static unsigned long g_prof_texpix;
-static unsigned g_prof_frames, g_prof_uploads, g_prof_readbacks;
-#endif
 
 /* RGB565 -> RGBA8888 (little endian: r, g, b, 255), built once */
 static uint32_t shadow_lut[65536];
@@ -758,9 +746,6 @@ static int shadow_lut_ready;
 static uint32_t shadow_rgba[D3DGL_WIDTH * D3DGL_HEIGHT];
 
 static void upload_shadow(void) {
-#ifdef __SWITCH__
-    Uint64 prof_t0 = SDL_GetPerformanceCounter();
-#endif
     int i;
 
     if (!shadow_lut_ready) {
@@ -780,16 +765,9 @@ static void upload_shadow(void) {
     p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
     p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, shadow_rgba);
     G.gpu_stale = 0;
-#ifdef __SWITCH__
-    g_prof_upload += SDL_GetPerformanceCounter() - prof_t0;
-    g_prof_uploads++;
-#endif
 }
 
 static void read_back_shadow(void) {
-#ifdef __SWITCH__
-    Uint64 prof_t0 = SDL_GetPerformanceCounter();
-#endif
     int i;
 
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
@@ -802,10 +780,6 @@ static void read_back_shadow(void) {
         G.shadow[i] = (uint16_t)(((p & 0xf8u) << 8) | ((p >> 5) & 0x7e0u) | ((p >> 19) & 0x1fu));
     }
     G.shadow_valid = 1;
-#ifdef __SWITCH__
-    g_prof_readback += SDL_GetPerformanceCounter() - prof_t0;
-    g_prof_readbacks++;
-#endif
 }
 
 /* The framebuffer must be current before 3D drawing */
@@ -1187,7 +1161,7 @@ HRESULT d3dgl_surf_Unlock(d3dgl_object* surface, LPVOID rect) {
     return DD_OK;
 }
 
-static HRESULT d3dgl_surf_Blt_impl(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
+HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
     d3dgl_object* target = surface;
     DWORD y;
     DWORD x;
@@ -1239,17 +1213,6 @@ static HRESULT d3dgl_surf_Blt_impl(d3dgl_object* surface, LPRECT dst_rect, LPDIR
     return DD_OK;
 }
 
-HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
-#ifdef __SWITCH__
-    Uint64 t0 = SDL_GetPerformanceCounter();
-    HRESULT r = d3dgl_surf_Blt_impl(surface, dst_rect, src, src_rect, flags, fx);
-
-    g_prof_blt += SDL_GetPerformanceCounter() - t0; g_prof_blts++;
-    return r;
-#else
-    return d3dgl_surf_Blt_impl(surface, dst_rect, src, src_rect, flags, fx);
-#endif
-}
 
 HRESULT d3dgl_surf_SetColorKey(d3dgl_object* surface, DWORD flags, LPDDCOLORKEY key) {
     (void)flags;
@@ -1509,9 +1472,6 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     int view_width;
     int view_height;
 
-#ifdef __SWITCH__
-    Uint64 prof_t0 = SDL_GetPerformanceCounter();
-#endif
 
     (void)surface;
     (void)override_surface;
@@ -1546,43 +1506,6 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     p_glBindVertexArray(G.vao);
     p_glDrawArrays(GL_TRIANGLES, 0, 3);
     SDL_GL_SwapWindow(G.window);
-#ifdef __SWITCH__
-    {
-        Uint64 now = SDL_GetPerformanceCounter();
-        double freq = (double)SDL_GetPerformanceFrequency();
-
-        g_prof_flip += now - prof_t0;
-        g_prof_frames++;
-        if (g_prof_start == 0) {
-            g_prof_start = now;
-        } else if ((double)(now - g_prof_start) / freq >= 5.0) {
-            double secs = (double)(now - g_prof_start) / freq;
-
-            fprintf(stderr, "PROF: %.1f fps | draw %.1f (%.0f calls), state %.1f, blt %.1f (%.1f), clear %.1f | flip %.1f, upload %.1f (%u/frame x%.1f), readback %.1f (%.1f/frame) | dr_dprintf calls %u\n",
-                g_prof_frames / secs, 1000.0 * g_prof_draw / freq / g_prof_frames, (double)g_prof_draws / g_prof_frames,
-                1000.0 * g_prof_state / freq / g_prof_frames, 1000.0 * g_prof_blt / freq / g_prof_frames, (double)g_prof_blts / g_prof_frames,
-                1000.0 * g_prof_clear / freq / g_prof_frames, 1000.0 * g_prof_flip / freq / g_prof_frames,
-                1000.0 * g_prof_upload / freq / g_prof_frames, g_prof_uploads, (double)g_prof_uploads / g_prof_frames,
-                1000.0 * g_prof_readback / freq / g_prof_frames, (double)g_prof_readbacks / g_prof_frames, gDprintf_count);
-            fprintf(stderr, "PROF3: texture uploads per frame %.1f (%.0f kpix) taking %.1f ms\n", (double)g_prof_texups / g_prof_frames,
-                (double)g_prof_texpix / 1000.0 / g_prof_frames, 1000.0 * g_prof_texup / freq / g_prof_frames);
-            g_prof_texup = 0;
-            g_prof_texups = 0;
-            g_prof_texpix = 0;
-            fprintf(stderr, "PROF2: per frame ms: convert %.1f (%lu verts), gl state %.1f, bufferdata %.1f, drawarrays %.1f\n",
-                1000.0 * g_prof_conv / freq / g_prof_frames, g_prof_verts / g_prof_frames, 1000.0 * g_prof_gl_state / freq / g_prof_frames,
-                1000.0 * g_prof_gl_buf / freq / g_prof_frames, 1000.0 * g_prof_gl_draw / freq / g_prof_frames);
-            g_prof_start = now;
-            g_prof_frames = g_prof_uploads = g_prof_readbacks = 0;
-            g_prof_flip = g_prof_upload = g_prof_readback = 0;
-            g_prof_draw = g_prof_state = g_prof_blt = g_prof_clear = 0;
-            g_prof_draws = g_prof_blts = 0;
-            g_prof_conv = g_prof_gl_state = g_prof_gl_buf = g_prof_gl_draw = 0;
-            g_prof_verts = 0;
-            gDprintf_count = 0;
-        }
-    }
-#endif
     return DD_OK;
 }
 
@@ -1725,7 +1648,7 @@ HRESULT d3dgl_dev_EnumTextureFormats(d3dgl_object* device, LPD3DENUMTEXTUREFORMA
     return D3D_OK;
 }
 
-static HRESULT d3dgl_dev_SetRenderState_impl(d3dgl_object* device, D3DRENDERSTATETYPE type, DWORD value) {
+HRESULT d3dgl_dev_SetRenderState(d3dgl_object* device, D3DRENDERSTATETYPE type, DWORD value) {
     (void)device;
     if (type < 64) {
         G.state[type] = value;
@@ -1733,17 +1656,6 @@ static HRESULT d3dgl_dev_SetRenderState_impl(d3dgl_object* device, D3DRENDERSTAT
     return D3D_OK;
 }
 
-HRESULT d3dgl_dev_SetRenderState(d3dgl_object* device, D3DRENDERSTATETYPE type, DWORD value) {
-#ifdef __SWITCH__
-    Uint64 t0 = SDL_GetPerformanceCounter();
-    HRESULT r = d3dgl_dev_SetRenderState_impl(device, type, value);
-
-    g_prof_state += SDL_GetPerformanceCounter() - t0;
-    return r;
-#else
-    return d3dgl_dev_SetRenderState_impl(device, type, value);
-#endif
-}
 
 static GLenum blend_factor(DWORD d3d_value, GLenum fallback) {
     switch (d3d_value) {
@@ -1915,20 +1827,8 @@ static tTexCacheEntry* texcache_get(d3dgl_object* t) {
             slot = oldest;
         }
     }
-#ifdef __SWITCH__
-    {
-        Uint64 prof_t = SDL_GetPerformanceCounter();
-
-        t->gl_tex = 0;
-        upload_texture(t);
-        g_prof_texup += SDL_GetPerformanceCounter() - prof_t;
-        g_prof_texups++;
-        g_prof_texpix += t->width * t->height;
-    }
-#else
     t->gl_tex = 0;
     upload_texture(t);
-#endif
     texcache[slot].hash = t->content_hash;
     texcache[slot].tex = t->gl_tex;
     texcache[slot].width = t->width;
@@ -2135,7 +2035,7 @@ static int trace_draws(void) {
     return enabled || gRec2_trace_frame >= 0;
 }
 
-static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
+HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
     const D3DTLVERTEX* v = vertices;
     DWORD i;
     int out_count = 0;
@@ -2149,9 +2049,6 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
     if (!G.ready || index_count == 0) {
         return D3D_OK;
     }
-#ifdef __SWITCH__
-    Uint64 prof_c0 = SDL_GetPerformanceCounter();
-#endif
     needed = (int)(index_count * 3);
     if (G.vertex_buffer_size < needed) {
         free(G.vertex_buffer);
@@ -2213,10 +2110,6 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
     if (out_count == 0) {
         return D3D_OK;
     }
-#ifdef __SWITCH__
-    g_prof_conv += SDL_GetPerformanceCounter() - prof_c0;
-    g_prof_verts += out_count;
-#endif
 
     if (trace_draws()) {
         static int draw_counter = 0;
@@ -2260,10 +2153,6 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
         }
     }
 
-#ifdef __SWITCH__
-    Uint64 prof_g0 = SDL_GetPerformanceCounter();
-    Uint64 prof_g1, prof_g2;
-#endif
     make_gpu_current();
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glDisable(GL_SCISSOR_TEST);
@@ -2271,34 +2160,12 @@ static HRESULT d3dgl_dev_DrawIndexedPrimitive_impl(d3dgl_object* device, D3DPRIM
     apply_render_state();
     p_glBindVertexArray(G.vao);
     p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
-#ifdef __SWITCH__
-    prof_g1 = SDL_GetPerformanceCounter();
-    g_prof_gl_state += prof_g1 - prof_g0;
-#endif
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(tGLVertex) * out_count), G.vertex_buffer, GL_STREAM_DRAW);
-#ifdef __SWITCH__
-    prof_g2 = SDL_GetPerformanceCounter();
-    g_prof_gl_buf += prof_g2 - prof_g1;
-#endif
     p_glDrawArrays(mode, 0, out_count);
-#ifdef __SWITCH__
-    g_prof_gl_draw += SDL_GetPerformanceCounter() - prof_g2;
-#endif
     G.shadow_valid = 0;
     return D3D_OK;
 }
 
-HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
-#ifdef __SWITCH__
-    Uint64 t0 = SDL_GetPerformanceCounter();
-    HRESULT r = d3dgl_dev_DrawIndexedPrimitive_impl(device, type, vertex_type, vertices, vertex_count, indices, index_count, flags);
-
-    g_prof_draw += SDL_GetPerformanceCounter() - t0; g_prof_draws++;
-    return r;
-#else
-    return d3dgl_dev_DrawIndexedPrimitive_impl(device, type, vertex_type, vertices, vertex_count, indices, index_count, flags);
-#endif
-}
 
 /* ---- IDirect3DViewport2 ---- */
 
@@ -2314,7 +2181,7 @@ HRESULT d3dgl_vp_SetBackground(d3dgl_object* viewport, D3DMATERIALHANDLE materia
     return D3D_OK;
 }
 
-static HRESULT d3dgl_vp_Clear_impl(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
+HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
     d3dgl_object* material;
     DWORD i;
     GLbitfield mask = 0;
@@ -2366,17 +2233,6 @@ static HRESULT d3dgl_vp_Clear_impl(d3dgl_object* viewport, DWORD count, LPD3DREC
     return D3D_OK;
 }
 
-HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
-#ifdef __SWITCH__
-    Uint64 t0 = SDL_GetPerformanceCounter();
-    HRESULT r = d3dgl_vp_Clear_impl(viewport, count, rects, flags);
-
-    g_prof_clear += SDL_GetPerformanceCounter() - t0;
-    return r;
-#else
-    return d3dgl_vp_Clear_impl(viewport, count, rects, flags);
-#endif
-}
 
 /* ---- IDirect3DMaterial2 ---- */
 
