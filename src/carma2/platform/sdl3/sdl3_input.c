@@ -446,7 +446,18 @@ static int C2_HOOK_FASTCALL SDL3ReadAxis(int pIndex, SDL_GamepadAxis pAxis, floa
     if (info == NULL || !SDL_GamepadHasAxis(info->gamepad, pAxis)) {
         return -1;
     }
-    value = info->axis_motions[pAxis] + 0x8000;
+    value = info->axis_motions[pAxis];
+    if (pAxis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && pAxis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+        /* Dead zone: stick drift must not count as throttle/brake (it also blocks reversing). */
+        if (value > -gJoystick_deadzone && value < gJoystick_deadzone) {
+            value = 0;
+        } else if (value > 0) {
+            value = (int)((float)(value - gJoystick_deadzone) * 32767.f / (32767.f - gJoystick_deadzone));
+        } else {
+            value = (int)((float)(value + gJoystick_deadzone) * 32768.f / (32768.f - gJoystick_deadzone));
+        }
+    }
+    value += 0x8000;
     value = (int)((float)(value - 0x7fff) * pScale + 0x7fff);
     if (value < 0) {
         value = 0;
