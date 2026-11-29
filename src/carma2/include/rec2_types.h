@@ -3406,7 +3406,9 @@ typedef struct tSmashable_item_spec {
     br_actor* field_0x2d4;
     tSmashable_item_spec* field_0x2d8;
     undefined field_0x2dc;
-    undefined field_0x2dd[3];
+    tU8 face_a_flags; /* edge flags remembered for face_a/face_b (raw offsets 0xa0/0xa1 on 32-bit) */
+    tU8 face_b_flags;
+    undefined field_0x2df;
     /* Decal/texture-change bookkeeping; on 32-bit these aliased the unused
      * tSmashReplace tail (0x98/0x9c), which breaks once pointers widen. */
     br_face* face_a;

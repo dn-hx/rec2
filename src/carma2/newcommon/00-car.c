@@ -7205,7 +7205,6 @@ void C2_HOOK_FASTCALL FlushSmashQueue(int pFlush_powerups) {
     tCar_spec* car;
     br_actor* actor;
     br_model* model;
-    unsigned char* local_70;
     unsigned char* puVar5;
     tU32 time;
     int level;
@@ -7215,7 +7214,6 @@ void C2_HOOK_FASTCALL FlushSmashQueue(int pFlush_powerups) {
     int xored;
     int i;
     int j;
-    int count;
 
     i = 0;
     if (0 < gCount_queued_smashes) {
@@ -7248,23 +7246,18 @@ void C2_HOOK_FASTCALL FlushSmashQueue(int pFlush_powerups) {
                     shrapnel_calls = gCount_shrapnel_shower_calls;
                     levels = part->levels;
                     j = level + 1;
-                    if (j <= max_level) {
-                        local_70 = (unsigned char*)&levels[j].flags;
-                        count = max_level - j + 1;
-                        do {
-                            if ((*local_70 & 1) == 0 || max_level - level == 1) {
-                                DoConnotations(object, spec, part,
-                                        (tConnotations*)&levels[max_level].count_sounds, (tU32)xored,
-                                        (br_vector3*)((char*)q + 0x14), (br_vector3*)((char*)q + 0x2c), (br_vector3*)((char*)q + 0x2c),
-                                        actor, (int)time, shrapnel_calls, (br_matrix34*)&local_30, NULL, NULL,
-                                        (float)sqrt((float)q->field_0x20.v[0] * (float)q->field_0x20.v[0]
-                                                + (float)q->field_0x20.v[2] * (float)q->field_0x20.v[2]
-                                                + (float)q->field_0x20.v[1] * (float)q->field_0x20.v[1]),
-                                        (br_vector3*)((char*)q + 0x20), last_frame);
-                            }
-                            local_70 = local_70 + 0x2c4;
-                            count = count - 1;
-                        } while (count != 0);
+                    for (; j <= max_level; j++) {
+                        /* typed access: the level stride and the queue member offsets differ from 32-bit on LP64 */
+                        if ((levels[j].flags & 1) == 0 || max_level - level == 1) {
+                            DoConnotations(object, spec, part,
+                                    (tConnotations*)&levels[max_level].count_sounds, (tU32)xored,
+                                    &q->field_0x14, &q->field_0x2c, &q->field_0x2c,
+                                    actor, (int)time, shrapnel_calls, (br_matrix34*)&local_30, NULL, NULL,
+                                    (float)sqrt((float)q->field_0x20.v[0] * (float)q->field_0x20.v[0]
+                                            + (float)q->field_0x20.v[2] * (float)q->field_0x20.v[2]
+                                            + (float)q->field_0x20.v[1] * (float)q->field_0x20.v[1]),
+                                    &q->field_0x20, last_frame);
+                        }
                     }
                     if (part->funk_material != NULL
                             && (puVar5 = (unsigned char*)part->funk_material->identifier) != NULL) {
