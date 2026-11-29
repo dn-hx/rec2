@@ -56,6 +56,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
     # The game was written for x86, where plain char is signed (e.g. negative codes in text strings select a font).
     # aarch64 GCC defaults to unsigned char.
     add_compile_options(-fsigned-char)
+    # aarch64 GCC fuses a*b+c into one fma by default; the game's exact float comparisons (ties between equal edge
+    # lengths, etc.) were written for x86 where every operation is rounded separately.
+    add_compile_options(-ffp-contract=off)
 endif()
 
 if(REC2_MATCHING)
