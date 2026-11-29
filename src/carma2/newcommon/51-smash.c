@@ -2940,8 +2940,8 @@ typedef struct {
 /* Fields of the smashable environment spec that are not named in tSmashable_item_spec. */
 #define SMASH_SPEC_FACE_A(pSpec)    (((tSmashable_item_spec*)(pSpec))->face_a)
 #define SMASH_SPEC_FACE_B(pSpec)    (((tSmashable_item_spec*)(pSpec))->face_b)
-#define SMASH_SPEC_FLAGS_A(pSpec)   (*((tU8*)(pSpec) + 0xa0))
-#define SMASH_SPEC_FLAGS_B(pSpec)   (*((tU8*)(pSpec) + 0xa1))
+#define SMASH_SPEC_FLAGS_A(pSpec)   (((tSmashable_item_spec*)(pSpec))->face_a_flags)
+#define SMASH_SPEC_FLAGS_B(pSpec)   (((tSmashable_item_spec*)(pSpec))->face_b_flags)
 
 /* Remember which edge of which face was cut (a spec keeps up to two faces). */
 static void SmashSpecRecordEdgeFace(tSmashable_item_spec* pSpec, br_face* pFace, tU8 pEdge_flag) {
@@ -3623,7 +3623,7 @@ void C2_HOOK_FASTCALL SplondificatalizeIdentifier(br_material* pMaterial, char**
 // the given texture coordinate and lets ExtrapolateGeometryCoordinates2 map it back to a position.
 // FUNCTION: CARMA2_HW 0x004f36c0
 void C2_HOOK_FASTCALL ExtrapolateGeometryCoordinates(const void* pMap, br_vector2* pUV, br_vector3* pOut) {
-    const float* pData;
+    const tSmash_uv_map* map = (const tSmash_uv_map*)pMap;
     float dy1;
     float dx1;
     float dy0;
@@ -3631,17 +3631,17 @@ void C2_HOOK_FASTCALL ExtrapolateGeometryCoordinates(const void* pMap, br_vector
     float distance1;
     float distance0;
 
-    pData = (const float*)pMap;
-    dy1 = pData[27] - pUV->v[1];
-    dx1 = pData[26] - pUV->v[0];
-    dy0 = pData[15] - pUV->v[1];
-    dx0 = pData[14] - pUV->v[0];
+    /* typed members: the triangle holds a pointer, so its size (and the offset of the second one) differs on LP64 */
+    dy1 = map->tri[1].uv_apex[1] - pUV->v[1];
+    dx1 = map->tri[1].uv_apex[0] - pUV->v[0];
+    dy0 = map->tri[0].uv_apex[1] - pUV->v[1];
+    dx0 = map->tri[0].uv_apex[0] - pUV->v[0];
     distance1 = dy1 * dy1 + dx1 * dx1;
     distance0 = dy0 * dy0 + dx0 * dx0;
     if (distance1 < distance0) {
-        ExtrapolateGeometryCoordinates2(pMap, (const float*)((const tU8*)pMap + 0x54), (const float*)pUV, (float*)pOut);
+        ExtrapolateGeometryCoordinates2(pMap, (const float*)&map->tri[1], (const float*)pUV, (float*)pOut);
     } else {
-        ExtrapolateGeometryCoordinates2(pMap, (const float*)((const tU8*)pMap + 0x24), (const float*)pUV, (float*)pOut);
+        ExtrapolateGeometryCoordinates2(pMap, (const float*)&map->tri[0], (const float*)pUV, (float*)pOut);
     }
 }
 
