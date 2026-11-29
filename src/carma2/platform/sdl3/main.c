@@ -50,10 +50,84 @@ static bool SwitchParentalControlsRestricted(void) {
     return restricted;
 }
 
-extern const unsigned char loading_png[];
-extern const unsigned int loading_png_len;
-extern const unsigned char loading_restricted_png[];
-extern const unsigned int loading_restricted_png_len;
+/* The game's own loading picture (DATA/.../PIX16/LOADSCRN.PIX: big-endian RGB565, 640x480). */
+#define SWITCH_LOADSCRN_PATH "DATA/64x48x8/PIXELMAP/PIX16/LOADSCRN.PIX"
+
+/* Build the 1280x720 loading image: the game's picture (when readable) plus the LOADING text and the optional note. */
+static SDL_Surface* SwitchBuildLoadingImage(bool restricted) {
+    SDL_Surface* out = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Renderer* r;
+    FILE* f;
+    unsigned char* buf;
+    long size;
+    long i;
+
+    if (out == NULL) {
+        return NULL;
+    }
+    SDL_FillSurfaceRect(out, NULL, SDL_MapSurfaceRGB(out, 10, 20, 16));
+    f = fopen(SWITCH_LOADSCRN_PATH, "rb");
+    if (f != NULL) {
+        fseek(f, 0, SEEK_END);
+        size = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        buf = size > 640 * 480 * 2 && size < 4000000 ? (unsigned char*)SDL_malloc((size_t)size) : NULL;
+        if (buf != NULL && fread(buf, 1, (size_t)size, f) == (size_t)size) {
+            /* chunk 0x21 (pixels): type, length, pixel count, bytes per pixel, then the pixels */
+            for (i = 0; i + 16 + 640 * 480 * 2 <= size; i++) {
+                if (buf[i] == 0 && buf[i + 1] == 0 && buf[i + 2] == 0 && buf[i + 3] == 0x21 && buf[i + 11] == 0 && buf[i + 15] == 2) {
+                    unsigned char* px = buf + i + 16;
+                    SDL_Surface* src;
+                    long k;
+
+                    for (k = 0; k < 640 * 480; k++) { /* big-endian -> native */
+                        unsigned char t = px[2 * k];
+                        px[2 * k] = px[2 * k + 1];
+                        px[2 * k + 1] = t;
+                    }
+                    src = SDL_CreateSurfaceFrom(640, 480, SDL_PIXELFORMAT_RGB565, px, 640 * 2);
+                    if (src != NULL) {
+                        SDL_BlitSurfaceScaled(src, NULL, out, NULL, SDL_SCALEMODE_LINEAR);
+                        SDL_DestroySurface(src);
+                    }
+                    break;
+                }
+            }
+        }
+        SDL_free(buf);
+        fclose(f);
+    }
+    r = SDL_CreateSoftwareRenderer(out);
+    if (r != NULL) {
+        static const int dx[4] = { -1, 1, 0, 0 };
+        static const int dy[4] = { 0, 0, -1, 1 };
+        int k;
+
+        /* "LOADING" in the empty area at the right of the logo (glyphs are 8 px, scaled 5x) */
+        SDL_SetRenderScale(r, 5.0f, 5.0f);
+        for (k = 0; k < 4; k++) {
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderDebugText(r, 1120.0f / 5 - 28 + dx[k] * 0.5f, 450.0f / 5 + dy[k] * 0.5f, "LOADING");
+        }
+        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+        SDL_RenderDebugText(r, 1120.0f / 5 - 28, 450.0f / 5, "LOADING");
+        if (restricted) {
+            static const char note[] = "Parental controls: this game runs without pedestrians.";
+            float x = (1280.0f / 2 - (float)(sizeof(note) - 1) * 8) / 2;
+
+            SDL_SetRenderScale(r, 2.0f, 2.0f);
+            for (k = 0; k < 4; k++) {
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                SDL_RenderDebugText(r, x + dx[k] * 0.5f, 690.0f / 2 + dy[k] * 0.5f, note);
+            }
+            SDL_SetRenderDrawColor(r, 255, 230, 120, 255);
+            SDL_RenderDebugText(r, x, 690.0f / 2, note);
+        }
+        SDL_RenderPresent(r);
+        SDL_DestroyRenderer(r);
+    }
+    return out;
+}
 
 /*
  * Show the loading screen (with a note about the missing pedestrians when parental controls restrict the game) by
@@ -68,8 +142,6 @@ static void SwitchShowLoadingScreen(SDL_Window* window, bool restricted) {
     typedef void (*pfn_fbtex)(GLenum, GLenum, GLenum, GLuint, GLint);
     typedef void (*pfn_blit)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
     typedef void (*pfn_clear)(GLbitfield);
-    SDL_IOStream* io;
-    SDL_Surface* png;
     SDL_Surface* rgba;
     SDL_GLContext ctx;
     pfn_genobj gen_textures;
@@ -87,17 +159,10 @@ static void SwitchShowLoadingScreen(SDL_Window* window, bool restricted) {
     int h;
     int i;
 
-    if (restricted) {
-        io = SDL_IOFromConstMem(loading_restricted_png, loading_restricted_png_len);
-    } else {
-        io = SDL_IOFromConstMem(loading_png, loading_png_len);
-    }
-    png = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
-    if (png == NULL) {
+    rgba = SwitchBuildLoadingImage(restricted);
+    if (rgba == NULL) {
         return;
     }
-    rgba = SDL_ConvertSurface(png, SDL_PIXELFORMAT_ABGR8888); /* bytes R,G,B,A in memory */
-    SDL_DestroySurface(png);
     ctx = SDL_GL_CreateContext(window);
     gen_textures = (pfn_genobj)SDL_GL_GetProcAddress("glGenTextures");
     bind_texture = (pfn_bind)SDL_GL_GetProcAddress("glBindTexture");
