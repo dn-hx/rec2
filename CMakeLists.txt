@@ -95,6 +95,12 @@ if(NOT MSVC)
     add_compile_options(-Wno-format-overflow)
 endif()
 
+# Fused multiply-add (the default contraction on arm64 GCC/Clang) changes float rounding. The game compares floats
+# exactly in places (e.g. longest triangle edge when smashing glass), which only works with x86-style rounding.
+if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)")
+    add_compile_options(-ffp-contract=off)
+endif()
+
 if(REC2_VENDORED)
     add_subdirectory(external/libtiff EXCLUDE_FROM_ALL)
     add_subdirectory(external/zlib EXCLUDE_FROM_ALL)
