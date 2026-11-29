@@ -752,28 +752,33 @@ static unsigned long g_prof_texpix;
 static unsigned g_prof_frames, g_prof_uploads, g_prof_readbacks;
 #endif
 
+/* RGB565 -> RGBA8888 (little endian: r, g, b, 255), built once */
+static uint32_t shadow_lut[65536];
+static int shadow_lut_ready;
+static uint32_t shadow_rgba[D3DGL_WIDTH * D3DGL_HEIGHT];
+
 static void upload_shadow(void) {
 #ifdef __SWITCH__
     Uint64 prof_t0 = SDL_GetPerformanceCounter();
 #endif
     int i;
-    uint8_t* rgba;
 
-    rgba = malloc(D3DGL_WIDTH * D3DGL_HEIGHT * 4);
-    if (rgba == NULL) {
-        return;
+    if (!shadow_lut_ready) {
+        for (i = 0; i < 65536; i++) {
+            uint32_t r = expand_channel((i >> 11) & 0x1f, 5);
+            uint32_t g = expand_channel((i >> 5) & 0x3f, 6);
+            uint32_t b = expand_channel(i & 0x1f, 5);
+
+            shadow_lut[i] = r | (g << 8) | (b << 16) | 0xff000000u;
+        }
+        shadow_lut_ready = 1;
     }
     for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT; i++) {
-        uint16_t p = G.shadow[i];
-        rgba[4 * i + 0] = expand_channel((p >> 11) & 0x1f, 5);
-        rgba[4 * i + 1] = expand_channel((p >> 5) & 0x3f, 6);
-        rgba[4 * i + 2] = expand_channel(p & 0x1f, 5);
-        rgba[4 * i + 3] = 255;
+        shadow_rgba[i] = shadow_lut[G.shadow[i]];
     }
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
-    p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-    free(rgba);
+    p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, shadow_rgba);
     G.gpu_stale = 0;
 #ifdef __SWITCH__
     g_prof_upload += SDL_GetPerformanceCounter() - prof_t0;
@@ -786,19 +791,16 @@ static void read_back_shadow(void) {
     Uint64 prof_t0 = SDL_GetPerformanceCounter();
 #endif
     int i;
-    uint8_t* rgba;
 
-    rgba = malloc(D3DGL_WIDTH * D3DGL_HEIGHT * 4);
-    if (rgba == NULL) {
-        return;
-    }
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, shadow_rgba);
     for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT; i++) {
-        G.shadow[i] = pack565(rgba[4 * i + 0], rgba[4 * i + 1], rgba[4 * i + 2]);
+        uint32_t p = shadow_rgba[i];
+
+        /* same truncation as pack565() */
+        G.shadow[i] = (uint16_t)(((p & 0xf8u) << 8) | ((p >> 5) & 0x7e0u) | ((p >> 19) & 0x1fu));
     }
-    free(rgba);
     G.shadow_valid = 1;
 #ifdef __SWITCH__
     g_prof_readback += SDL_GetPerformanceCounter() - prof_t0;
