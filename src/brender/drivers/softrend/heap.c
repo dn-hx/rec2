@@ -31,7 +31,7 @@ static brp_vertex *heapVertexAdd(br_primitive_heap* heap, brp_vertex* src, br_bo
 
     C2_HOOK_BUG_ON(sizeof(brp_vertex) != 0x40);
 
-    if (share) {
+    if (share && rend.vertex_heap_pointers != NULL) {
         if (src >= rend.temp_vertices) {
             n = src - rend.temp_vertices;
             if (n < rend.nvertices) {
