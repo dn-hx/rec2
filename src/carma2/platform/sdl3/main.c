@@ -53,10 +53,123 @@ static bool SwitchParentalControlsRestricted(void) {
 /* The game's own loading picture (DATA/.../PIX16/LOADSCRN.PIX: big-endian RGB565, 640x480). */
 #define SWITCH_LOADSCRN_PATH "DATA/64x48x8/PIXELMAP/PIX16/LOADSCRN.PIX"
 
+/* Dark translucent panel with a red frame (the colour of the logo's glow). */
+static void SwitchDrawPanel(SDL_Surface* dst, int x, int y, int w, int h) {
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(dst);
+    SDL_FRect rc;
+    int i;
+
+    if (r == NULL) {
+        return;
+    }
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    rc.x = (float)x;
+    rc.y = (float)y;
+    rc.w = (float)w;
+    rc.h = (float)h;
+    SDL_SetRenderDrawColor(r, 6, 14, 12, 215);
+    SDL_RenderFillRect(r, &rc);
+    for (i = 0; i < 3; i++) { /* frame: bright red inside, dark red outside */
+        rc.x = (float)(x + i);
+        rc.y = (float)(y + i);
+        rc.w = (float)(w - 2 * i);
+        rc.h = (float)(h - 2 * i);
+        SDL_SetRenderDrawColor(r, (Uint8)(235 - i * 60), (Uint8)(30 - i * 8), (Uint8)(30 - i * 8), 255);
+        SDL_RenderRect(r, &rc);
+    }
+    SDL_RenderPresent(r);
+    SDL_DestroyRenderer(r);
+}
+
+/*
+ * Smooth text: the built-in 8x8 debug font is drawn at 1x, enlarged with filtering and re-thresholded, which rounds
+ * the glyph corners. Centred on (cx, cy). outlined: red glow + dark outline around the letters.
+ */
+static void SwitchDrawText(SDL_Surface* dst, const char* text, int cx, int cy, int scale, Uint8 red, Uint8 green, Uint8 blue, int outlined) {
+    int len = (int)SDL_strlen(text);
+    SDL_Surface* mask = SDL_CreateSurface(len * 8 + 2, 10, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Surface* big;
+    SDL_Renderer* r;
+    int x;
+    int y;
+    int k;
+
+    if (mask == NULL) {
+        return;
+    }
+    SDL_FillSurfaceRect(mask, NULL, 0);
+    r = SDL_CreateSoftwareRenderer(mask);
+    if (r == NULL) {
+        SDL_DestroySurface(mask);
+        return;
+    }
+    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    SDL_RenderDebugText(r, 1.0f, 1.0f, text);
+    SDL_RenderPresent(r);
+    SDL_DestroyRenderer(r);
+    big = SDL_ScaleSurface(mask, mask->w * scale, mask->h * scale, SDL_SCALEMODE_LINEAR);
+    SDL_DestroySurface(mask);
+    if (big == NULL) {
+        return;
+    }
+    for (y = 0; y < big->h; y++) { /* sharpen the soft edges again */
+        Uint32* row = (Uint32*)((Uint8*)big->pixels + (size_t)y * big->pitch);
+
+        for (x = 0; x < big->w; x++) {
+            int a = (int)(row[x] >> 24);
+
+            a = (a - 90) * 255 / 70;
+            row[x] = 0xff000000u | 0x00ffffffu;
+            ((Uint8*)&row[x])[3] = (Uint8)(a < 0 ? 0 : (a > 255 ? 255 : a));
+        }
+    }
+    {
+        SDL_Rect at;
+        int ox = cx - big->w / 2;
+        int oy = cy - big->h / 2;
+
+        if (outlined) {
+            static const int ring[16][2] = { {6,0},{5,2},{4,4},{2,5},{0,6},{-2,5},{-4,4},{-5,2},{-6,0},{-5,-2},{-4,-4},{-2,-5},{0,-6},{2,-5},{4,-4},{5,-2} };
+
+            SDL_SetSurfaceColorMod(big, 215, 25, 25);
+            for (k = 0; k < 16; k++) {
+                at.x = ox + ring[k][0];
+                at.y = oy + ring[k][1];
+                at.w = big->w;
+                at.h = big->h;
+                SDL_BlitSurface(big, NULL, dst, &at);
+            }
+            SDL_SetSurfaceColorMod(big, 20, 0, 0);
+            for (k = 0; k < 16; k++) {
+                at.x = ox + ring[k][0] / 2;
+                at.y = oy + ring[k][1] / 2;
+                at.w = big->w;
+                at.h = big->h;
+                SDL_BlitSurface(big, NULL, dst, &at);
+            }
+        } else {
+            SDL_SetSurfaceColorMod(big, 0, 0, 0);
+            for (k = 0; k < 4; k++) {
+                at.x = ox + (k < 2 ? (k ? 2 : -2) : 0);
+                at.y = oy + (k >= 2 ? (k == 3 ? 2 : -2) : 0);
+                at.w = big->w;
+                at.h = big->h;
+                SDL_BlitSurface(big, NULL, dst, &at);
+            }
+        }
+        SDL_SetSurfaceColorMod(big, red, green, blue);
+        at.x = ox;
+        at.y = oy;
+        at.w = big->w;
+        at.h = big->h;
+        SDL_BlitSurface(big, NULL, dst, &at);
+    }
+    SDL_DestroySurface(big);
+}
+
 /* Build the 1280x720 loading image: the game's picture (when readable) plus the LOADING text and the optional note. */
 static SDL_Surface* SwitchBuildLoadingImage(bool restricted) {
     SDL_Surface* out = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ABGR8888);
-    SDL_Renderer* r;
     FILE* f;
     unsigned char* buf;
     long size;
@@ -97,34 +210,12 @@ static SDL_Surface* SwitchBuildLoadingImage(bool restricted) {
         SDL_free(buf);
         fclose(f);
     }
-    r = SDL_CreateSoftwareRenderer(out);
-    if (r != NULL) {
-        static const int dx[4] = { -1, 1, 0, 0 };
-        static const int dy[4] = { 0, 0, -1, 1 };
-        int k;
-
-        /* "LOADING" in the empty area at the right of the logo (glyphs are 8 px, scaled 5x) */
-        SDL_SetRenderScale(r, 5.0f, 5.0f);
-        for (k = 0; k < 4; k++) {
-            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-            SDL_RenderDebugText(r, 1120.0f / 5 - 28 + dx[k] * 0.5f, 450.0f / 5 + dy[k] * 0.5f, "LOADING");
-        }
-        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-        SDL_RenderDebugText(r, 1120.0f / 5 - 28, 450.0f / 5, "LOADING");
-        if (restricted) {
-            static const char note[] = "Parental controls: this game runs without pedestrians.";
-            float x = (1280.0f / 2 - (float)(sizeof(note) - 1) * 8) / 2;
-
-            SDL_SetRenderScale(r, 2.0f, 2.0f);
-            for (k = 0; k < 4; k++) {
-                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-                SDL_RenderDebugText(r, x + dx[k] * 0.5f, 690.0f / 2 + dy[k] * 0.5f, note);
-            }
-            SDL_SetRenderDrawColor(r, 255, 230, 120, 255);
-            SDL_RenderDebugText(r, x, 690.0f / 2, note);
-        }
-        SDL_RenderPresent(r);
-        SDL_DestroyRenderer(r);
+    /* "LOADING" in a framed panel in the empty area right of the logo, the note in a bar at the bottom */
+    SwitchDrawPanel(out, 962, 404, 298, 100);
+    SwitchDrawText(out, "LOADING", 1111, 454, 5, 255, 255, 255, 1);
+    if (restricted) {
+        SwitchDrawPanel(out, 28, 684, 1224, 30);
+        SwitchDrawText(out, "Parental controls: this game runs without pedestrians.", 640, 699, 2, 255, 226, 130, 0);
     }
     return out;
 }
