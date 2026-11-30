@@ -717,6 +717,14 @@ void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
     /* the menu opened from a race (gInterface_within_race_mode) still has gProgram_state.racing set */
     if ((!gProgram_state.racing || gInterface_within_race_mode) && !gPD_capture_buttons) {
         buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) | ((tU32)1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    } else if (gProgram_state.racing && (buttons & ((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) != 0) {
+        /* in a race L + D-pad is the arrow keys (camera), not the buttons L and D-pad */
+        tU32 dpad = ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_UP) | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_DOWN)
+            | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_LEFT) | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+
+        if ((buttons & dpad) != 0) {
+            buttons &= ~(dpad | ((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+        }
     }
 #endif
 
@@ -788,7 +796,7 @@ void C2_HOOK_FASTCALL FUN_00459a70(void) {
  * (Nintendo layout: A is the right face button, B the bottom one):
  *   right stick         mouse cursor (640x480 game coordinates)
  *   L / R               left / right mouse button
- *   D-pad               arrow keys
+ *   D-pad               arrow keys (in a race: L + D-pad; the D-pad alone is a bindable button)
  *   + / -               Enter / Escape (A, B and the rest stay free for the game's own controls)
  * The left stick and the triggers are left alone: they steer and drive through the game's joystick support.
  */
@@ -897,6 +905,12 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
         }
         for (k = 0; k < (int)SDL_arraysize(kSwitch_key_map); k++) {
             if (SDL_GetGamepadButton(pad, kSwitch_key_map[k].button)) {
+                /* In a race the D-pad is a plain button; the arrow keys (camera) are L + D-pad. */
+                if (kSwitch_key_map[k].button >= SDL_GAMEPAD_BUTTON_DPAD_UP && kSwitch_key_map[k].button <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT
+                        && gProgram_state.racing && !gInterface_within_race_mode
+                        && !SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) {
+                    continue;
+                }
                 want_key[kSwitch_key_map[k].scancode] = true;
             }
         }
