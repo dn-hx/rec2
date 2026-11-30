@@ -2744,7 +2744,7 @@ void C2_HOOK_FASTCALL ApplyGrooveStop(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyNonCar(tPipe_chunk** pChunk) {
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk_non_car, matrix, 0x4);
 
-    AdjustNonCar((*pChunk)->data.non_car.actor, &(*pChunk)->data.non_car.matrix);
+    AdjustNonCar((br_actor*)PipeHandleValue((*pChunk)->data.non_car.actor), &(*pChunk)->data.non_car.matrix);
 }
 
 
@@ -3038,7 +3038,7 @@ void C2_HOOK_FASTCALL ApplyIdentity(tPipe_chunk** pChunk) {
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk, data, 0x4);
 
     chunk = *pChunk;
-    BrMatrix34Identity(&chunk->data.identity.actor->t.t.mat);
+    BrMatrix34Identity(&((br_actor*)PipeHandleValue(chunk->data.identity.actor))->t.t.mat);
 }
 
 // FUNCTION: CARMA2_HW 0x004c98b0
@@ -3116,7 +3116,7 @@ void C2_HOOK_FASTCALL ApplySmashModelChange(tPipe_chunk** pChunk) {
 
     chunk = *pChunk;
     if (chunk->data.smash_model_change.new_model != NULL) {
-        ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), chunk->data.smash_model_change.old_model, chunk->data.smash_model_change.new_model);
+        ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), (br_model*)PipeHandleValue(chunk->data.smash_model_change.old_model), (br_model*)PipeHandleValue(chunk->data.smash_model_change.new_model));
     } else {
         TurnOffSmashModel((br_actor*)PipeHandleValue(chunk->subject_index));
     }
@@ -3147,9 +3147,9 @@ void C2_HOOK_FASTCALL ApplySmashTextureChange(tPipe_chunk** pChunk) {
 
     chunk = *pChunk;
     ChangeSmashTexture((br_material*)PipeHandleValue(chunk->subject_index),
-        chunk->data.smash_texture_change.car_spec,
-        chunk->data.smash_texture_change.texture1,
-        chunk->data.smash_texture_change.texture2);
+        (tCar_spec*)PipeHandleValue(chunk->data.smash_texture_change.car_spec),
+        (br_pixelmap*)PipeHandleValue(chunk->data.smash_texture_change.texture1),
+        (br_pixelmap*)PipeHandleValue(chunk->data.smash_texture_change.texture2));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9a50
@@ -3569,7 +3569,7 @@ void C2_HOOK_FASTCALL UndoSmashModelChange(tPipe_chunk** pChunk, tPipe_chunk* pP
     (void)pPrev_chunk;
     chunk = *pChunk;
     if (chunk->data.smash_model_change.new_model != NULL) {
-        ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), chunk->data.smash_model_change.new_model, chunk->data.smash_model_change.old_model);
+        ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), (br_model*)PipeHandleValue(chunk->data.smash_model_change.new_model), (br_model*)PipeHandleValue(chunk->data.smash_model_change.old_model));
     } else {
         TurnOnSmashModel((br_actor*)PipeHandleValue(chunk->subject_index));
     }
@@ -3603,9 +3603,9 @@ void C2_HOOK_FASTCALL UndoSmashTextureChange(tPipe_chunk** pChunk, tPipe_chunk* 
     (void)pPrev_chunk;
     chunk = *pChunk;
     ChangeSmashTexture((br_material*)PipeHandleValue(chunk->subject_index),
-        chunk->data.smash_texture_change.car_spec,
-        chunk->data.smash_texture_change.texture2,
-        chunk->data.smash_texture_change.texture1);
+        (tCar_spec*)PipeHandleValue(chunk->data.smash_texture_change.car_spec),
+        (br_pixelmap*)PipeHandleValue(chunk->data.smash_texture_change.texture2),
+        (br_pixelmap*)PipeHandleValue(chunk->data.smash_texture_change.texture1));
 }
 
 // FUNCTION: CARMA2_HW 0x004ca180
