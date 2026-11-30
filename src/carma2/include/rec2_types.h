@@ -1943,30 +1943,6 @@ typedef struct {
     tDelayed_non_car_actor_item actor_time_actions[20];
 } tDelayed_non_car;
 
-typedef struct {
-    br_vector3 field_0x0;
-    br_vector3 field_0xc;
-    tU32 field_0x18;
-    br_vector3 field_0x1c;
-    undefined field_0x28[0x38 - 0x28];
-    undefined4 field_0x38;
-    undefined field_0x3c[0x80 - 0x3c];
-    br_actor *field_0x80;
-    undefined field_0x84[0x88 - 0x84]; /* two tS16: hit face g and f (accessed relative to this member) */
-    undefined4 field_0x88;
-    float field_0x8c;
-    tPhysics_object* field_0x90;
-    undefined field_0x94[0xc0 - 0x94];
-} tDelayed_smash;
-
-typedef struct {
-    int type; /* FIXME: enum (0: non_car, 1: smash)*/
-    uintptr_t active; /* owner pointer value while the slot is in use, 0 when free */
-    union {
-        tDelayed_non_car non_car;
-        tDelayed_smash smash;
-    } what;
-} tSmash_explosion;
 
 typedef struct {
     tCar_spec* car;
@@ -5044,6 +5020,28 @@ typedef struct tFace_ref {
     tS16 g;
     tS16 f;
 } tFace_ref;
+
+typedef struct {
+    br_vector3 velocity; /* passed as the normal */
+    br_vector3 position;
+    tU32 time;
+    br_vector3 impulse; /* passed as the force */
+    tU8 field_0x28[0xc];
+    tSmashable_item_spec* spec;
+    tFace_ref face;
+    int type;
+    float scale;
+    tPhysics_object* object;
+} tDelayed_smash;
+
+typedef struct {
+    int type; /* FIXME: enum (0: non_car, 1: smash)*/
+    uintptr_t active; /* owner pointer value while the slot is in use, 0 when free */
+    union {
+        tDelayed_non_car non_car;
+        tDelayed_smash smash;
+    } what;
+} tSmash_explosion;
 
 typedef struct {
     tSmoke_column_core core;
