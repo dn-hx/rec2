@@ -25,7 +25,7 @@ typedef struct {
 } tPipe_chunk_remove_faces_replay;
 
 typedef struct {
-    uintptr_t pOwner;
+    tU32 pOwner; /* PipeHandle */
     tU8 type_from;
     tU8 type_to;
 } tPipe_chunk_transform_type;
@@ -83,7 +83,7 @@ typedef struct {
 } tPipe_chunk_drone_corner_pos;
 
 typedef struct {
-    br_vector3* p_vector;
+    tU32 p_vector; /* PipeHandle */
     br_vector3 delta;
 } tPipe_chunk_vector3;
 
@@ -105,7 +105,7 @@ typedef struct {
 } tPipe_chunk_groove_on_off;
 
 typedef struct {
-    uintptr_t pOwner;
+    tU32 pOwner; /* PipeHandle */
     undefined4 field_0x4;
     int field_0x8;
     br_vector3 field_0xc;
@@ -202,20 +202,21 @@ typedef struct {
 } tReplay_actor_trans_effect;
 
 typedef struct {
-    tU32 owner;                 /* 0x00 PipeHandle(tCar_crush_smashable_part*) */
-    br_vector3 arg4;            /* 0x04 */
-    br_vector3 position;        /* 0x10 */
-    br_vector3 arg5;            /* 0x1c */
-    br_vector3 arg6;            /* 0x28 */
-    br_vector3 arg14;           /* 0x34 */
-    tU32 seed;                  /* 0x40 */
-    tU32 time;                  /* 0x44 */
-    tU32 actor;                 /* 0x4c PipeHandle(br_actor*) */
-    br_matrix34 transform;      /* 0x50 */
-    tU32 shrapnel;              /* 0x80 PipeHandle(tShrapnel_spec*) */
-    tU8 fragment_owner[0x18];   /* 0x84 br_bounds3 */
-    float distance;             /* 0x9c */
-    br_matrix34 shower_matrix;  /* 0xa0 */
+    tU32 id;                    /* 0x00 chunk owner (the part's id), as in the original's [eax] */
+    tU32 owner;                 /* 0x04 PipeHandle(tCar_crush_smashable_part*) */
+    br_vector3 arg4;            /* 0x08 */
+    br_vector3 position;        /* 0x14 */
+    br_vector3 arg5;            /* 0x20 */
+    br_vector3 arg6;            /* 0x2c */
+    br_vector3 arg14;           /* 0x38 */
+    tU32 seed;                  /* 0x44 */
+    tU32 time;                  /* 0x48 */
+    tU32 actor;                 /* 0x50 PipeHandle(br_actor*) */
+    br_matrix34 transform;      /* 0x54 */
+    tU32 shrapnel;              /* 0x84 PipeHandle(tShrapnel_spec*) */
+    tU8 fragment_owner[0x18];   /* 0x88 br_bounds3 */
+    float distance;             /* 0xa0 */
+    br_matrix34 shower_matrix;  /* 0xa4 */
 } tPipe_chunk_shrapnel_shower;
 
 typedef struct {
@@ -227,7 +228,7 @@ typedef struct {
 
 typedef struct {
     undefined4 field_0x0;
-    uintptr_t field_0x4;
+    tU32 field_0x4; /* PipeHandle */
     br_vector3 delta;
 } tPipe_chunk_actor_trans;
 
@@ -247,7 +248,7 @@ typedef struct {
 typedef struct {
     int skid_num;
     br_matrix34 matrix;
-    br_material* material;
+    tU32 material; /* PipeHandle */
 } tPipe_chunk_skid_adjust;
 
 typedef struct {
@@ -303,7 +304,7 @@ typedef struct {
 } tPipe_chunk_extended_splash;
 
 typedef struct {
-    uintptr_t pOwner;
+    tU32 pOwner; /* PipeHandle */
     float v[4];
 } tPipe_chunk_splash;
 
