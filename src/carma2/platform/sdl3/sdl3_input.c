@@ -835,9 +835,11 @@ static void SwitchSetKey(SDL_Scancode pScancode, bool pDown) {
     int count = 0;
     bool* state = (bool*)SDL_GetKeyboardState(&count);
 
-    if (state == NULL || (int)pScancode >= count || gSwitch_key_held[pScancode] == pDown) {
+    if (state == NULL || (int)pScancode >= count) {
         return;
     }
+    /* Assert the state on every call, not only on changes: SDL's own event handling can clear the array behind our
+       back, which turned a held button into a single press. */
     gSwitch_key_held[pScancode] = pDown;
     state[pScancode] = pDown;
 }
