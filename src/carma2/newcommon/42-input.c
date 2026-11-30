@@ -126,6 +126,10 @@ void C2_HOOK_FASTCALL SanitizeKeyMapping(int* pMap, int pIndex) {
         if (pMap[i] >= -2 && pMap[i] < (int)REC2_ASIZE(gKey_array)) {
             continue;
         }
+        /* controller chords: 256 + (R ? 128 : 0) + SDL gamepad button (0..31) */
+        if (pMap[i] >= 256 && (pMap[i] & ~(128 | 31)) == 256) {
+            continue;
+        }
         if (f == NULL) {
             PathCat(path, gApplication_path, "DKEYMAPX.TXT");
             path[strlen(path) - 5] = (char)('0' + pIndex);
