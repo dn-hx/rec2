@@ -10073,7 +10073,7 @@ void C2_HOOK_FASTCALL AddCrushToPipingSession(br_model* pModel, br_vector3* pSrc
     if (size > 0x4000) {
         FatalError(kFatalError_ChunkIsTooLargeToPipe);
     }
-    *(br_model**)crush_space = pModel;
+    *(tU32*)crush_space = PipeHandle((uintptr_t)pModel);
     ARCompressCrush(crush_space + 1, (char*)crush_space + 0xa, pModel, pSrc, pScalars);
     ARAddDataToSession(3, (uintptr_t)-1, crush_space, (int)size);
 }
@@ -10093,7 +10093,7 @@ void C2_HOOK_FASTCALL PipeSingleCrush(br_model* pModel, br_vector3* pSrc, const 
     if (size > 0x4000) {
         FatalError(kFatalError_ChunkIsTooLargeToPipe);
     }
-    *(br_model**)crush_space = pModel;
+    *(tU32*)crush_space = PipeHandle((uintptr_t)pModel);
     ARCompressCrush(crush_space + 1, (char*)crush_space + 0xa, pModel, pSrc, pScalars);
     ARDoSingleSession(3, (uintptr_t)-1, crush_space, size);
 }

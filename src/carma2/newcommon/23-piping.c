@@ -239,7 +239,7 @@ void C2_HOOK_FASTCALL ARAdvanceChunkPtr(tPipe_chunk** pChunk_ptr, tPipe_chunk_ty
     if (gPipe_undo_enabled != 0) {
         return;
     }
-    size = sizeof(void*);
+    size = 4;
     if (gPipe_callbacks[pType].calc_length != NULL) {
         size += gPipe_callbacks[pType].calc_length((tPipe_chunk*)cur) + gPipe_callbacks[pType].length;
     } else {
@@ -354,20 +354,9 @@ void C2_HOOK_FASTCALL EndPipingSession2(int pMunge_reentrancy) {
     gLocal_buffer_size += 2;
     if (((tU32*)gLocal_buffer)[1] != 0 && gLocal_buffer_size <= 15000) {
         if ((uintptr_t)gPipe_record_ptr + gLocal_buffer_size > (uintptr_t)gPipe_buffer_phys_end) {
-#if defined(__LP64__) || defined(_WIN64)
-            /*
-             * The loop below finds the oldest session by walking chunks with 32-bit owner sizes, but the 64-bit
-             * port stores some chunks with 8-byte owners, so the walk goes astray (crash after the buffer wraps in
-             * a long race). Start the recording over instead of evicting the oldest sessions.
-             */
-            gPipe_record_ptr = gPipe_buffer_start;
-            gPipe_buffer_working_end = gPipe_buffer_phys_end;
-            gPipe_buffer_oldest = NULL;
-#else
             gPipe_buffer_working_end = gPipe_record_ptr;
             gPipe_buffer_oldest = gPipe_buffer_start;
             gPipe_record_ptr = gPipe_buffer_start;
-#endif
         }
         while ((uintptr_t)gPipe_record_ptr <= (uintptr_t)gPipe_buffer_oldest
             && (uintptr_t)gPipe_record_ptr + gLocal_buffer_size > (uintptr_t)gPipe_buffer_oldest) {
@@ -431,13 +420,13 @@ void C2_HOOK_FASTCALL ARAddDataToSession(int pType, uintptr_t pOwner, void* pDat
     if (gPipe_buffer_start == NULL || gAction_replay_mode || !gProgram_state.racing) {
         return;
     }
-    new_size = gLocal_buffer_size + pSize + sizeof(void*);
+    new_size = gLocal_buffer_size + pSize + 4;
     if (new_size >= 15000) {
         return;
     }
     ((int*)gLocal_buffer)[1] += 1;
-    *((uintptr_t*)gMr_chunky) = pOwner;
-    gMr_chunky += sizeof(uintptr_t);
+    *((tU32*)gMr_chunky) = PipeHandle(pOwner);
+    gMr_chunky += 4;
     if (pSize != 0) {
         memcpy(gMr_chunky, pData, pSize);
     }
@@ -596,8 +585,8 @@ void C2_HOOK_CDECL ARAddVariedDataToSession(int pType, uintptr_t pOwner, int pCo
             new_size = gLocal_buffer_size + data_size + 4;
             if (new_size < 15000) {
                 ((int*)gLocal_buffer)[1] += 1;
-                *((uintptr_t*)gMr_chunky) = pOwner;
-                gMr_chunky += sizeof(uintptr_t);
+                *((tU32*)gMr_chunky) = PipeHandle(pOwner);
+                gMr_chunky += 4;
                 if (data_size != 0) {
                     memcpy(gMr_chunky, buffer + 4, data_size);
                 }
@@ -631,11 +620,11 @@ void C2_HOOK_FASTCALL ARDoSingleSession(int pType, uintptr_t pOwner, void* pData
     gMr_chunky = gLocal_buffer + 2 * sizeof(int);
     /* ARAddDataToSession inlined */
     if (gPipe_buffer_start != NULL && !gAction_replay_mode && gProgram_state.racing) {
-        new_size = gLocal_buffer_size + pSize + sizeof(void*);
+        new_size = gLocal_buffer_size + pSize + 4;
         if (new_size < 15000) {
             ((int*)gLocal_buffer)[1] += 1;
-            *((uintptr_t*)gMr_chunky) = pOwner;
-            gMr_chunky += sizeof(uintptr_t);
+            *((tU32*)gMr_chunky) = PipeHandle(pOwner);
+            gMr_chunky += 4;
             if (pSize != 0) {
                 memcpy(gMr_chunky, pData, pSize);
             }
@@ -706,8 +695,8 @@ void C2_HOOK_CDECL ARDoSingleVariedSession(int pType, uintptr_t pOwner, int pCou
             new_size = gLocal_buffer_size + data_size + 4;
             if (new_size < 15000) {
                 ((int*)gLocal_buffer)[1] += 1;
-                *((uintptr_t*)gMr_chunky) = pOwner;
-                gMr_chunky += sizeof(uintptr_t);
+                *((tU32*)gMr_chunky) = PipeHandle(pOwner);
+                gMr_chunky += 4;
                 if (data_size != 0) {
                     memcpy(gMr_chunky, buffer + 4, data_size);
                 }
@@ -2102,12 +2091,12 @@ void C2_HOOK_FASTCALL AddModelMashToPipingSession(br_model* pModel, br_vector3* 
     if (pipe_model_mash == NULL) {
         return;
     }
-    size = pModel->nvertices * sizeof(tCompressed_vector3) + sizeof(br_model*);
+    size = pModel->nvertices * sizeof(tCompressed_vector3) + sizeof(tU32);
     if (size > CRUSH_SPACE_SIZE) {
         FatalError(kFatalError_ChunkIsTooLargeToPipe);
     }
-    pipe_model_mash->model = pModel;
-    ARCompressModelMash(pipe_model_mash->vectors, pModel, pMash);
+    *(tU32*)pipe_model_mash = PipeHandle((uintptr_t)pModel);
+    ARCompressModelMash((tCompressed_vector3*)((tU8*)pipe_model_mash + sizeof(tU32)), pModel, pMash);
     ARAddDataToSession(ePipe_model_mash, (uintptr_t)-1, pipe_model_mash, (tU32)size);
 }
 
@@ -3467,7 +3456,7 @@ void C2_HOOK_FASTCALL UndoExtendedSplash(tPipe_chunk** pChunk, tPipe_chunk* pPre
 
         AdjustSplashReplay((void*)PipeHandleValue((tU32)chunk->field_0x0), (tU8)chunk->field_0x4, chunk->field_0x8, &chunk->field_0xc, &chunk->field_0x18);
     } else {
-        ClearSplashReplay(*(uintptr_t*)*pChunk);
+        ClearSplashReplay(PipeHandleValue(*(tU32*)*pChunk));
     }
     AREnableAdvance();
 }

@@ -179,14 +179,14 @@ tU8* C2_HOOK_FASTCALL FindNextChunk(tPipe_chunk_type pType, uintptr_t pOwner) {
         if (((tPipe_session*)cur)->type == pType) {
             chunk = cur + 8;
             for (i = 0; i < ((tPipe_session*)cur)->count; i++) {
-                if (*(uintptr_t*)chunk == pOwner) {
+                if (*(tU32*)chunk == PipeHandle(pOwner)) {
                     return chunk;
                 }
                 if (gPipe_callbacks[pType].calc_length != NULL) {
                     length = gPipe_callbacks[pType].calc_length((tPipe_chunk*)chunk);
-                    length = length + gPipe_callbacks[pType].length + sizeof(void*);
+                    length = length + gPipe_callbacks[pType].length + 4;
                 } else {
-                    length = gPipe_callbacks[pType].length + sizeof(void*);
+                    length = gPipe_callbacks[pType].length + 4;
                 }
                 chunk = chunk + length;
             }
@@ -200,9 +200,9 @@ tU8* C2_HOOK_FASTCALL FindNextChunk(tPipe_chunk_type pType, uintptr_t pOwner) {
             the_chunk = cur + 8 + total;
             if (gPipe_callbacks[chunk_type].calc_length != NULL) {
                 length = gPipe_callbacks[chunk_type].calc_length((tPipe_chunk*)the_chunk);
-                length = length + gPipe_callbacks[chunk_type].length + sizeof(void*);
+                length = length + gPipe_callbacks[chunk_type].length + 4;
             } else {
-                length = gPipe_callbacks[chunk_type].length + sizeof(void*);
+                length = gPipe_callbacks[chunk_type].length + 4;
             }
             total += length;
         }
