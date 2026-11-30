@@ -146,7 +146,7 @@ int C2_HOOK_FASTCALL S3IRandomBetweenLog_2(int pMin, int pMax, int pDefault) {
 // FUNCTION: CARMA2_HW 0x0056432c
 double C2_HOOK_STDCALL S3FRandomBetween_2(double pMin, double pMax) {
 
-    return (pMax - pMin) * (double)rand() / 32767.0 + pMin;
+    return (pMax - pMin) * (double)(rand() & 0x7fff) / 32767.0 + pMin;
 }
 
 // FUNCTION: CARMA2_HW 0x00564358
@@ -1292,7 +1292,7 @@ int C2_HOOK_FASTCALL S3IRandomBetweenLog_1(int pMin, int pMax, int pDefault) {
 // FUNCTION: CARMA2_HW 0x00566454
 double C2_HOOK_STDCALL S3FRandomBetween_1(double pMin, double pMax) {
 
-    return (pMax - pMin) * (double)rand() / 32767.0 + pMin;
+    return (pMax - pMin) * (double)(rand() & 0x7fff) / 32767.0 + pMin;
 }
 
 // FUNCTION: CARMA2_HW 0x00566480
