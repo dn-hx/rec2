@@ -6585,15 +6585,15 @@ void C2_HOOK_FASTCALL PedProcessForces(tPhysics_object* pObject1, tPhysics_objec
             }
             if (0.01 <= pImpulse) {
                 if (pObject2 != NULL) {
-                    *(tU8*)((char*)pPed + 8) |= 4;
+                    *(tU8*)&pPed->flags |= 4;
                 } else {
                     if (pFace != NULL && (float)fabs((float)(pFace->normal.v[1] < 0.707)) != 0.0f) {
-                        *(tU8*)((char*)pPed + 8) |= 2;
+                        *(tU8*)&pPed->flags |= 2;
                     }
                 }
                 if ((pPed->flags & 4) != 0 && (pPed->flags & 2) != 0 && (pPed->flags & 8) == 0) {
                     SetPedMove(pPed, 0x60, -1, 0, 1, GetTotalTime(), 5);
-                    *(tU8*)((char*)pPed + 8) |= 8;
+                    *(tU8*)&pPed->flags |= 8;
                     if ((gPed_recent_points != 0 && gPed_recent_ped == pPed) && pPed->hit_points <= 0
                             && (GetTotalTime() - pPed->field_0x30) < 0x2ee) {
                         DoFancyHeadup(1);

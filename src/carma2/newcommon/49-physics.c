@@ -8940,8 +8940,8 @@ tCollision_shape_polyhedron* C2_HOOK_FASTCALL FUN_004c5d30(int pCount_points, in
     tCollision_shape_polyhedron* result;
     tU8* raw_memory;
 
-    result = BrMemAllocate(pCount_points * 30 + 0x70, (br_uint_8)pType);
-    raw_memory = (tU8*)result + 0x50;
+    result = BrMemAllocate(pCount_points * 30 + sizeof(tCollision_shape_polyhedron) + 0x20, (br_uint_8)pType);
+    raw_memory = (tU8*)result + sizeof(tCollision_shape_polyhedron);
     result->polyhedron.points = (br_vector3*)raw_memory;
     result->polyhedron.count_points = pCount_points;
     raw_memory += pCount_points * sizeof(br_vector3);

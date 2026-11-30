@@ -6847,19 +6847,19 @@ void C2_HOOK_FASTCALL ReceivedSimpleCarPos(tU8* pContents) {
     i = 0;
     if (gNumber_of_net_players > 0) {
         id = *(tU32*)(pContents + 4);
-        p = (tU32*)((tU8*)gNet_players + 0x24);
+        p = &gNet_players[0].ID;
         do {
             if (*p == id) {
-                car = *(tCar_spec**)((tU8*)gNet_players + i * 0xd4 + 0xc8);
+                car = gNet_players[i].car;
                 break;
             }
             i++;
-            p += 0x35;
+            p = &gNet_players[i].ID;
         } while (i < gNumber_of_net_players);
     }
     if (car != NULL) {
         car->active = 0;
-        mat = (br_matrix34*)((tU8*)car->car_master_actor + 0x2c);
+        mat = &car->car_master_actor->t.t.mat;
         BrMatrix34RotateY(mat, *(tU16*)(pContents + 2));
         ExpandVector3((br_vector3*)&mat->m[3][0], (const tCompressed_vector3*)(pContents + 8), -500.0f, 500.0f);
         BrMatrix34Copy(&car->collision_info->transform_matrix, mat);
@@ -6914,7 +6914,7 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
                 break;
             }
             i++;
-            idp = (tU32*)((tU8*)idp + 0xd4);
+            idp = &gNet_players[i].ID;
         } while (i < gNumber_of_net_players);
     }
     if (car == NULL) {
@@ -6945,9 +6945,9 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
         if (car->collision_info->field_0x49c <= *(tU32*)(pContents + 0x14)) {
             CopyMechanics(car, pContents);
             if (*(tS16*)(pContents + 0x30) != *(tS16*)&car->car_crush_spec->field_0x24) {
-                SetAllShapeStatusFlags(*(tCar_crush_network_shapes**)((tU8*)car->car_crush_spec + 0x20));
+                SetAllShapeStatusFlags(car->car_crush_spec->network_stuff);
                 id = *(tU32*)(pContents + 4);
-                entry = *(tU32**)((tU8*)car->car_crush_spec + 0x20);
+                entry = (tU32*)car->car_crush_spec->network_stuff;
                 if (entry != NULL) {
                     j = 0;
                     p = entry;
@@ -6969,7 +6969,7 @@ void C2_HOOK_FASTCALL ReceivedMechanics(tU8* pContents) {
             }
             if (*(tS16*)(pContents + 0x30) == *(tS16*)&car->car_crush_spec->field_0x24) {
                 id = *(tU32*)(pContents + 4);
-                entry = *(tU32**)((tU8*)car->car_crush_spec + 0x20);
+                entry = (tU32*)car->car_crush_spec->network_stuff;
                 if (entry != NULL) {
                     j = 0;
                     p = entry;
