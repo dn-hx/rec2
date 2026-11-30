@@ -480,8 +480,21 @@ static void PipeHandleRehash(tU32 pNew_size) {
     gPipe_handle_hash_size = pNew_size;
 }
 
+/* A 64-bit value that is really a pipe handle in its low half with something else in its high half (a 4-byte slot
+   read as 8 bytes somewhere): must never be stored or followed. */
+static int PipeValueIsComposite(uintptr_t pValue) {
+    return (pValue >> 32) != 0 && ((tU32)pValue & PIPE_HANDLE_TAG) != 0 && ((tU32)pValue & ~PIPE_HANDLE_TAG) < gPipe_handle_count + 64;
+}
+
 tU32 PipeHandle(uintptr_t pValue) {
     tU32 slot;
+    static int composite_reports;
+
+    if (composite_reports < 20 && PipeValueIsComposite(pValue)) {
+        composite_reports++;
+        fprintf(stderr, "PIPE: composite value 0x%llx given to PipeHandle (caller offset from PipeHandle: %lld)\n",
+            (unsigned long long)pValue, (long long)((intptr_t)__builtin_return_address(0) - (intptr_t)&PipeHandle));
+    }
 
     if (pValue < PIPE_HANDLE_TAG) {
         return (tU32)pValue;
@@ -3131,6 +3144,24 @@ void C2_HOOK_FASTCALL ApplyShrapnelShower(tPipe_chunk** pChunk) {
     if (chunk->shrapnel == 0) {
         return;
     }
+#ifndef REC2_MATCHING
+    {
+        static int bad_reports;
+        uintptr_t v_owner = PipeHandleValue(chunk->owner);
+        uintptr_t v_spec = PipeHandleValue(chunk->shrapnel);
+        uintptr_t v_actor = PipeHandleValue(chunk->actor);
+
+        if (PipeValueIsComposite(v_owner) || PipeValueIsComposite(v_spec) || PipeValueIsComposite(v_actor)) {
+            if (bad_reports < 20) {
+                bad_reports++;
+                fprintf(stderr, "PIPE: ApplyShrapnelShower skipped, bad values: handles owner=%08x shrapnel=%08x actor=%08x -> owner=0x%llx spec=0x%llx actor=0x%llx (handle count %u)\n",
+                    (unsigned)chunk->owner, (unsigned)chunk->shrapnel, (unsigned)chunk->actor,
+                    (unsigned long long)v_owner, (unsigned long long)v_spec, (unsigned long long)v_actor, (unsigned)gPipe_handle_count);
+            }
+            return;
+        }
+    }
+#endif
 
     memcpy(&gShrapnel_shower_matrix, &chunk->shower_matrix, sizeof(chunk->shower_matrix));
 
