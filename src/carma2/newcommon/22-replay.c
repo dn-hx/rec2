@@ -811,10 +811,10 @@ void C2_HOOK_FASTCALL PedApplyStatus(uintptr_t field_0x0, tU8 field_0x4, tU8 fie
     ped = REPLAY_PTR(tPedestrian*, field_0x0);
     if (field_0x5 != 0xff) {
         if (field_0x5 != 0) {
-            ((tS16*)ped)[4] |= 1;
+            (*(tS16*)&ped->flags) |= 1;
             MakeCharacterRenderable2(ped->character, (int)(tS8)field_0x9);
         } else {
-            ((tS16*)ped)[4] &= ~1;
+            (*(tS16*)&ped->flags) &= ~1;
             CharacterNoLongerRenderable(ped->character);
         }
     }
@@ -842,10 +842,10 @@ void C2_HOOK_FASTCALL PedUndoStatus(int field_0x0, tU8 field_0x4, tU8 field_0x5,
     ped = REPLAY_PTR(tPedestrian*, field_0x0);
     if (field_0x4 != 0xff) {
         if (field_0x4 != 0) {
-            ((tS16*)ped)[4] |= 1;
+            (*(tS16*)&ped->flags) |= 1;
             MakeCharacterRenderable2(ped->character, (int)(tS8)field_0x8);
         } else {
-            ((tS16*)ped)[4] &= ~1;
+            (*(tS16*)&ped->flags) &= ~1;
             CharacterNoLongerRenderable(ped->character);
         }
     }
