@@ -7505,6 +7505,157 @@ void C2_HOOK_FASTCALL RQSingleExpand(br_scalar* pL, br_scalar* pMatrix, int pInd
 // edi=pOut/esi=pRhs/ecx=pCount, ours ebp/ebx/esi), scalar slot map (orig mask 0x3c, dropped 0x34) and the
 // w/tmp array order (ours tmp/w swapped, not declaration-order controlled). See
 // state/findings/RQMatrixSolveNoNegatives.md.
+#ifndef REC2_MATCHING
+/* Port-only reference solver for the mixed LCP the original RQMatrixSolveNoNegatives solves:
+ * rows [0,pJoint) are equalities (A x = b), the remaining rows satisfy x >= 0, w = A x - b >= 0, x.w = 0.
+ * The partially reconstructed pivoting solver below returns wrong impulses for some systems
+ * (verified offline against an exact LCP solution), which launched cars when detached door parts hit a wall.
+ * Cottle-Dantzig principal pivoting, double precision. */
+static int RqLcpSolveSub(const br_scalar* A, int stride, const int* S, int ns, const double* rhs, double* out) {
+    static double M[100][101];
+    int i, j, c, p;
+    double t, mx;
+    for (i = 0; i < ns; i++) {
+        for (j = 0; j < ns; j++) {
+            M[i][j] = (double)A[S[i] * stride + S[j]];
+        }
+        M[i][ns] = rhs[i];
+        out[i] = 0.0;
+    }
+    for (c = 0; c < ns; c++) {
+        p = c;
+        mx = fabs(M[c][c]);
+        for (i = c + 1; i < ns; i++) {
+            if (fabs(M[i][c]) > mx) {
+                mx = fabs(M[i][c]);
+                p = i;
+            }
+        }
+        if (mx < 1e-12) {
+            continue;
+        }
+        if (p != c) {
+            for (j = c; j <= ns; j++) {
+                t = M[c][j]; M[c][j] = M[p][j]; M[p][j] = t;
+            }
+        }
+        for (i = c + 1; i < ns; i++) {
+            t = M[i][c] / M[c][c];
+            if (t != 0.0) {
+                for (j = c; j <= ns; j++) {
+                    M[i][j] -= t * M[c][j];
+                }
+            }
+        }
+    }
+    for (c = ns - 1; c >= 0; c--) {
+        t = M[c][ns];
+        for (j = c + 1; j < ns; j++) {
+            t -= M[c][j] * out[j];
+        }
+        out[c] = (fabs(M[c][c]) < 1e-12) ? 0.0 : t / M[c][c];
+    }
+    return 0;
+}
+
+static int RqLcpSolve(const br_scalar* A, int stride, const br_scalar* b, double* x, int n, int nj) {
+    int S[100];
+    char inS[100];
+    double w[100], xs[100], rs[100], dx[100], dw[100], col[100];
+    int ns, i, j, k, drive, iter, inner, blk;
+    double t, tb, ax;
+
+    for (i = 0; i < n; i++) {
+        x[i] = 0.0;
+        inS[i] = (i < nj);
+    }
+    for (iter = 0; iter < 20 * n + 100; iter++) {
+        ns = 0;
+        for (i = 0; i < n; i++) {
+            if (inS[i]) S[ns++] = i;
+        }
+        for (i = 0; i < ns; i++) rs[i] = (double)b[S[i]];
+        RqLcpSolveSub(A, stride, S, ns, rs, xs);
+        for (i = 0; i < n; i++) x[i] = 0.0;
+        for (i = 0; i < ns; i++) x[S[i]] = xs[i];
+        drive = -1;
+        t = -1e-6;
+        for (i = nj; i < n; i++) {
+            if (inS[i]) continue;
+            ax = -(double)b[i];
+            for (k = 0; k < ns; k++) ax += (double)A[i * stride + S[k]] * x[S[k]];
+            w[i] = ax;
+            if (ax < t) { t = ax; drive = i; }
+        }
+        if (drive < 0) return 0;
+        for (inner = 0; inner < 2 * n + 10; inner++) {
+            ns = 0;
+            for (i = 0; i < n; i++) {
+                if (inS[i]) S[ns++] = i;
+            }
+            for (i = 0; i < ns; i++) rs[i] = -(double)A[S[i] * stride + drive];
+            RqLcpSolveSub(A, stride, S, ns, rs, dx);
+            for (i = 0; i < n; i++) { dw[i] = 0.0; col[i] = 0.0; }
+            for (i = 0; i < ns; i++) col[S[i]] = dx[i];
+            for (j = nj; j < n; j++) {
+                if (inS[j]) continue;
+                ax = (j == drive) ? (double)A[j * stride + j] : (double)A[j * stride + drive];
+                for (k = 0; k < ns; k++) ax += (double)A[j * stride + S[k]] * col[S[k]];
+                dw[j] = ax;
+            }
+            if (dw[drive] <= 1e-12) return -1;
+            tb = -w[drive] / dw[drive];
+            blk = drive;
+            for (k = 0; k < ns; k++) {
+                int r = S[k];
+                if (r >= nj && col[r] < -1e-12) {
+                    t = -x[r] / col[r];
+                    if (t < tb) { tb = t; blk = r; }
+                }
+            }
+            for (j = nj; j < n; j++) {
+                if (inS[j] || j == drive) continue;
+                if (dw[j] < -1e-12 && w[j] >= 0.0) {
+                    t = -w[j] / dw[j];
+                    if (t < tb) { tb = t; blk = j; }
+                }
+            }
+            if (tb < 0.0) tb = 0.0;
+            for (k = 0; k < ns; k++) x[S[k]] += tb * col[S[k]];
+            x[drive] += tb;
+            for (j = nj; j < n; j++) {
+                if (!inS[j]) w[j] += tb * dw[j];
+            }
+            if (blk == drive) {
+                inS[drive] = 1;
+                break;
+            }
+            if (inS[blk]) {
+                inS[blk] = 0;
+                x[blk] = 0.0;
+            } else {
+                inS[blk] = 1;
+            }
+        }
+    }
+    return -1;
+}
+
+static int RqLcpEntry(br_scalar* pMatrix, br_scalar* pRhs, br_scalar* pX, int pCount, int pStride, int pJoint_count) {
+    double x[100];
+    int i, r;
+    if (pCount <= 0 || pCount > 100) {
+        return -1;
+    }
+    r = RqLcpSolve(pMatrix, pStride, pRhs, x, pCount, pJoint_count);
+    for (i = 0; i < pCount; i++) {
+        pX[i] = (r == 0 || x[i] > 0.0 || i < pJoint_count) ? (br_scalar)x[i] : 0.0f;
+        if (pX[i] != pX[i]) pX[i] = 0.0f;
+    }
+    return r;
+}
+#endif
+
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -7553,6 +7704,11 @@ int C2_HOOK_FASTCALL RQMatrixSolveNoNegatives(br_scalar* pMatrix, br_scalar* pRh
 
     dropped = -1;
     *pOut = 0;
+#ifndef REC2_MATCHING
+    if (pCount > 1) {
+        return RqLcpEntry(pMatrix, pRhs, pX, pCount, pStride, pJoint_count);
+    }
+#endif
     if (pCount == 1) {
         if (*pMatrix > 0.0001) {
             *pX = *pRhs / *pMatrix;
