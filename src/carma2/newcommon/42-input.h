@@ -99,3 +99,6 @@ extern void C2_HOOK_FASTCALL EdgeTriggerModeOff(void);
 extern void C2_HOOK_FASTCALL SetSlotXY(int pSlot_index, int pX_coord, int pY_coord);
 
 #endif // GUARD_42_INPUT_H
+#ifndef REC2_MATCHING
+extern void C2_HOOK_FASTCALL SanitizeKeyMapping(int* pMap, int pIndex);
+#endif

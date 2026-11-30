@@ -848,6 +848,9 @@ void C2_HOOK_FASTCALL LoadKeyMapping(void) {
         fscanf((FILE*)f, "%d", &gKey_mapping[i]);
     }
     PFfclose(f);
+#ifndef REC2_MATCHING
+    SanitizeKeyMapping(gKey_mapping, gKey_map_index);
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x00487ea0
