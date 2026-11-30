@@ -1923,7 +1923,7 @@ void C2_HOOK_FASTCALL AddShrapnelToPipingSession(int pShrapnel_index, const br_v
 // FUNCTION: CARMA2_HW 0x004c6ff0
 void C2_HOOK_FASTCALL AddCarActorTransformationToSession(uintptr_t pId, br_actor* pActor) {
 
-    ARAddVariedDataToSession(ePipe_chunk_non_car, pId, 2, 4, 0, pActor, 0x30, 4, &pActor->t.t.mat);
+    ARAddVariedDataToSession(ePipe_chunk_non_car, pId, 2, 4, 0, PipeHandle((uintptr_t)pActor), 0x30, 4, &pActor->t.t.mat);
 }
 
 #ifdef REC2_MATCHING
