@@ -392,7 +392,7 @@ typedef struct {
 } tReplay_callback;
 
 typedef struct {
-    br_actor* actor;
+    tU32 actor; /* PipeHandle(br_actor*) */
     br_matrix34 matrix;
 } tPipe_chunk_non_car;
 
@@ -403,7 +403,7 @@ typedef struct {
 typedef struct {
     br_vector3 pos;
     tU16 age;
-    br_material* material;
+    tU32 material; /* PipeHandle(br_material*) */
 } tPipe_chunk_shrapnel;
 
 typedef struct {
@@ -462,7 +462,7 @@ typedef struct {
 } tPipe_chunk_flap;
 
 typedef struct {
-    br_actor* actor;
+    tU32 actor; /* PipeHandle(br_actor*) */
 } tPipe_chunk_identity;
 
 typedef enum {
@@ -511,15 +511,15 @@ typedef enum {
 } tPipe_chunk_type;
 
 typedef struct {
-    br_model* old_model;
-    br_model* new_model;
+    tU32 old_model; /* PipeHandle(br_model*) */
+    tU32 new_model; /* PipeHandle(br_model*) */
 } tPipe_chunk_smash_model_change;
 
 typedef struct {
-    tCar_spec* car_spec;
+    tU32 car_spec; /* PipeHandle(tCar_spec*) */
     undefined4 field_0x4;
-    br_pixelmap* texture1;
-    br_pixelmap* texture2;
+    tU32 texture1; /* PipeHandle(br_pixelmap*) */
+    tU32 texture2; /* PipeHandle(br_pixelmap*) */
 } tPipe_smash_texture_change;
 
 typedef struct tPipe_chunk {
