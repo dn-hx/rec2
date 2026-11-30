@@ -211,6 +211,7 @@ typedef struct {
     br_vector3 arg14;           /* 0x38 */
     tU32 seed;                  /* 0x44 */
     tU32 time;                  /* 0x48 */
+    tU32 unused_0x4c;           /* the writer leaves 0x4c unset */
     tU32 actor;                 /* 0x50 PipeHandle(br_actor*) */
     br_matrix34 transform;      /* 0x54 */
     tU32 shrapnel;              /* 0x84 PipeHandle(tShrapnel_spec*) */
