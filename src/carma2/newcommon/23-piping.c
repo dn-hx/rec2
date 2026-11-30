@@ -14,6 +14,7 @@
 #include "41-utility.h"
 #include "30-opponent.h"
 #include "22-replay.h"
+#include "27-powerup.h"
 #include "c2_string.h"
 #include "09-funks.h"
 #include "39-oil.h"
@@ -3293,9 +3294,9 @@ void C2_HOOK_FASTCALL ApplyDSModel(tPipe_chunk** pChunk) {
     tPipe_chunk* chunk = *pChunk;
 
     if (*(tS16*)((tU8*)chunk + 4) != 0) {
-        MakeModelMaterialsDoubleSided((br_model*)*(void**)chunk);
+        MakeModelMaterialsDoubleSided((br_model*)PipeHandleValue(*(tU32*)chunk));
     } else {
-        DRActorEnumRecurse(((tCar_spec*)*(void**)chunk)->car_model_actor, (br_actor_enum_cbfn*)MakeCarModelsMaterialsSingleSided, *(void**)chunk);
+        DRActorEnumRecurse(((tCar_spec*)PipeHandleValue(*(tU32*)chunk))->car_model_actor, (br_actor_enum_cbfn*)MakeCarModelsMaterialsSingleSided, (void*)PipeHandleValue(*(tU32*)chunk));
     }
 }
 
@@ -3303,7 +3304,7 @@ void C2_HOOK_FASTCALL ApplyDSModel(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyPedDiagnostics(tPipe_chunk** pChunk) {
     tU8* chunk = (tU8*)*pChunk;
 
-    return AdjustPedDiagnostics(*(void**)chunk, chunk + 4, chunk + 0x58, chunk + 0x144);
+    return AdjustPedDiagnostics((void*)PipeHandleValue(*(tU32*)chunk), chunk + 4, chunk + 0x58, chunk + 0x144);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9c90
@@ -3776,7 +3777,7 @@ void C2_HOOK_FASTCALL UndoTransformType(tPipe_chunk** pChunk, tPipe_chunk* pPrev
 
 // FUNCTION: CARMA2_HW 0x004ca3f0
 int C2_HOOK_FASTCALL CalcCrushLength(tPipe_chunk* pChunk) {
-    br_model* model = *(br_model**)((tU8*)pChunk + 4);
+    br_model* model = (br_model*)PipeHandleValue(*(tU32*)((tU8*)pChunk + 4));
     return 0xa + 2 * model->nvertices;
 }
 
@@ -3800,7 +3801,7 @@ int C2_HOOK_FASTCALL CalcSmudgeLength(tPipe_chunk* pChunk) {
 
 // FUNCTION: CARMA2_HW 0x004ca430
 int C2_HOOK_FASTCALL CalcModelMashLength(tPipe_chunk* pChunk) {
-    br_model* model = *(br_model**)((tU8*)pChunk + 4);
+    br_model* model = (br_model*)PipeHandleValue(*(tU32*)((tU8*)pChunk + 4));
     return 4 + 6 * model->nvertices;
 }
 
@@ -3815,7 +3816,78 @@ int C2_HOOK_FASTCALL CalcRemoveFacesLength(tPipe_chunk* pChunk) {
 }
 
 // GLOBAL: CARMA2_HW 0x0065d0c8
-const tReplay_callback gReplay_callbacks[70] = { 0 };
+const tReplay_callback gReplay_callbacks[70] = {
+    /* 0 */ { NULL, 4, NULL, ApplyFrameBoundary, 0, NULL },
+    /* 1 */ { NULL, 20, NULL, NULL, 0, NULL },
+    /* 2 */ { NULL, 20, NULL, ApplySound, 0, NULL },
+    /* 3 */ { NULL, 0, CalcCrushLength, ApplyCrush, 5, UndoCrush },
+    /* 4 */ { NULL, 0, NULL, NULL, 1, NULL },
+    /* 5 */ { NULL, 68, NULL, ApplyCar, 3, NULL },
+    /* 6 */ { NULL, 6, NULL, ApplyGWS, 3, NULL },
+    /* 7 */ { NULL, 12, NULL, ApplyDamage, 4, UndoDamage },
+    /* 8 */ { NULL, 2, NULL, ApplySpecial, 4, UndoSpecial },
+    /* 9 */ { NULL, 0, NULL, NULL, 2, NULL },
+    /* 10 */ { ResetSparks, 24, NULL, ApplySpark, 2, NULL },
+    /* 11 */ { ResetShrapnel, 0, CalcShrapnelLength, ApplyShrapnel, 2, NULL },
+    /* 12 */ { ResetScreenWobble, 2, NULL, ApplyScreenWobble, 4, UndoScreenWobble },
+    /* 13 */ { NULL, 64, NULL, ApplyGrooveStop, 2, NULL },
+    /* 14 */ { NULL, 52, NULL, ApplyNonCar, 3, NULL },
+    /* 15 */ { ResetSmoke, 10, NULL, ApplySmoke, 2, NULL },
+    /* 16 */ { NULL, 84, NULL, ApplyOilSpill, 2, NULL },
+    /* 17 */ { NULL, 20, NULL, ApplySmokeColumn, 1, NULL },
+    /* 18 */ { NULL, 20, NULL, ApplyFlame, 1, NULL },
+    /* 19 */ { NULL, 0, CalcSmudgeLength, ApplySmudge, 4, UndoSmudge },
+    /* 20 */ { NULL, 16, NULL, ApplySplash, 4, UndoSplash },
+    /* 21 */ { ResetProxRay, 8, NULL, ApplyProxRay, 1, NULL },
+    /* 22 */ { NULL, 52, NULL, ApplySkidAdjustment, 4, UndoSkidAdjustment },
+    /* 23 */ { NULL, 8, NULL, ApplyFlap, 5, UndoFlap },
+    /* 24 */ { NULL, 0, CalcModelMashLength, ApplyModelMash, 5, UndoModelMash },
+    /* 25 */ { NULL, 12, NULL, ApplyRelink, 5, UndoRelink },
+    /* 26 */ { NULL, 4, NULL, ApplyIdentity, 1, NULL },
+    /* 27 */ { NULL, 20, NULL, ApplySplitWeld, 4, UndoSplitWeld },
+    /* 28 */ { NULL, 24, NULL, ApplyBend, 5, UndoBend },
+    /* 29 */ { NULL, 6, NULL, ApplyUnBend, 5, UndoUnBend },
+    /* 30 */ { NULL, 208, NULL, ApplyShrapnelShower, 4, UndoShrapnelShower },
+    /* 31 */ { NULL, 120, NULL, ApplyExplosion, 2, NULL },
+    /* 32 */ { NULL, 4, NULL, ApplyNonCarCreation, 5, UndoNonCarCreation },
+    /* 33 */ { NULL, 8, NULL, ApplySmashModelChange, 5, UndoSmashModelChange },
+    /* 34 */ { NULL, 0, CalcRemoveFacesLength, ApplySmashRemoveFaces, 5, UndoSmashRemoveFaces },
+    /* 35 */ { NULL, 4, NULL, ApplySmashDecal, 5, UndoSmashDecal },
+    /* 36 */ { NULL, 16, NULL, ApplySmashTextureChange, 5, UndoSmashTextureChange },
+    /* 37 */ { ResetRepulseRay, 12, NULL, ApplyRepulseRay, 2, NULL },
+    /* 38 */ { NULL, 0, CalcEndMyBendLength, ApplyEndMyBend, 1, NULL },
+    /* 39 */ { NULL, 16, NULL, ApplyActorTrans, 5, UndoActorTrans },
+    /* 40 */ { NULL, 80, NULL, ApplyPedStatus, 5, UndoPedStatus },
+    /* 41 */ { NULL, 12, NULL, ApplyPedDir, 2, NULL },
+    /* 42 */ { NULL, 100, NULL, ApplyPedMove, 5, UndoPedMove },
+    /* 43 */ { NULL, 48, NULL, ApplyPedPhysics, 2, NULL },
+    /* 44 */ { NULL, 4, NULL, ApplyPedDismember, 5, UndoPedDismember },
+    /* 45 */ { NULL, 8, NULL, ApplyPedFPChange, 5, UndoPedFPChange },
+    /* 46 */ { NULL, 24, NULL, ApplyPedPos, 5, UndoPedPos },
+    /* 47 */ { NULL, 24, NULL, ApplyPedModelChange, 5, UndoPedModelChange },
+    /* 48 */ { NULL, 48, NULL, ApplyPHILObject, 2, NULL },
+    /* 49 */ { NULL, 52, NULL, ApplyGibShower, 4, UndoGibShower },
+    /* 50 */ { NULL, 44, NULL, ApplyBloodSpurt, 4, UndoBloodSpurt },
+    /* 51 */ { NULL, 8, NULL, ApplyGrooveOnOff, 5, UndoGrooveOnOff },
+    /* 52 */ { NULL, 0, NULL, ApplyPowerupGot, 5, UndoPowerupGot },
+    /* 53 */ { NULL, 0, NULL, ApplyPowerupLose, 5, UndoPowerupLose },
+    /* 54 */ { NULL, 2, NULL, ApplyFunkEnable, 5, UndoFunkEnable },
+    /* 55 */ { NULL, 8, NULL, ApplyVanishDismembered, 5, UndoVanishDismembered },
+    /* 56 */ { NULL, 2, NULL, ApplyDSModel, 1, NULL },
+    /* 57 */ { NULL, 620, NULL, ApplyPedDiagnostics, 2, NULL },
+    /* 58 */ { NULL, 12, NULL, ApplyVector3, 5, UndoVector3 },
+    /* 59 */ { NULL, 44, NULL, ApplyExtendedSplash, 4, UndoExtendedSplash },
+    /* 60 */ { NULL, 2, NULL, ApplyDroneRender, 1, NULL },
+    /* 61 */ { NULL, 30, NULL, ApplyDroneCornerPos, 1, NULL },
+    /* 62 */ { NULL, 8, NULL, ApplyDroneStraightPos, 1, NULL },
+    /* 63 */ { NULL, 4, NULL, ApplyDroneUnused, 1, NULL },
+    /* 64 */ { ARResetNapalmBolts, 88, NULL, ApplyNapalmBolt, 4, UndoNapalmBolt },
+    /* 65 */ { NULL, 4, NULL, ApplyPowerupRespawn, 5, UndoPowerupRespawn },
+    /* 66 */ { NULL, 48, NULL, ApplyShitMine, 5, UndoShitMine },
+    /* 67 */ { NULL, 48, NULL, ApplyEndShitMine, 5, UndoEndShitMine },
+    /* 68 */ { NULL, 2, NULL, ApplyTransformType, 5, UndoTransformType },
+    /* 69 */ { NULL, 2, NULL, ApplyOppoRenderage, 1, NULL },
+};
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
