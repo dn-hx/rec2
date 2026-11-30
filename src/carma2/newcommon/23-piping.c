@@ -1959,9 +1959,15 @@ void C2_HOOK_FASTCALL AddSmokeColumnToPipingSession(int pIndex, const tSmoke_col
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk_smoke_column, vertex, 0x10);
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_smoke_column, vertex, 0x2);
 
+    tPipe_smoke_column_core core;
+
+    core.field_0x0 = pCore->field_0x0;
+    core.car = PipeHandle((uintptr_t)pCore->car);
+    core.collision_info = PipeHandle((uintptr_t)pCore->collision_info);
+    core.car_actor = PipeHandle((uintptr_t)pCore->car_actor);
     pIndex += pColour << 14;
     ARAddVariedDataToSession(ePipe_chunk_smoke_column, pIndex, 2,
-        SIZE_OFFSET_PIPING(tPipe_chunk_smoke_column, core), pCore,
+        SIZE_OFFSET_PIPING(tPipe_chunk_smoke_column, core), &core,
         SIZE_OFFSET_PIPING(tPipe_chunk_smoke_column, vertex), pVertex);
 }
 
@@ -2777,9 +2783,16 @@ void C2_HOOK_FASTCALL ApplySmokeColumn(tPipe_chunk** pChunk) {
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk, data, 0x4);
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk_smoke_column, vertex, 0x10);
 
+    tSmoke_column_core core;
+    const tPipe_chunk_smoke_column* data = (const tPipe_chunk_smoke_column*)(*pChunk)->data.raw_data;
+
+    core.field_0x0 = data->core.field_0x0;
+    core.car = (tCar_spec*)PipeHandleValue(data->core.car);
+    core.collision_info = (tPhysics_object*)PipeHandleValue(data->core.collision_info);
+    core.car_actor = (br_actor*)PipeHandleValue(data->core.car_actor);
     AdjustSmokeColumn((*pChunk)->subject_index & 0x3fff,
-        &((tPipe_chunk_smoke_column*)(*pChunk)->data.raw_data)->core,
-        ((tPipe_chunk_smoke_column*)(*pChunk)->data.raw_data)->vertex,
+        &core,
+        data->vertex,
         (*pChunk)->subject_index >> 14);
 }
 
