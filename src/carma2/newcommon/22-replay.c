@@ -106,9 +106,9 @@ tU32 C2_HOOK_FASTCALL ARGetStartTime(void) {
             the_chunk = session + 8 + total;
             if (gPipe_callbacks[chunk_type].calc_length != NULL) {
                 length = gPipe_callbacks[chunk_type].calc_length((tPipe_chunk*)the_chunk);
-                length = length + gPipe_callbacks[chunk_type].length + sizeof(void*);
+                length = length + gPipe_callbacks[chunk_type].length + 4;
             } else {
-                length = gPipe_callbacks[chunk_type].length + sizeof(void*);
+                length = gPipe_callbacks[chunk_type].length + 4;
             }
             total += length;
         }
