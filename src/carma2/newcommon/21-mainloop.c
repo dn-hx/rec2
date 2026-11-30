@@ -1535,6 +1535,10 @@ void C2_HOOK_FASTCALL LastChanceForPedEffects(void) {
 }
 
 
+#ifndef REC2_MATCHING
+/* set while a mouse click on a replay button is still held */
+static int gReplay_click_latched;
+#endif
 // PARTIAL 98.17%: PollActionReplayControls - regalloc: hit-test loop i/mouse_x in ecx/esi swapped
 // FUNCTION: CARMA2_HW 0x004e69b0
 void C2_HOOK_FASTCALL PollActionReplayControls(tU32* pFrame_period, tU32* pAverage_frame_period) {
@@ -1578,6 +1582,15 @@ void C2_HOOK_FASTCALL PollActionReplayControls(tU32* pFrame_period, tU32* pAvera
             rect = &gReplay_button_rects[gReal_graf_data_index][0][1];
             for (; i < 9; i++, rect += 4) {
                 if (mouse_x >= rect[-1] && mouse_y >= rect[0] && mouse_x < rect[1] && mouse_y < rect[2]) {
+#ifndef REC2_MATCHING
+                    /* A click that lasts several frames re-triggered the one-shot buttons (pause toggled on and off
+                       again every other frame): only the buttons meant to be held (rewind, fast forward, camera)
+                       repeat while the mouse button stays down. */
+                    if (gReplay_click_latched && gReplay_button_keys[i] != 0x55 && gReplay_button_keys[i] != 0x57 && gReplay_button_keys[i] != 0x4c) {
+                        break;
+                    }
+                    gReplay_click_latched = 1;
+#endif
                     gKey_down = gReplay_button_keys[i];
                     break;
                 }
@@ -1588,6 +1601,11 @@ void C2_HOOK_FASTCALL PollActionReplayControls(tU32* pFrame_period, tU32* pAvera
             gUnk_006a23cc = 1;
         } else {
             gUnk_006a23cc = 0;
+#ifndef REC2_MATCHING
+            if (!EitherMouseButtonDown()) {
+                gReplay_click_latched = 0;
+            }
+#endif
         }
     }
     if (gKey_down == 0x4b && (prev_key == -1 || prev_key == 4)) {
