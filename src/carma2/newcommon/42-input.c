@@ -113,6 +113,49 @@ int gModifiers_down;
 #endif
 
 
+#ifndef REC2_MATCHING
+/* A saved key map from a build with other key values (or a damaged file) must not index the key name table or the key
+   array out of range: replace such entries with the shipped default (DKEYMAPn.TXT), or key 0 if that is missing. */
+void C2_HOOK_FASTCALL SanitizeKeyMapping(int* pMap, int pIndex) {
+    tPath_name path;
+    FILE* f = NULL;
+    int i;
+    int def;
+
+    for (i = 0; i < (int)REC2_ASIZE(gKey_mapping); i++) {
+        if (pMap[i] >= -2 && pMap[i] < (int)REC2_ASIZE(gKey_array)) {
+            continue;
+        }
+        if (f == NULL) {
+            PathCat(path, gApplication_path, "DKEYMAPX.TXT");
+            path[strlen(path) - 5] = (char)('0' + pIndex);
+            f = fopen(path, "rt");
+            if (f == NULL) {
+                f = (FILE*)-1;
+            }
+        }
+        def = 0;
+        if (f != (FILE*)-1) {
+            int k;
+            int v = 0;
+
+            rewind(f);
+            for (k = 0; k <= i; k++) {
+                if (fscanf(f, "%d", &v) != 1) {
+                    v = 0;
+                    break;
+                }
+            }
+            def = (v >= -2 && v < (int)REC2_ASIZE(gKey_array)) ? v : 0;
+        }
+        pMap[i] = def;
+    }
+    if (f != NULL && f != (FILE*)-1) {
+        fclose(f);
+    }
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x00481eb0
 void C2_HOOK_FASTCALL PollKeys(void) {
 

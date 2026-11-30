@@ -3531,6 +3531,9 @@ static void C2_HOOK_FASTCALL LoadKeyMapping_(void) {
         fscanf(f, "%d", &gKey_mapping[i]);
     }
     PFfclose(f);
+#ifndef REC2_MATCHING
+    SanitizeKeyMapping(gKey_mapping, gKey_map_index);
+#endif
 }
 
 static void C2_HOOK_FASTCALL ChangeKeyMapIndex_(int pKey_map_index) {
@@ -3662,6 +3665,9 @@ int C2_HOOK_FASTCALL Controls_Infunc(tFrontend_spec* pFrontend) {
             fscanf(f, "%d", &gKey_mapping[k]);
         }
         PFfclose(f);
+#ifndef REC2_MATCHING
+        SanitizeKeyMapping(gKey_mapping, gKey_map_index);
+#endif
         memcpy(gBackup_key_mappings[i], gKey_mapping, sizeof(gKey_mapping));
     }
     gKey_map_index = gOrig_key_map_index;
