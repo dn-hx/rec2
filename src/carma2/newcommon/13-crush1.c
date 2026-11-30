@@ -4605,10 +4605,20 @@ void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
     }
     shell = (br_actor*)model_actor->user;
     if (shell != NULL) {
+#ifdef REC2_MATCHING
         shell = shell->children;
         /* original 0x431783: mov ecx,[eax+0x34] = br_actor t.t.mat.m[0][2] tested as a 32-bit int (a byte offset is wrong on LP64) */
         if (shell != NULL && *(tU32*)&shell->t.t.mat.m[0][2] != 0) {
             rnd = shell->render_style;
+#else
+        /* model_actor->user is a tUser_crush_data: the original reads its crush_data entry (offset 8) through a
+           br_actor view and tests the entry's detach_data (+0x34) and id (+0x20); those offsets differ on 64-bit
+           and the br_actor view read past the end of the entry */
+        tCar_crush_buffer_entry* crush_entry = ((tUser_crush_data*)shell)->crush_data;
+
+        if (crush_entry != NULL && crush_entry->detach_data != NULL) {
+            rnd = crush_entry->id;
+#endif
             found = 0;
             for (i = 0; i < 10; i++) {
                 if (gCrush_panel_ids[i] == rnd) {
