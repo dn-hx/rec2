@@ -2335,9 +2335,34 @@ void C2_HOOK_FASTCALL PipeSingleIdentity(br_actor* pActor) {
 
 // FUNCTION: CARMA2_HW 0x004c8920
 void C2_HOOK_FASTCALL PipeSingleExplosion(int pIndex, const tExplosion* pData) {
+#ifdef REC2_MATCHING
     C2_HOOK_BUG_ON(sizeof(tExplosion) != 120);
 
     ARDoSingleVariedSession(ePipe_chunk_explosion, (uintptr_t)pIndex, 1, sizeof(tExplosion), 0, pData);
+#else
+    /* tExplosion holds pointers: store the 32-bit pipe layout (0x78 bytes) with handles instead of the raw struct */
+    tPipe_explosion packed;
+    int i;
+
+    packed.start = pData->start;
+    packed.period = pData->period;
+    packed.field_0x8 = (tU8)pData->field_0x8;
+    packed.count_frames = (tU8)pData->count_frames;
+    packed.finished = pData->finished;
+    packed.field_0xb = 0;
+    packed.collision_actor = PipeHandle((uintptr_t)pData->collision_actor);
+    packed.actor = PipeHandle((uintptr_t)pData->actor);
+    packed.field_0x14 = pData->field_0x14;
+    packed.angle = pData->angle;
+    packed.padding[0] = 0;
+    packed.padding[1] = 0;
+    packed.field_0x1c = pData->field_0x1c;
+    for (i = 0; i < 10; i++) {
+        packed.frames[i].opacity = pData->frames[i].opacity;
+        packed.frames[i].map = PipeHandle((uintptr_t)pData->frames[i].map);
+    }
+    ARDoSingleVariedSession(ePipe_chunk_explosion, (uintptr_t)pIndex, 1, sizeof(packed), 0, &packed);
+#endif
 }
 
 // AddCarActorTransformationToSession
@@ -3121,7 +3146,32 @@ void C2_HOOK_FASTCALL ApplyShrapnelShower(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyExplosion(tPipe_chunk** pChunk) {
     tPipe_chunk_explosion* chunk = (tPipe_chunk_explosion*)*pChunk;
 
+#ifdef REC2_MATCHING
     return CopyExplosionData(chunk->field_0x0, (tExplosion*)&chunk->field_0x4);
+#else
+    const tPipe_explosion* packed = (const tPipe_explosion*)&chunk->field_0x4;
+    tExplosion explosion;
+    int i;
+
+    explosion.start = packed->start;
+    explosion.period = packed->period;
+    explosion.field_0x8 = packed->field_0x8;
+    explosion.count_frames = packed->count_frames;
+    explosion.finished = packed->finished;
+    explosion.field_0xb = 0;
+    explosion.collision_actor = (br_actor*)PipeHandleValue(packed->collision_actor);
+    explosion.actor = (br_actor*)PipeHandleValue(packed->actor);
+    explosion.field_0x14 = packed->field_0x14;
+    explosion.angle = packed->angle;
+    explosion.padding[0] = 0;
+    explosion.padding[1] = 0;
+    explosion.field_0x1c = packed->field_0x1c;
+    for (i = 0; i < 10; i++) {
+        explosion.frames[i].opacity = packed->frames[i].opacity;
+        explosion.frames[i].map = (br_pixelmap*)PipeHandleValue(packed->frames[i].map);
+    }
+    return CopyExplosionData(chunk->field_0x0, &explosion);
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x004c99e0

@@ -74,6 +74,26 @@ typedef struct {
     br_vector3 field_0x4;
 } tPipe_chunk_explosion;
 
+/* An explosion as stored in the pipe: the 32-bit layout of tExplosion (0x78 bytes) with PipeHandle words for the pointers */
+typedef struct {
+    tU32 start;
+    tU32 period;
+    tU8 field_0x8;
+    tU8 count_frames;
+    tU8 finished;
+    tU8 field_0xb;
+    tU32 collision_actor; /* PipeHandle(br_actor*) */
+    tU32 actor;           /* PipeHandle(br_actor*) */
+    float field_0x14;
+    br_angle angle;
+    tU8 padding[2];
+    br_vector3 field_0x1c;
+    struct {
+        float opacity;
+        tU32 map; /* PipeHandle(br_pixelmap*) */
+    } frames[10];
+} tPipe_explosion;
+
 typedef struct {
     int field_0x0;
     tU16 field_0x4;
