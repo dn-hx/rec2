@@ -576,8 +576,9 @@ void C2_HOOK_CDECL ARAddVariedDataToSession(int pType, uintptr_t pOwner, int pCo
                     *(tU16*)(buffer + 4 + offset) = (tU16)value;
                     break;
                 case 4:
-                    /* a 64-bit pointer does not fit the 4-byte slot: store its pipe handle */
-                    *(tU32*)(buffer + 4 + offset) = value > 0xffffffffu ? PipeHandle(value) : (tU32)value;
+                    /* the value comes through '...': ints may carry garbage in the upper half (aarch64), so only the low 32 bits
+                       count; pointers are converted by the callers (PipeHandle) */
+                    *(tU32*)(buffer + 4 + offset) = (tU32)value;
                     break;
                 default:
                     if (value != 0) {
@@ -687,8 +688,9 @@ void C2_HOOK_CDECL ARDoSingleVariedSession(int pType, uintptr_t pOwner, int pCou
                     *(tU16*)(buffer + 4 + offset) = (tU16)value;
                     break;
                 case 4:
-                    /* a 64-bit pointer does not fit the 4-byte slot: store its pipe handle */
-                    *(tU32*)(buffer + 4 + offset) = value > 0xffffffffu ? PipeHandle(value) : (tU32)value;
+                    /* the value comes through '...': ints may carry garbage in the upper half (aarch64), so only the low 32 bits
+                       count; pointers are converted by the callers (PipeHandle) */
+                    *(tU32*)(buffer + 4 + offset) = (tU32)value;
                     break;
                 default:
                     if (value != 0) {
@@ -1722,11 +1724,11 @@ int C2_HOOK_FASTCALL PipeObjectPosition(tPhysics_object* pObject, void* pContext
 
     if (pObject != NULL && pObject->owner != NULL && pObject->flags_0x238 == 1) {
         ARAddVariedDataToSession(ePipe_chunk_non_car, (tU16)((tNon_car_spec*)pObject->actor->type_data)->car_ID, 2,
-            4, 0, pObject->actor,
+            4, 0, PipeHandle((uintptr_t)pObject->actor),
             48, 4, &pObject->actor->t.t.mat);
     } else if (pObject != NULL && pObject->owner != NULL && pObject->flags_0x238 == 0x20) {
         ARAddVariedDataToSession(ePipe_chunk_non_car, (uintptr_t)pObject, 2,
-            4, 0, pObject->actor,
+            4, 0, PipeHandle((uintptr_t)pObject->actor),
             48, 4, &pObject->actor->t.t.mat);
     }
     return 0;
@@ -1921,7 +1923,7 @@ void C2_HOOK_FASTCALL AddShrapnelToPipingSession(int pShrapnel_index, const br_v
         ARAddVariedDataToSession(ePipe_chunk_shrapnel, pShrapnel_index, 3,
             SIZE_OFFSET_PIPING(tPipe_chunk_shrapnel, pos), pPos,
             SIZE_OFFSET_PIPING(tPipe_chunk_shrapnel, age), pAge,
-            SIZE_OFFSET_PIPING(tPipe_chunk_shrapnel, material), pMaterial);
+            SIZE_OFFSET_PIPING(tPipe_chunk_shrapnel, material), PipeHandle((uintptr_t)pMaterial));
     } else {
         ARAddVariedDataToSession(ePipe_chunk_shrapnel, pShrapnel_index, 1,
             SIZE_OFFSET_PIPING(tPipe_chunk_shrapnel, pos), pPos);
@@ -2109,7 +2111,7 @@ void C2_HOOK_FASTCALL PipeSingleSkidAdjustment__2(uintptr_t pOwner, void* pData,
 void C2_HOOK_FASTCALL AddFlapToPipingSession(uintptr_t pOwner, tU16 pDelta) {
 
     ARAddVariedDataToSession(ePipe_chunk_flap, pOwner, 2,
-        4, 0, pOwner,
+        4, 0, PipeHandle(pOwner),
         2, 4, pDelta);
 }
 
@@ -2141,8 +2143,8 @@ void C2_HOOK_FASTCALL AddRepulseRayToPipingSession(int pIndex, br_vector3* pOrig
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_repulse_ray, time, 0x4);
 
     ARAddVariedDataToSession(ePipe_chunk_repulse_ray, (uintptr_t)pIndex, 3,
-        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, origin), pOrigin,
-        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, victim), pVictim,
+        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, origin), PipeHandle((uintptr_t)pOrigin),
+        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, victim), PipeHandle((uintptr_t)pVictim),
         SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, time), pTime);
 }
 
@@ -2188,7 +2190,7 @@ void C2_HOOK_FASTCALL PipeSingleNonCar(uintptr_t pId, br_actor* pActor) {
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_non_car, matrix, 0x30);
 
     ARDoSingleVariedSession(ePipe_chunk_non_car, pId, 2,
-        SIZE_OFFSET_PIPING(tPipe_chunk_non_car, actor), pActor,
+        SIZE_OFFSET_PIPING(tPipe_chunk_non_car, actor), PipeHandle((uintptr_t)pActor),
         SIZE_OFFSET_PIPING(tPipe_chunk_non_car, matrix), &pActor->t.t.mat);
 }
 
@@ -2318,7 +2320,7 @@ void C2_HOOK_FASTCALL PipeSingleSkidAdjustment(int pSkid_num, br_matrix34* pMatr
 
     ARDoSingleVariedSession(0x16, pSkid_num, 2,
         0x30, 0, pMatrix,
-        4, 0x30, pMaterial);
+        4, 0x30, PipeHandle((uintptr_t)pMaterial));
 }
 
 // FUNCTION: CARMA2_HW 0x004c8620
@@ -2328,7 +2330,7 @@ void C2_HOOK_FASTCALL PipeSingleFlap(br_actor* pActor, br_angle pAngle) {
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_flap, angle, 0x2);
 
     ARDoSingleVariedSession(ePipe_chunk_flap, (uintptr_t)pActor, 2,
-        SIZE_OFFSET_PIPING(tPipe_chunk_flap, actor), pActor,
+        SIZE_OFFSET_PIPING(tPipe_chunk_flap, actor), PipeHandle((uintptr_t)pActor),
         SIZE_OFFSET_PIPING(tPipe_chunk_flap, angle), pAngle);
 }
 
@@ -2339,7 +2341,7 @@ void C2_HOOK_FASTCALL PipeSingleIdentity(br_actor* pActor) {
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_identity, actor, 0x4);
 
     ARDoSingleVariedSession(ePipe_chunk_identity, (uintptr_t)pActor, 1,
-        SIZE_OFFSET_PIPING(tPipe_chunk_identity, actor), pActor);
+        SIZE_OFFSET_PIPING(tPipe_chunk_identity, actor), PipeHandle((uintptr_t)pActor));
 }
 
 // PipeSingleSplitWeld
@@ -2387,8 +2389,8 @@ void C2_HOOK_FASTCALL PipeSingleSmashModelChange(br_actor* pActor, br_model* pOl
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_smash_model_change, new_model, 0x4);
 
     ARDoSingleVariedSession(ePipe_chunk_smash_model_change, (uintptr_t)pActor, 2,
-        SIZE_OFFSET_PIPING(tPipe_chunk_smash_model_change, old_model), pOld_model,
-        SIZE_OFFSET_PIPING(tPipe_chunk_smash_model_change, new_model), pNew_model);
+        SIZE_OFFSET_PIPING(tPipe_chunk_smash_model_change, old_model), PipeHandle((uintptr_t)pOld_model),
+        SIZE_OFFSET_PIPING(tPipe_chunk_smash_model_change, new_model), PipeHandle((uintptr_t)pNew_model));
 }
 
 // PARTIAL 59.74%: PipeSingleSmashRemoveFaces - code identical except ebx/ebp ownership: original keeps crush_space in ebp and size in ebx, MSVC 11 picks the opposite (declaration and statement order do not change it)
@@ -2435,9 +2437,9 @@ void C2_HOOK_FASTCALL PipeSingleSmashTextureChange(tCar_spec* pCar_spec, br_mate
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_smash_texture_change, texture2, 0x4);
 
     ARDoSingleVariedSession(ePipe_smash_texture_change, (uintptr_t)pMaterial, 3,
-        SIZE_OFFSET_PIPING(tPipe_smash_texture_change, car_spec), pCar_spec,
-        SIZE_OFFSET_PIPING(tPipe_smash_texture_change, texture1), pMaterial->colour_map,
-        SIZE_OFFSET_PIPING(tPipe_smash_texture_change, texture2), pTexture);
+        SIZE_OFFSET_PIPING(tPipe_smash_texture_change, car_spec), PipeHandle((uintptr_t)pCar_spec),
+        SIZE_OFFSET_PIPING(tPipe_smash_texture_change, texture1), PipeHandle((uintptr_t)pMaterial->colour_map),
+        SIZE_OFFSET_PIPING(tPipe_smash_texture_change, texture2), PipeHandle((uintptr_t)pTexture));
 }
 
 // FUNCTION: CARMA2_HW 0x004c8a40
@@ -2451,8 +2453,8 @@ void C2_HOOK_FASTCALL PipeSingleRepulseRay(int pIndex, br_vector3* pOrigin, br_v
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_repulse_ray, time, 0x4);
 
     ARDoSingleVariedSession(ePipe_chunk_repulse_ray, (uintptr_t)pIndex, 3,
-        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, origin), pOrigin,
-        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, victim), pVictim,
+        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, origin), PipeHandle((uintptr_t)pOrigin),
+        SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, victim), PipeHandle((uintptr_t)pVictim),
         SIZE_OFFSET_PIPING(tPipe_chunk_repulse_ray, time), pTime);
 }
 
@@ -2520,7 +2522,7 @@ void C2_HOOK_FASTCALL PipeSinglePedModelChange(tPedestrian* pPed, undefined4 pAr
 
     ARDoSingleVariedSession(ePipe_chunk_single_ped_model_change, (uintptr_t)pPed, 5,
         SIZE_OFFSET_PIPING(tPipe_single_ped_model_change, field_0x0), pArg2,
-        SIZE_OFFSET_PIPING(tPipe_single_ped_model_change, model), pModel,
+        SIZE_OFFSET_PIPING(tPipe_single_ped_model_change, model), PipeHandle((uintptr_t)pModel),
         SIZE_OFFSET_PIPING(tPipe_single_ped_model_change, field_0x2), pArg4,
         SIZE_OFFSET_PIPING(tPipe_single_ped_model_change, field_0x6), pArg5,
         SIZE_OFFSET_PIPING(tPipe_single_ped_model_change, field_0x4), pArg6);

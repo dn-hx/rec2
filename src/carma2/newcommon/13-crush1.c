@@ -10137,9 +10137,9 @@ void C2_HOOK_FASTCALL PipeSingleRelink(br_actor* pParent, br_actor* pActor) {
 
     old_parent = pActor->parent;
     ARDoSingleVariedSession(0x19, (uintptr_t)pActor, 3,
-        4, 0, (uintptr_t)pActor,
-        4, 4, (uintptr_t)old_parent,
-        4, 8, (uintptr_t)pParent);
+        4, 0, PipeHandle((uintptr_t)pActor),
+        4, 4, PipeHandle((uintptr_t)old_parent),
+        4, 8, PipeHandle((uintptr_t)pParent));
 }
 // FUNCTION: CARMA2_HW 0x004c86f0
 void C2_HOOK_FASTCALL AddCarDamageToPipingSession(int pOwner, void* pData, tU32 pArg3) {
