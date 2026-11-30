@@ -575,7 +575,7 @@ void C2_HOOK_FASTCALL DoHeadups(tU32 pThe_time) {
         NewTextHeadupSlot2(4, gQueued_headups[0].flash_rate, gQueued_headups[0].lifetime, gQueued_headups[0].font_index, gQueued_headups[0].text, 1);
         if (gQueued_headup_count != 0) {
             gQueued_headup_count -= 1;
-            memcpy(&gQueued_headups[0], &gQueued_headups[1], gQueued_headup_count * sizeof(tQueued_headup));
+            memmove(&gQueued_headups[0], &gQueued_headups[1], gQueued_headup_count * sizeof(tQueued_headup));
         }
     }
     if (gHeadup_detail_level == 0 || gHeadup_detail_level == 3) {
@@ -753,7 +753,7 @@ int C2_HOOK_FASTCALL NewTextHeadupSlot2(int pSlot_index, int pFlash_rate, int pL
     if (pQueue_it && pSlot_index == 4 && time - gLast_centre_headup < 1000) {
         if (gQueued_headup_count == 4) {
             gQueued_headup_count = 3;
-            memcpy(&gQueued_headups[0], &gQueued_headups[1], gQueued_headup_count * sizeof(tQueued_headup));
+            memmove(&gQueued_headups[0], &gQueued_headups[1], gQueued_headup_count * sizeof(tQueued_headup));
         }
         gQueued_headups[gQueued_headup_count].flash_rate = pFlash_rate;
         gQueued_headups[gQueued_headup_count].lifetime = pLifetime;
