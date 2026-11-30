@@ -2015,7 +2015,11 @@ void C2_HOOK_FASTCALL AddExtendedSplashToPipingSession(tPhysics_object* pCollisi
     water_d = pCollision->water_d;
     *(volatile br_scalar*)&gUNK_0069410c = water_d;
     ARAddVariedDataToSession((tPipe_chunk_type)0x3b, (uintptr_t)pArg2, 4,
+#ifdef REC2_MATCHING
         1, 0, (*(int*)&flag) & 0xff,
+#else
+        1, 0, (int)flag,
+#endif
         4, 4, *(tU32*)&gUNK_0069410c,
         0xc, 8, &pCollision->water_normal,
         0x18, 0x14, &pCollision->bb2);
