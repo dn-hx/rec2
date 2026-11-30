@@ -387,8 +387,9 @@ static SDL_Surface* SwitchBuildLoadingImage(bool restricted) {
     }
     /* a note in a framed bar at the bottom when parental controls remove the pedestrians */
     if (restricted) {
-        SwitchDrawPanel(out, 28, 684, 1224, 30);
-        SwitchDrawText(out, "Parental controls active: Pedestrians are deactivated.", 640, 699, 2, 90, 255, 90, 0);
+        /* the picture's dark panel spans x 19..623 (not centred) of the 640 wide image: match it, scaled 2x */
+        SwitchDrawPanel(out, 38, 684, 1210, 30);
+        SwitchDrawText(out, "Parental controls active: Pedestrians are deactivated.", 643, 699, 2, 90, 255, 90, 0);
     }
     return out;
 }
