@@ -701,6 +701,9 @@ tU32 C2_HOOK_FASTCALL PDGetJoystickButtonStates(void) {
     return info != NULL ? (tU32)info->buttons : 0;
 }
 
+/* Set by the key-mapping screen while it waits for a key: L / R then arrive as joystick buttons and not as mouse clicks. */
+int gPD_capture_buttons;
+
 void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
     tU32 buttons = PDGetJoystickButtonStates();
     int i;
@@ -712,7 +715,7 @@ void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
      */
     buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_START) | ((tU32)1 << SDL_GAMEPAD_BUTTON_BACK));
     /* the menu opened from a race (gInterface_within_race_mode) still has gProgram_state.racing set */
-    if (!gProgram_state.racing || gInterface_within_race_mode) {
+    if ((!gProgram_state.racing || gInterface_within_race_mode) && !gPD_capture_buttons) {
         buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) | ((tU32)1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
     }
 #endif
@@ -911,6 +914,10 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
         right |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
     }
 
+    if (gPD_capture_buttons) {
+        left = false;
+        right = false;
+    }
     now = SDL_GetTicks();
     dt = gSwitch_last_ticks == 0 ? 0.f : (float)(now - gSwitch_last_ticks) / 1000.f;
     gSwitch_last_ticks = now;

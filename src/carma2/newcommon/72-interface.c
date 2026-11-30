@@ -3776,6 +3776,10 @@ int C2_HOOK_FASTCALL Controls_Outfunc(tFrontend_spec* pFrontend) {
 extern int gINT_00688748;
 
 
+#ifndef REC2_MATCHING
+extern int gPD_capture_buttons;
+#endif
+
 static int DetermineKeyArrayIndex(void) {
     int index;
 
@@ -3807,6 +3811,9 @@ int C2_HOOK_FASTCALL Controls_SlotActivated(tFrontend_spec* pFrontend) {
     (*vertices)[1].p.v[1] = (*vertices)[2].p.v[1] = -(pFrontend->items[0].y + dy - -20.0f);
     BrModelUpdate(model, BR_MODU_VERTEX_POSITIONS);
     match = -1;
+#ifndef REC2_MATCHING
+    gPD_capture_buttons = 1;
+#endif
     for (;;) {
         /* FrontendRedrawMenu inlined */
         gBack_screen->origin_x = 0;
@@ -3860,6 +3867,9 @@ int C2_HOOK_FASTCALL Controls_SlotActivated(tFrontend_spec* pFrontend) {
     pFrontend->items[0].visible = 0;
     DRS3StartSound(gEffects_outlet, eSoundId_Done);
     WaitForNoKeys();
+#ifndef REC2_MATCHING
+    gPD_capture_buttons = 0;
+#endif
     if (key != 63 && key != -1) {
         gKey_mapping[gControls_frontend_to_key_mapping_lut[key_array_index]] = key;
     }
