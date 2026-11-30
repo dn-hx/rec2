@@ -81,13 +81,100 @@ static void SwitchDrawPanel(SDL_Surface* dst, int x, int y, int w, int h) {
     SDL_DestroyRenderer(r);
 }
 
+/* The game's headup font (DATA/64x48x8/FONTS/HEADUP.FNT, BRender font file: big-endian, 1 bit per pixel glyph rows). */
+#define SWITCH_HEADUP_FONT_PATH "DATA/64x48x8/FONTS/HEADUP.FNT"
+
+static unsigned char* gSwitch_font_file;
+static long gSwitch_font_size;
+static bool gSwitch_font_tried;
+
+static int SwitchFontBE16(const unsigned char* p) {
+    return (p[0] << 8) | p[1];
+}
+
+/* White-on-transparent mask of the text in the game font at 1x, or NULL when the font file cannot be used. */
+static SDL_Surface* SwitchGameFontMask(const char* text) {
+    const unsigned char* d;
+    const unsigned char* width;
+    const unsigned char* enc;
+    const unsigned char* glyphs;
+    long glyph_bytes;
+    int glyph_y;
+    int spacing_x;
+    int total = 0;
+    int x = 1;
+    int i;
+    SDL_Surface* mask;
+
+    if (!gSwitch_font_tried) {
+        FILE* f = fopen(SWITCH_HEADUP_FONT_PATH, "rb");
+
+        gSwitch_font_tried = true;
+        if (f != NULL) {
+            fseek(f, 0, SEEK_END);
+            gSwitch_font_size = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            if (gSwitch_font_size > 800 && gSwitch_font_size < 100000) {
+                gSwitch_font_file = (unsigned char*)SDL_malloc((size_t)gSwitch_font_size);
+                if (gSwitch_font_file != NULL && fread(gSwitch_font_file, 1, (size_t)gSwitch_font_size, f) != (size_t)gSwitch_font_size) {
+                    SDL_free(gSwitch_font_file);
+                    gSwitch_font_file = NULL;
+                }
+            }
+            fclose(f);
+        }
+    }
+    d = gSwitch_font_file;
+    if (d == NULL) {
+        return NULL;
+    }
+    glyph_y = SwitchFontBE16(d + 6);
+    spacing_x = (short)SwitchFontBE16(d + 8);
+    width = d + 24;
+    enc = d + 24 + 256;
+    glyph_bytes = ((long)d[792] << 24) | ((long)d[793] << 16) | ((long)d[794] << 8) | d[795];
+    glyphs = d + 796;
+    if (glyph_y <= 0 || glyph_y > 64 || 796 + glyph_bytes > gSwitch_font_size) {
+        return NULL;
+    }
+    for (i = 0; text[i] != '\0'; i++) {
+        total += width[(unsigned char)text[i]] + spacing_x;
+    }
+    mask = SDL_CreateSurface(total + 2, glyph_y + 2, SDL_PIXELFORMAT_ABGR8888);
+    if (mask == NULL) {
+        return NULL;
+    }
+    SDL_FillSurfaceRect(mask, NULL, 0);
+    for (i = 0; text[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)text[i];
+        int w = (signed char)width[c];
+        int o = SwitchFontBE16(enc + 2 * c);
+        int row_bytes = (w + 7) / 8;
+        int row;
+        int bit;
+
+        if (w > 0 && o + row_bytes * glyph_y <= glyph_bytes) {
+            for (row = 0; row < glyph_y; row++) {
+                for (bit = 0; bit < w; bit++) {
+                    if ((glyphs[o + row * row_bytes + bit / 8] >> (7 - bit % 8)) & 1) {
+                        ((Uint32*)((Uint8*)mask->pixels + (size_t)(row + 1) * mask->pitch))[x + bit] = 0xffffffffu;
+                    }
+                }
+            }
+        }
+        x += w + spacing_x;
+    }
+    return mask;
+}
+
 /*
  * Smooth text: the built-in 8x8 debug font is drawn at 1x, enlarged with filtering and re-thresholded, which rounds
  * the glyph corners. Centred on (cx, cy). outlined: red glow + dark outline around the letters.
  */
 static void SwitchDrawText(SDL_Surface* dst, const char* text, int cx, int cy, int scale, Uint8 red, Uint8 green, Uint8 blue, int outlined) {
     int len = (int)SDL_strlen(text);
-    SDL_Surface* mask = SDL_CreateSurface(len * 8 + 2, 10, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Surface* mask = SwitchGameFontMask(text);
+    bool game_font = mask != NULL;
     SDL_Surface* big;
     SDL_Renderer* r;
     int x;
@@ -95,19 +182,23 @@ static void SwitchDrawText(SDL_Surface* dst, const char* text, int cx, int cy, i
     int k;
 
     if (mask == NULL) {
-        return;
+        mask = SDL_CreateSurface(len * 8 + 2, 10, SDL_PIXELFORMAT_ABGR8888);
+        if (mask == NULL) {
+            return;
+        }
+        SDL_FillSurfaceRect(mask, NULL, 0);
+        r = SDL_CreateSoftwareRenderer(mask);
+        if (r == NULL) {
+            SDL_DestroySurface(mask);
+            return;
+        }
+        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+        SDL_RenderDebugText(r, 1.0f, 1.0f, text);
+        SDL_RenderPresent(r);
+        SDL_DestroyRenderer(r);
     }
-    SDL_FillSurfaceRect(mask, NULL, 0);
-    r = SDL_CreateSoftwareRenderer(mask);
-    if (r == NULL) {
-        SDL_DestroySurface(mask);
-        return;
-    }
-    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-    SDL_RenderDebugText(r, 1.0f, 1.0f, text);
-    SDL_RenderPresent(r);
-    SDL_DestroyRenderer(r);
-    big = SDL_ScaleSurface(mask, mask->w * scale, mask->h * scale, SDL_SCALEMODE_LINEAR);
+    /* the game picture is 640x480 stretched to 1280x720: the game font is 2x wide and 1.5x high there */
+    big = SDL_ScaleSurface(mask, mask->w * scale, game_font ? mask->h * scale * 3 / 4 : mask->h * scale, SDL_SCALEMODE_LINEAR);
     SDL_DestroySurface(mask);
     if (big == NULL) {
         return;
