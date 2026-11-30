@@ -119,18 +119,6 @@ extern void C2_HOOK_FASTCALL PDMouseButtons(int* pLeftButtonDown, int* pRightBut
 extern tU32 C2_HOOK_FASTCALL PDGetJoystickButtonStates(void);
 
 extern void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int *keys);
-#ifndef REC2_MATCHING
-/* Key-map values >= 256 are controller chords (modifier L/R + button); see sdl3_input.c. */
-extern int gPD_capture_buttons;
-extern int C2_HOOK_FASTCALL PDGamepadComboDown(int pValue);
-extern int C2_HOOK_FASTCALL PDCaptureChord(void);
-extern const char* C2_HOOK_FASTCALL PDComboKeyName(int pValue);
-#define KEYMAP_IS_DIGITAL(V) ((V) < 143 || (V) >= 256)
-#define KEYMAP_NAME(V) ((V) >= 256 ? PDComboKeyName(V) : gKey_names[(V) + 2])
-#else
-#define KEYMAP_IS_DIGITAL(V) ((V) < 143)
-#define KEYMAP_NAME(V) (gKey_names[(V) + 2])
-#endif
 
 extern void C2_HOOK_FASTCALL PDReadJoySticks(void);
 

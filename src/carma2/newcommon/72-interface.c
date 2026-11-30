@@ -3374,7 +3374,7 @@ void C2_HOOK_FASTCALL RefreshScrollSet(tFrontend_spec* pFrontend) {
     for (i = 0; i < gControls_scroller.range_length; i++) {
 
         strcpy(pFrontend->items[43 + i].text, GetMiscString(i + 140 + gControls_scroller.field_0x8));
-        strcpy(pFrontend->items[53 + i].text, KEYMAP_NAME(gKey_mapping[gControls_frontend_to_key_mapping_lut[i + gControls_scroller.field_0x8]]));
+        strcpy(pFrontend->items[53 + i].text, gKey_names[gKey_mapping[gControls_frontend_to_key_mapping_lut[i + gControls_scroller.field_0x8]] + 2]);
     }
     if (gControls_scroller.field_0x8) {
         pFrontend->items[63].visible = 1;
