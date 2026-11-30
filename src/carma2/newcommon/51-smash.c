@@ -870,15 +870,15 @@ static __inline void C2_HOOK_FASTCALL DoDelayedNonCar(tU32 pTime, tDelayed_non_c
 static __inline void C2_HOOK_FASTCALL DoDelayedSmash(tDelayed_smash* pSmash) {
     char c;
 
-    if (pSmash->field_0x88 == 1 && pSmash->field_0x80->identifier[0] == '&'
-            && (c = pSmash->field_0x80->identifier[1]) >= '0' && c <= '9') {
-        DoPullActorFromWorld(pSmash->field_0x80);
-        pSmash->field_0x80->identifier[3] = '!';
-        BashObject(pSmash->field_0x90, pSmash->field_0x80, pSmash->field_0x8c, &pSmash->field_0xc, &pSmash->field_0x0,
-            &pSmash->field_0x1c, 1, 0);
+    if (pSmash->type == 1 && pSmash->face.a->identifier[0] == '&'
+            && (c = pSmash->face.a->identifier[1]) >= '0' && c <= '9') {
+        DoPullActorFromWorld(pSmash->face.a);
+        pSmash->face.a->identifier[3] = '!';
+        BashObject(pSmash->object, pSmash->face.a, pSmash->scale, &pSmash->position, &pSmash->velocity,
+            &pSmash->impulse, 1, 0);
     } else {
-        SmashEnvironment(pSmash->field_0x90, &pSmash->field_0x38, pSmash->field_0x8c, &pSmash->field_0xc, &pSmash->field_0x0,
-            &pSmash->field_0x1c, 1, 0);
+        SmashEnvironment(pSmash->object, (undefined4*)&pSmash->face, pSmash->scale, &pSmash->position, &pSmash->velocity,
+            &pSmash->impulse, 1, 0);
     }
 }
 
@@ -899,7 +899,7 @@ void C2_HOOK_FASTCALL MungeDelayedSideEffects(void) {
                 }
                 break;
             case 1:
-                if (the_time >= delayed_effect->what.smash.field_0x18) {
+                if (the_time >= delayed_effect->what.smash.time) {
                     DoDelayedSmash(&delayed_effect->what.smash);
                     delayed_effect->active = 0;
                 }
@@ -1220,20 +1220,6 @@ intptr_t C2_HOOK_CDECL GiveNonCarsAShove(br_actor* pActor, void* pContext) {
     }
     return 0;
 }
-/* the smash record this function builds and copies into gSmash_explosions[].what
-   (0x94 bytes: the original copies 0x25 dwords, not sizeof(tDelayed_smash)) */
-typedef struct {
-    br_vector3 velocity;
-    br_vector3 position;
-    tU32 time;
-    br_vector3 impulse;
-    tU8 field_0x28[0xc];
-    tSmashable_item_spec* spec;
-    tFace_ref face;
-    undefined4 type;
-    float scale;
-    void* object;
-} tSmash_record;
 extern float gFloat_0058aec0;
 extern float gFloat_0058aec4;
 extern double gDouble_0058aec8;
@@ -1242,7 +1228,7 @@ extern int gUnknown_006b9c60[];
 
 // FUNCTION: CARMA2_HW 0x004edbe0
 void C2_HOOK_FASTCALL ActivateSmashSideEffects(tSmashable_item_spec* pSpec, void* pObject, tShrapnel_side_effects* pSide_effects, br_vector3* pArg16, float pDistance) {
-    tSmash_record record;
+    tDelayed_smash record;
     tBounds bounds;
     tFace_ref face_list[400];
     tSmash_side_effect* eff;
@@ -1369,13 +1355,13 @@ check:
                 pActive = &gSmash_explosions[0];
                 do {
                     if (pActive->active != 0 && pActive->type == 1) {
-                        if (type == 1 && pActive->what.smash.field_0x80 == pFace->a) {
+                        if (type == 1 && pActive->what.smash.face.a == pFace->a) {
                             spec = NULL;
                             break;
                         }
-                        if (type == 0 && pActive->what.smash.field_0x80 == pFace->a
-                                && *(tS16*)&pActive->what.smash.field_0x84[0] == pFace->g
-                                && *(tS16*)&pActive->what.smash.field_0x84[2] == pFace->f) {
+                        if (type == 0 && pActive->what.smash.face.a == pFace->a
+                                && pActive->what.smash.face.g == pFace->g
+                                && pActive->what.smash.face.f == pFace->f) {
                             spec = NULL;
                             break;
                         }
@@ -1441,7 +1427,7 @@ check:
                         if (slot_index < (int)REC2_ASIZE(gSmash_explosions)) {
                             gSmash_explosions[slot_index].type = 1;
                             gSmash_explosions[slot_index].active = (uintptr_t)pObject;
-                            *(tSmash_record*)&gSmash_explosions[slot_index].what.smash = record;
+                            gSmash_explosions[slot_index].what.smash = record;
                         }
                     }
 next_face:
