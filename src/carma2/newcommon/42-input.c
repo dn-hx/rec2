@@ -378,7 +378,21 @@ int C2_HOOK_FASTCALL PDAnyKeyDown(void) {
     int i;
 
     CheckKeysForMouldiness();
+#ifndef REC2_MATCHING
+    if (gPD_capture_buttons) {
+        /* controls screen: controller buttons and L / R chords are resolved by PDCaptureChord */
+        i = PDCaptureChord();
+        if (i != -1) {
+            return i;
+        }
+    }
+#endif
     for (i = 142; i >= 0; --i) {
+#ifndef REC2_MATCHING
+        if (gPD_capture_buttons && i >= 107 && i <= 138) {
+            continue;
+        }
+#endif
         if (gKey_array[i] && i != 4) {
             if (!gEdge_trigger_mode) {
                 return i;
@@ -481,6 +495,11 @@ int C2_HOOK_FASTCALL KeyIsDown(int pKey_index) {
         }
         return 0;
     } else {
+#ifndef REC2_MATCHING
+        if (gKey_mapping[pKey_index] >= 256) {
+            return PDGamepadComboDown(gKey_mapping[pKey_index]);
+        }
+#endif
         return gKey_array[gKey_mapping[pKey_index]];
     }
 }
@@ -488,6 +507,11 @@ int C2_HOOK_FASTCALL KeyIsDown(int pKey_index) {
 // FUNCTION: CARMA2_HW 0x004833a0
 int C2_HOOK_FASTCALL KeyIsDownNoMouldiness(int pKey_index) {
 
+#ifndef REC2_MATCHING
+    if (gKey_mapping[pKey_index] >= 256) {
+        return PDGamepadComboDown(gKey_mapping[pKey_index]);
+    }
+#endif
     return gKey_array[gKey_mapping[pKey_index]];
 }
 

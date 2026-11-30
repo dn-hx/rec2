@@ -2849,7 +2849,7 @@ steer_centre:
             if (fabs(ts) < fabs(k) || ts * k < 0.f) {
                 ts = k;
             }
-            if (gKey_mapping[47] < 143 && gKey_mapping[48] < 143) {
+            if (KEYMAP_IS_DIGITAL(gKey_mapping[47]) && KEYMAP_IS_DIGITAL(gKey_mapping[48])) {
                 pCar->curvature += ts;
                 if (pCar->curvature * ts > 0.f) {
                     pCar->curvature = 0.f;

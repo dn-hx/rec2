@@ -1716,7 +1716,7 @@ void C2_HOOK_FASTCALL PollCarControls(void) {
         c->joystick = joystick;
         return;
     }
-    if (gKey_mapping[47] < 143 && gKey_mapping[48] < 143) {
+    if (KEYMAP_IS_DIGITAL(gKey_mapping[47]) && KEYMAP_IS_DIGITAL(gKey_mapping[48])) {
         if (KeyIsDownNoMouldiness(47)) {
             keys.left = 1;
         }

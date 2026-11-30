@@ -714,6 +714,9 @@ void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
      * joystick key as "a key was pressed" and drops mouse mode, so these must not show up as joystick keys.
      */
     buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_START) | ((tU32)1 << SDL_GAMEPAD_BUTTON_BACK));
+    /* The D-pad always acts as the arrow keys (camera); it is not a bindable button on its own. */
+    buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_UP) | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_DOWN)
+        | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_LEFT) | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
     /* the menu opened from a race (gInterface_within_race_mode) still has gProgram_state.racing set */
     if ((!gProgram_state.racing || gInterface_within_race_mode) && !gPD_capture_buttons) {
         buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) | ((tU32)1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
@@ -844,6 +847,76 @@ static const char* const kSwitch_button_names[32] = {
     "Joycon ZL", "Joycon ZR",
 };
 
+
+/*
+ * Controller chords: a key-map value of 256 + (R ? 128 : 0) + n means "L (or R) and button n at the same time"
+ * (n is the SDL gamepad button, the same numbering as joystick key 107 + n; the D-pad is allowed here).
+ */
+int C2_HOOK_FASTCALL PDGamepadComboDown(int pValue) {
+    tU32 buttons = PDGetJoystickButtonStates();
+    int mod = (pValue & 128) ? SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER : SDL_GAMEPAD_BUTTON_LEFT_SHOULDER;
+    int base = pValue & 31;
+
+    return ((buttons >> mod) & 1) != 0 && ((buttons >> base) & 1) != 0;
+}
+
+/* While the controls screen waits for a key: returns a joystick key (107 + n) or chord value, -1 for nothing (yet). */
+int C2_HOOK_FASTCALL PDCaptureChord(void) {
+    static int pending_mod = -1;
+    tU32 b = PDGetJoystickButtonStates();
+    const tU32 mods = ((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) | ((tU32)1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    const tU32 dpad = ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_UP) | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_DOWN)
+        | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_LEFT) | ((tU32)1 << SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    const tU32 reserved = ((tU32)1 << SDL_GAMEPAD_BUTTON_START) | ((tU32)1 << SDL_GAMEPAD_BUTTON_BACK);
+    tU32 others = b & ~mods & ~reserved;
+    int i;
+
+    if ((b & mods) != 0) {
+        int mod = (b & ((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) != 0 ? SDL_GAMEPAD_BUTTON_LEFT_SHOULDER : SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+
+        if (mod == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
+            others |= b & ((tU32)1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        }
+        for (i = 0; i < 32; i++) {
+            if ((others >> i) & 1) {
+                pending_mod = -1;
+                return 256 + (mod == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ? 128 : 0) + i;
+            }
+        }
+        pending_mod = mod;
+        return -1;
+    }
+    if (pending_mod >= 0) {
+        /* L or R was pressed and released alone: bind that button itself. */
+        i = pending_mod;
+        pending_mod = -1;
+        return 107 + i;
+    }
+    others &= ~dpad;
+    for (i = 0; i < 32; i++) {
+        if ((others >> i) & 1) {
+            return 107 + i;
+        }
+    }
+    return -1;
+}
+
+const char* C2_HOOK_FASTCALL PDComboKeyName(int pValue) {
+    static char names[4][48];
+    static int next;
+    char* out = names[next++ & 3];
+    const char* base = "?";
+
+#ifdef SDL_PLATFORM_SWITCH
+    base = kSwitch_button_names[pValue & 31];
+    if (SDL_strncmp(base, "Joycon ", 7) == 0) {
+        base += 7;
+    }
+#endif
+    SDL_snprintf(out, 48, "%s+%s", (pValue & 128) ? "R" : "L", base);
+    return out;
+}
+
 void SDL3SwitchRenameKeyNames(void) {
     int i;
     int base = -1;
@@ -874,6 +947,32 @@ void SDL3SwitchRenameKeyNames(void) {
     }
 }
 
+extern int gKey_mapping[77];
+
+/* In a race, a D-pad direction that is bound as the second half of an L / R chord, while that L / R is held, must not
+   also move the camera through the arrow key. */
+static bool SwitchDpadIsChordBase(SDL_Gamepad* pPad, SDL_GamepadButton pButton) {
+    int mod;
+    int i;
+
+    if (!gProgram_state.racing || gInterface_within_race_mode || pButton < SDL_GAMEPAD_BUTTON_DPAD_UP || pButton > SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
+        return false;
+    }
+    for (mod = 0; mod < 2; mod++) {
+        SDL_GamepadButton mod_button = mod == 0 ? SDL_GAMEPAD_BUTTON_LEFT_SHOULDER : SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+
+        if (!SDL_GetGamepadButton(pPad, mod_button)) {
+            continue;
+        }
+        for (i = 28; i <= 76; i++) {
+            if (gKey_mapping[i] == 256 + (mod == 1 ? 128 : 0) + (int)pButton) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void SDL3SwitchControllerAsKeyboardMouse(void) {
     int i;
     int k;
@@ -897,6 +996,9 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
         }
         for (k = 0; k < (int)SDL_arraysize(kSwitch_key_map); k++) {
             if (SDL_GetGamepadButton(pad, kSwitch_key_map[k].button)) {
+                if (SwitchDpadIsChordBase(pad, kSwitch_key_map[k].button)) {
+                    continue;
+                }
                 want_key[kSwitch_key_map[k].scancode] = true;
             }
         }
