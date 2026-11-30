@@ -563,7 +563,8 @@ void C2_HOOK_CDECL ARAddVariedDataToSession(int pType, uintptr_t pOwner, int pCo
                     *(tU16*)(buffer + 4 + offset) = (tU16)value;
                     break;
                 case 4:
-                    *(tU32*)(buffer + 4 + offset) = value;
+                    /* a 64-bit pointer does not fit the 4-byte slot: store its pipe handle */
+                    *(tU32*)(buffer + 4 + offset) = value > 0xffffffffu ? PipeHandle(value) : (tU32)value;
                     break;
                 default:
                     if (value != 0) {
@@ -673,7 +674,8 @@ void C2_HOOK_CDECL ARDoSingleVariedSession(int pType, uintptr_t pOwner, int pCou
                     *(tU16*)(buffer + 4 + offset) = (tU16)value;
                     break;
                 case 4:
-                    *(tU32*)(buffer + 4 + offset) = value;
+                    /* a 64-bit pointer does not fit the 4-byte slot: store its pipe handle */
+                    *(tU32*)(buffer + 4 + offset) = value > 0xffffffffu ? PipeHandle(value) : (tU32)value;
                     break;
                 default:
                     if (value != 0) {
@@ -2790,10 +2792,10 @@ void C2_HOOK_FASTCALL ApplyFlame(tPipe_chunk** pChunk) {
 
 // FUNCTION: CARMA2_HW 0x004c92d0
 void C2_HOOK_FASTCALL ApplySplash(tPipe_chunk** pChunk) {
-    ((tReplay_splash_effect*)((tPipe_chunk_splash*)*pChunk)->pOwner)->size = ((tPipe_chunk_splash*)*pChunk)->v[0];
-    ((tReplay_splash_effect*)((tPipe_chunk_splash*)*pChunk)->pOwner)->x = ((tPipe_chunk_splash*)*pChunk)->v[1];
-    ((tReplay_splash_effect*)((tPipe_chunk_splash*)*pChunk)->pOwner)->y = ((tPipe_chunk_splash*)*pChunk)->v[2];
-    ((tReplay_splash_effect*)((tPipe_chunk_splash*)*pChunk)->pOwner)->z = ((tPipe_chunk_splash*)*pChunk)->v[3];
+    ((tReplay_splash_effect*)PipeHandleValue(((tPipe_chunk_splash*)*pChunk)->pOwner))->size = ((tPipe_chunk_splash*)*pChunk)->v[0];
+    ((tReplay_splash_effect*)PipeHandleValue(((tPipe_chunk_splash*)*pChunk)->pOwner))->x = ((tPipe_chunk_splash*)*pChunk)->v[1];
+    ((tReplay_splash_effect*)PipeHandleValue(((tPipe_chunk_splash*)*pChunk)->pOwner))->y = ((tPipe_chunk_splash*)*pChunk)->v[2];
+    ((tReplay_splash_effect*)PipeHandleValue(((tPipe_chunk_splash*)*pChunk)->pOwner))->z = ((tPipe_chunk_splash*)*pChunk)->v[3];
 }
 
 // FUNCTION: CARMA2_HW 0x004c9310
@@ -2994,7 +2996,7 @@ void C2_HOOK_FASTCALL ApplyProxRay(tPipe_chunk** pChunk) {
 // FUNCTION: CARMA2_HW 0x004c9810
 void C2_HOOK_FASTCALL ApplySkidAdjustment(tPipe_chunk** pChunk) {
     tPipe_chunk_skid_adjust* chunk = (tPipe_chunk_skid_adjust*)*pChunk;
-    AdjustSkid(chunk->skid_num, &chunk->matrix, chunk->material);
+    AdjustSkid(chunk->skid_num, &chunk->matrix, (br_material*)PipeHandleValue(chunk->material));
 }
 
 // FUNCTION: CARMA2_HW 0x004c9830
@@ -3158,9 +3160,9 @@ void C2_HOOK_FASTCALL ApplyRepulseRay(tPipe_chunk** pChunk) {
 
 // FUNCTION: CARMA2_HW 0x004c9a70
 void C2_HOOK_FASTCALL ApplyActorTrans(tPipe_chunk** pChunk) {
-    ((tReplay_actor_trans_effect*)((tPipe_chunk_actor_trans*)*pChunk)->field_0x4)->x += ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[0];
-    ((tReplay_actor_trans_effect*)((tPipe_chunk_actor_trans*)*pChunk)->field_0x4)->y += ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[1];
-    ((tReplay_actor_trans_effect*)((tPipe_chunk_actor_trans*)*pChunk)->field_0x4)->z += ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[2];
+    ((tReplay_actor_trans_effect*)PipeHandleValue(((tPipe_chunk_actor_trans*)*pChunk)->field_0x4))->x += ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[0];
+    ((tReplay_actor_trans_effect*)PipeHandleValue(((tPipe_chunk_actor_trans*)*pChunk)->field_0x4))->y += ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[1];
+    ((tReplay_actor_trans_effect*)PipeHandleValue(((tPipe_chunk_actor_trans*)*pChunk)->field_0x4))->z += ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[2];
 }
 
 // FUNCTION: CARMA2_HW 0x004c9aa0
@@ -3237,7 +3239,7 @@ void C2_HOOK_FASTCALL ApplyGibShower(tPipe_chunk** pChunk) {
 void C2_HOOK_FASTCALL ApplyBloodSpurt(tPipe_chunk** pChunk) {
     tPipe_chunk_blood_spurt* chunk = (tPipe_chunk_blood_spurt*)*pChunk;
 
-    return PedApplyBloodSpurt(chunk->pOwner, chunk->field_0x8, chunk->field_0x4, &chunk->field_0xc, &chunk->field_0x18, &chunk->field_0x24);
+    return PedApplyBloodSpurt(PipeHandleValue(chunk->pOwner), chunk->field_0x8, chunk->field_0x4, &chunk->field_0xc, &chunk->field_0x18, &chunk->field_0x24);
 }
 
 // FUNCTION: CARMA2_HW 0x004c9be0
@@ -3298,9 +3300,9 @@ void C2_HOOK_FASTCALL ApplyPedDiagnostics(tPipe_chunk** pChunk) {
 
 // FUNCTION: CARMA2_HW 0x004c9c90
 void C2_HOOK_FASTCALL ApplyVector3(tPipe_chunk** pChunk) {
-    ((tPipe_chunk_vector3*)*pChunk)->p_vector->v[0] += ((tPipe_chunk_vector3*)*pChunk)->delta.v[0];
-    ((tPipe_chunk_vector3*)*pChunk)->p_vector->v[1] += ((tPipe_chunk_vector3*)*pChunk)->delta.v[1];
-    ((tPipe_chunk_vector3*)*pChunk)->p_vector->v[2] += ((tPipe_chunk_vector3*)*pChunk)->delta.v[2];
+    ((br_vector3*)PipeHandleValue(((tPipe_chunk_vector3*)*pChunk)->p_vector))->v[0] += ((tPipe_chunk_vector3*)*pChunk)->delta.v[0];
+    ((br_vector3*)PipeHandleValue(((tPipe_chunk_vector3*)*pChunk)->p_vector))->v[1] += ((tPipe_chunk_vector3*)*pChunk)->delta.v[1];
+    ((br_vector3*)PipeHandleValue(((tPipe_chunk_vector3*)*pChunk)->p_vector))->v[2] += ((tPipe_chunk_vector3*)*pChunk)->delta.v[2];
 }
 
 // FUNCTION: CARMA2_HW 0x004c9cc0
@@ -3357,7 +3359,7 @@ void C2_HOOK_FASTCALL ApplyEndShitMine(tPipe_chunk** pChunk) {
 
 // FUNCTION: CARMA2_HW 0x004c9d70
 void C2_HOOK_FASTCALL ApplyTransformType(tPipe_chunk** pChunk) {
-    ((br_actor*)((tPipe_chunk_transform_type*)*pChunk)->pOwner)->t.type = ((tPipe_chunk_transform_type*)*pChunk)->type_to;
+    ((br_actor*)PipeHandleValue(((tPipe_chunk_transform_type*)*pChunk)->pOwner))->t.type = ((tPipe_chunk_transform_type*)*pChunk)->type_to;
 }
 
 // FUNCTION: CARMA2_HW 0x004c9d80
@@ -3437,12 +3439,12 @@ void C2_HOOK_FASTCALL UndoSplash(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk)
     ARDisableAdvance();
     if (pPrev_chunk != NULL) {
         tPipe_chunk_splash* chunk = (tPipe_chunk_splash*)pPrev_chunk;
-        ((tReplay_splash_effect*)chunk->pOwner)->size = ((tPipe_chunk_splash*)pPrev_chunk)->v[0];
-        ((tReplay_splash_effect*)chunk->pOwner)->x = ((tPipe_chunk_splash*)pPrev_chunk)->v[1];
-        ((tReplay_splash_effect*)chunk->pOwner)->y = ((tPipe_chunk_splash*)pPrev_chunk)->v[2];
-        ((tReplay_splash_effect*)chunk->pOwner)->z = ((tPipe_chunk_splash*)pPrev_chunk)->v[3];
+        ((tReplay_splash_effect*)PipeHandleValue(chunk->pOwner))->size = ((tPipe_chunk_splash*)pPrev_chunk)->v[0];
+        ((tReplay_splash_effect*)PipeHandleValue(chunk->pOwner))->x = ((tPipe_chunk_splash*)pPrev_chunk)->v[1];
+        ((tReplay_splash_effect*)PipeHandleValue(chunk->pOwner))->y = ((tPipe_chunk_splash*)pPrev_chunk)->v[2];
+        ((tReplay_splash_effect*)PipeHandleValue(chunk->pOwner))->z = ((tPipe_chunk_splash*)pPrev_chunk)->v[3];
     } else {
-        ((tReplay_splash_effect*)((tPipe_chunk_splash*)*pChunk)->pOwner)->size = 10000.0f;
+        ((tReplay_splash_effect*)PipeHandleValue(((tPipe_chunk_splash*)*pChunk)->pOwner))->size = 10000.0f;
     }
     AREnableAdvance();
 }
@@ -3466,7 +3468,7 @@ void C2_HOOK_FASTCALL UndoSkidAdjustment(tPipe_chunk** pChunk, tPipe_chunk* pPre
     ARDisableAdvance();
     if (pPrev_chunk != NULL) {
         tPipe_chunk_skid_adjust* chunk = (tPipe_chunk_skid_adjust*)pPrev_chunk;
-        AdjustSkid(chunk->skid_num, &chunk->matrix, chunk->material);
+        AdjustSkid(chunk->skid_num, &chunk->matrix, (br_material*)PipeHandleValue(chunk->material));
     } else {
         HideSkid(((tPipe_chunk_skid_adjust*)*pChunk)->skid_num);
     }
@@ -3608,9 +3610,9 @@ void C2_HOOK_FASTCALL UndoSmashTextureChange(tPipe_chunk** pChunk, tPipe_chunk* 
 
 // FUNCTION: CARMA2_HW 0x004ca180
 void C2_HOOK_FASTCALL UndoActorTrans(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
-    ((tReplay_actor_trans_effect*)((tPipe_chunk_actor_trans*)*pChunk)->field_0x4)->x -= ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[0];
-    ((tReplay_actor_trans_effect*)((tPipe_chunk_actor_trans*)*pChunk)->field_0x4)->y -= ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[1];
-    ((tReplay_actor_trans_effect*)((tPipe_chunk_actor_trans*)*pChunk)->field_0x4)->z -= ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[2];
+    ((tReplay_actor_trans_effect*)PipeHandleValue(((tPipe_chunk_actor_trans*)*pChunk)->field_0x4))->x -= ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[0];
+    ((tReplay_actor_trans_effect*)PipeHandleValue(((tPipe_chunk_actor_trans*)*pChunk)->field_0x4))->y -= ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[1];
+    ((tReplay_actor_trans_effect*)PipeHandleValue(((tPipe_chunk_actor_trans*)*pChunk)->field_0x4))->z -= ((tPipe_chunk_actor_trans*)*pChunk)->delta.v[2];
 }
 
 // FUNCTION: CARMA2_HW 0x004ca1b0
@@ -3676,7 +3678,7 @@ void C2_HOOK_FASTCALL UndoBloodSpurt(tPipe_chunk** pChunk, tPipe_chunk* pPrev_ch
         tPipe_chunk_blood_spurt* chunk = (tPipe_chunk_blood_spurt*)*pChunk;
         tPipe_chunk_blood_spurt* prev = (tPipe_chunk_blood_spurt*)pPrev_chunk;
 
-        PedUndoBloodSpurt(chunk->field_0x8, prev->pOwner, prev->field_0x8, prev->field_0x4, &prev->field_0xc, &prev->field_0x18, &prev->field_0x24);
+        PedUndoBloodSpurt(chunk->field_0x8, PipeHandleValue(prev->pOwner), prev->field_0x8, prev->field_0x4, &prev->field_0xc, &prev->field_0x18, &prev->field_0x24);
     }
 }
 
@@ -3720,9 +3722,9 @@ void C2_HOOK_FASTCALL UndoVanishDismembered(tPipe_chunk** pChunk, tPipe_chunk* p
 
 // FUNCTION: CARMA2_HW 0x004ca360
 void C2_HOOK_FASTCALL UndoVector3(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
-    ((tPipe_chunk_vector3*)*pChunk)->p_vector->v[0] -= ((tPipe_chunk_vector3*)*pChunk)->delta.v[0];
-    ((tPipe_chunk_vector3*)*pChunk)->p_vector->v[1] -= ((tPipe_chunk_vector3*)*pChunk)->delta.v[1];
-    ((tPipe_chunk_vector3*)*pChunk)->p_vector->v[2] -= ((tPipe_chunk_vector3*)*pChunk)->delta.v[2];
+    ((br_vector3*)PipeHandleValue(((tPipe_chunk_vector3*)*pChunk)->p_vector))->v[0] -= ((tPipe_chunk_vector3*)*pChunk)->delta.v[0];
+    ((br_vector3*)PipeHandleValue(((tPipe_chunk_vector3*)*pChunk)->p_vector))->v[1] -= ((tPipe_chunk_vector3*)*pChunk)->delta.v[1];
+    ((br_vector3*)PipeHandleValue(((tPipe_chunk_vector3*)*pChunk)->p_vector))->v[2] -= ((tPipe_chunk_vector3*)*pChunk)->delta.v[2];
 }
 
 // FUNCTION: CARMA2_HW 0x004ca390
@@ -3761,7 +3763,7 @@ void C2_HOOK_FASTCALL UndoEndShitMine(tPipe_chunk** pChunk, tPipe_chunk* pPrev_c
 
 // FUNCTION: CARMA2_HW 0x004ca3e0
 void C2_HOOK_FASTCALL UndoTransformType(tPipe_chunk** pChunk, tPipe_chunk* pPrev_chunk) {
-    ((br_actor*)((tPipe_chunk_transform_type*)*pChunk)->pOwner)->t.type = ((tPipe_chunk_transform_type*)*pChunk)->type_from;
+    ((br_actor*)PipeHandleValue(((tPipe_chunk_transform_type*)*pChunk)->pOwner))->t.type = ((tPipe_chunk_transform_type*)*pChunk)->type_from;
 }
 
 // FUNCTION: CARMA2_HW 0x004ca3f0
