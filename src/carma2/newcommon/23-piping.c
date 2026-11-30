@@ -1282,7 +1282,13 @@ void C2_HOOK_FASTCALL ScanAndPlaySoundsToBe(tU8* pFirst_session, tU32 pStart_tim
     extern double gDouble_00589338;
     extern double gDouble_00589340;
 
+#ifdef REC2_MATCHING
 #define chunk (*(tU8**)&pEnd_time)
+#else
+    /* the original reuses the 4-byte pEnd_time argument slot as the chunk pointer; on 64-bit that overwrote the
+       stack next to it */
+    tU8* chunk;
+#endif
     if (gDisable_piped_sounds != 0) {
         return;
     }
