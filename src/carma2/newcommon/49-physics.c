@@ -8961,8 +8961,17 @@ tCollision_shape_polyhedron* C2_HOOK_FASTCALL AllocateShapePolyhedron(int pCount
     int count_edges;
 
     count_edges = (pCount_points - 2) * 3;
+#ifdef REC2_MATCHING
     result = BrMemAllocate(sizeof(tCollision_shape_polyhedron) + pCount_points * sizeof(br_vector3)
         + count_edges * sizeof(tPolyhedron_edge_indexes) + (pCount_points - 2) * 2 * sizeof(br_vector4), (br_uint_8)pType);
+#else
+    /* The convex hull built over a bent car (ConvexHull3D / AddPointToPolyhedron) can produce more edges and planes than
+       the 3n-6 / 2n-4 of a clean hull and wrote past the end of the block (heap overflow caught by AddressSanitizer).
+       The original overran into allocator padding; give the arrays plenty of room. */
+    count_edges = pCount_points * 6;
+    result = BrMemAllocate(sizeof(tCollision_shape_polyhedron) + pCount_points * sizeof(br_vector3)
+        + count_edges * sizeof(tPolyhedron_edge_indexes) + pCount_points * 4 * sizeof(br_vector4), (br_uint_8)pType);
+#endif
     raw_memory = (tU8*)result + sizeof(tCollision_shape_polyhedron);
     result->polyhedron.points = (br_vector3*)raw_memory;
     raw_memory += pCount_points * sizeof(br_vector3);
