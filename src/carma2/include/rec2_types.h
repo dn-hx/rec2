@@ -345,7 +345,7 @@ typedef struct {
     undefined2 field_0x2;
     undefined2 field_0x4;
     undefined2 field_0x6;
-    br_model* model;
+    tU32 model; /* PipeHandle(br_model*) */
 } tPipe_single_ped_model_change;
 
 typedef struct {
@@ -406,8 +406,16 @@ typedef struct {
     tU32 material; /* PipeHandle(br_material*) */
 } tPipe_chunk_shrapnel;
 
+/* the smoke column core as stored in the pipe: the three pointers are PipeHandle words (the 32-bit layout) */
 typedef struct {
-    tSmoke_column_core core;
+    int field_0x0;
+    tU32 car;
+    tU32 collision_info;
+    tU32 car_actor;
+} tPipe_smoke_column_core;
+
+typedef struct {
+    tPipe_smoke_column_core core;
     tU16 vertex;
 } tPipe_chunk_smoke_column;
 
@@ -416,8 +424,8 @@ typedef struct {
 } tPipe_chunk_powerup_respawn;
 
 typedef struct {
-    br_vector3 *origin;
-    br_vector3 *victim;
+    tU32 origin; /* PipeHandle(br_vector3*) */
+    tU32 victim; /* PipeHandle(br_vector3*) */
     tU32 time;
 } tPipe_chunk_repulse_ray;
 
@@ -457,7 +465,7 @@ typedef struct {
 } tPipe_chunk_end_shit_mine;
 
 typedef struct {
-    br_actor* actor;
+    tU32 actor; /* PipeHandle(br_actor*) */
     br_angle angle;
 } tPipe_chunk_flap;
 
