@@ -711,7 +711,8 @@ void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
      * joystick key as "a key was pressed" and drops mouse mode, so these must not show up as joystick keys.
      */
     buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_START) | ((tU32)1 << SDL_GAMEPAD_BUTTON_BACK));
-    if (!gProgram_state.racing) {
+    /* the menu opened from a race (gInterface_within_race_mode) still has gProgram_state.racing set */
+    if (!gProgram_state.racing || gInterface_within_race_mode) {
         buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) | ((tU32)1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
     }
 #endif
