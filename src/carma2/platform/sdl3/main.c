@@ -81,88 +81,172 @@ static void SwitchDrawPanel(SDL_Surface* dst, int x, int y, int w, int h) {
     SDL_DestroyRenderer(r);
 }
 
-/* The game's headup font (DATA/64x48x8/FONTS/HEADUP.FNT, BRender font file: big-endian, 1 bit per pixel glyph rows). */
-#define SWITCH_HEADUP_FONT_PATH "DATA/64x48x8/FONTS/HEADUP.FNT"
+/*
+ * The game's menu font (the one the track names in the main menu use): DATA/64x48x8/FONTS/hand15.TWT, a packed file whose
+ * PIXIES.P16 holds one 16x16 ARGB4444 pixelmap per character, named by its decimal character code (BRender .PIX
+ * chunks, big-endian). A glyph is as wide as its rightmost non-zero pixel column; letters are upper case only.
+ */
+#define SWITCH_MENU_FONT_PATH "DATA/64x48x8/FONTS/hand15.TWT"
+#define SWITCH_FONT_BLANK_WIDTH 10
+
+typedef struct {
+    const unsigned char* pixels; /* 16 rows of 16 big-endian ARGB4444 */
+    int width;
+} tSwitch_glyph;
 
 static unsigned char* gSwitch_font_file;
-static long gSwitch_font_size;
+static tSwitch_glyph gSwitch_glyphs[256];
 static bool gSwitch_font_tried;
 
-static int SwitchFontBE16(const unsigned char* p) {
-    return (p[0] << 8) | p[1];
+static unsigned SwitchBE32(const unsigned char* p) {
+    return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3];
 }
 
-/* White-on-transparent mask of the text in the game font at 1x, or NULL when the font file cannot be used. */
-static SDL_Surface* SwitchGameFontMask(const char* text) {
+static unsigned SwitchLE32(const unsigned char* p) {
+    return ((unsigned)p[3] << 24) | ((unsigned)p[2] << 16) | ((unsigned)p[1] << 8) | p[0];
+}
+
+static void SwitchLoadMenuFont(void) {
+    FILE* f;
+    long size;
+    unsigned count;
+    unsigned i;
+    size_t off;
     const unsigned char* d;
-    const unsigned char* width;
-    const unsigned char* enc;
-    const unsigned char* glyphs;
-    long glyph_bytes;
-    int glyph_y;
-    int spacing_x;
+    const unsigned char* pix = NULL;
+    size_t pix_size = 0;
+
+    gSwitch_font_tried = true;
+    f = fopen(SWITCH_MENU_FONT_PATH, "rb");
+    if (f == NULL) {
+        return;
+    }
+    fseek(f, 0, SEEK_END);
+    size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size > 64 && size < 4000000) {
+        gSwitch_font_file = (unsigned char*)SDL_malloc((size_t)size);
+        if (gSwitch_font_file != NULL && fread(gSwitch_font_file, 1, (size_t)size, f) != (size_t)size) {
+            SDL_free(gSwitch_font_file);
+            gSwitch_font_file = NULL;
+        }
+    }
+    fclose(f);
+    d = gSwitch_font_file;
+    if (d == NULL) {
+        return;
+    }
+    /* packed file: size, file count, then 56-byte headers (size, name) and the 4-byte aligned contents */
+    count = SwitchLE32(d + 4);
+    if (count == 0 || count > 16 || 8 + 56 * (size_t)count > (size_t)size) {
+        goto fail;
+    }
+    off = 8 + 56 * (size_t)count;
+    for (i = 0; i < count; i++) {
+        unsigned file_size = SwitchLE32(d + 8 + 56 * i);
+
+        if (off + file_size > (size_t)size) {
+            goto fail;
+        }
+        if (SDL_strcmp((const char*)d + 12 + 56 * i, "PIXIES.P16") == 0) {
+            pix = d + off;
+            pix_size = file_size;
+        }
+        off += (file_size + 3u) & ~3u;
+    }
+    if (pix == NULL) {
+        goto fail;
+    }
+    off = 0;
+    {
+        int code = -1;
+
+        while (off + 8 <= pix_size) {
+            unsigned type = SwitchBE32(pix + off);
+            unsigned len = SwitchBE32(pix + off + 4);
+            const unsigned char* body = pix + off + 8;
+
+            if (off + 8 + len > pix_size) {
+                break;
+            }
+            if (type == 0x3d && len > 13) {
+                code = SDL_atoi((const char*)body + 13);
+            } else if (type == 0x21 && code >= 0 && code < 256 && len == 8 + 16 * 16 * 2 && SwitchBE32(body + 4) == 2) {
+                const unsigned char* px = body + 8;
+                int x;
+                int y;
+                int width = 1;
+
+                for (x = 15; x >= 0 && width == 1; x--) {
+                    for (y = 0; y < 16; y++) {
+                        if (px[y * 32 + x * 2] != 0 || px[y * 32 + x * 2 + 1] != 0) {
+                            width = x + 1;
+                            break;
+                        }
+                    }
+                }
+                gSwitch_glyphs[code].pixels = px;
+                gSwitch_glyphs[code].width = width;
+            }
+            off += 8 + len;
+        }
+    }
+    return;
+fail:
+    SDL_free(gSwitch_font_file);
+    gSwitch_font_file = NULL;
+}
+
+static int SwitchGlyphIndex(char pChar) {
+    unsigned char c = (unsigned char)pChar;
+
+    if (c >= 'a' && c <= 'z') {
+        c = (unsigned char)(c - 'a' + 'A');
+    }
+    return c;
+}
+
+/* White-on-transparent mask of the text in the menu font at 1x (alpha from the glyphs), or NULL when it cannot be used. */
+static SDL_Surface* SwitchGameFontMask(const char* text) {
     int total = 0;
-    int x = 1;
+    int x = 0;
     int i;
     SDL_Surface* mask;
 
     if (!gSwitch_font_tried) {
-        FILE* f = fopen(SWITCH_HEADUP_FONT_PATH, "rb");
-
-        gSwitch_font_tried = true;
-        if (f != NULL) {
-            fseek(f, 0, SEEK_END);
-            gSwitch_font_size = ftell(f);
-            fseek(f, 0, SEEK_SET);
-            if (gSwitch_font_size > 800 && gSwitch_font_size < 100000) {
-                gSwitch_font_file = (unsigned char*)SDL_malloc((size_t)gSwitch_font_size);
-                if (gSwitch_font_file != NULL && fread(gSwitch_font_file, 1, (size_t)gSwitch_font_size, f) != (size_t)gSwitch_font_size) {
-                    SDL_free(gSwitch_font_file);
-                    gSwitch_font_file = NULL;
-                }
-            }
-            fclose(f);
-        }
+        SwitchLoadMenuFont();
     }
-    d = gSwitch_font_file;
-    if (d == NULL) {
-        return NULL;
-    }
-    glyph_y = SwitchFontBE16(d + 6);
-    spacing_x = (short)SwitchFontBE16(d + 8);
-    width = d + 24;
-    enc = d + 24 + 256;
-    glyph_bytes = ((long)d[792] << 24) | ((long)d[793] << 16) | ((long)d[794] << 8) | d[795];
-    glyphs = d + 796;
-    if (glyph_y <= 0 || glyph_y > 64 || 796 + glyph_bytes > gSwitch_font_size) {
+    if (gSwitch_font_file == NULL) {
         return NULL;
     }
     for (i = 0; text[i] != '\0'; i++) {
-        total += width[(unsigned char)text[i]] + spacing_x;
+        const tSwitch_glyph* g = &gSwitch_glyphs[SwitchGlyphIndex(text[i])];
+
+        total += g->pixels != NULL ? g->width : SWITCH_FONT_BLANK_WIDTH;
     }
-    mask = SDL_CreateSurface(total + 2, glyph_y + 2, SDL_PIXELFORMAT_ABGR8888);
+    mask = SDL_CreateSurface(total + 2, 18, SDL_PIXELFORMAT_ABGR8888);
     if (mask == NULL) {
         return NULL;
     }
     SDL_FillSurfaceRect(mask, NULL, 0);
     for (i = 0; text[i] != '\0'; i++) {
-        unsigned char c = (unsigned char)text[i];
-        int w = (signed char)width[c];
-        int o = SwitchFontBE16(enc + 2 * c);
-        int row_bytes = (w + 7) / 8;
+        const tSwitch_glyph* g = &gSwitch_glyphs[SwitchGlyphIndex(text[i])];
         int row;
-        int bit;
+        int col;
 
-        if (w > 0 && o + row_bytes * glyph_y <= glyph_bytes) {
-            for (row = 0; row < glyph_y; row++) {
-                for (bit = 0; bit < w; bit++) {
-                    if ((glyphs[o + row * row_bytes + bit / 8] >> (7 - bit % 8)) & 1) {
-                        ((Uint32*)((Uint8*)mask->pixels + (size_t)(row + 1) * mask->pitch))[x + bit] = 0xffffffffu;
-                    }
-                }
+        if (g->pixels == NULL) {
+            x += SWITCH_FONT_BLANK_WIDTH;
+            continue;
+        }
+        for (row = 0; row < 16; row++) {
+            for (col = 0; col < g->width; col++) {
+                unsigned v = ((unsigned)g->pixels[row * 32 + col * 2] << 8) | g->pixels[row * 32 + col * 2 + 1];
+                unsigned a = (v >> 12) * 17u;
+
+                ((Uint32*)((Uint8*)mask->pixels + (size_t)(row + 1) * mask->pitch))[x + col + 1] = (a << 24) | 0x00ffffffu;
             }
         }
-        x += w + spacing_x;
+        x += g->width;
     }
     return mask;
 }
@@ -203,7 +287,7 @@ static void SwitchDrawText(SDL_Surface* dst, const char* text, int cx, int cy, i
     if (big == NULL) {
         return;
     }
-    for (y = 0; y < big->h; y++) { /* sharpen the soft edges again */
+    for (y = 0; !game_font && y < big->h; y++) { /* sharpen the soft edges again */
         Uint32* row = (Uint32*)((Uint8*)big->pixels + (size_t)y * big->pitch);
 
         for (x = 0; x < big->w; x++) {
@@ -304,7 +388,7 @@ static SDL_Surface* SwitchBuildLoadingImage(bool restricted) {
     /* a note in a framed bar at the bottom when parental controls remove the pedestrians */
     if (restricted) {
         SwitchDrawPanel(out, 28, 684, 1224, 30);
-        SwitchDrawText(out, "Parental controls active: Pedestrians are deactivated.", 640, 699, 2, 255, 226, 130, 0);
+        SwitchDrawText(out, "Parental controls active: Pedestrians are deactivated.", 640, 699, 2, 90, 255, 90, 0);
     }
     return out;
 }
