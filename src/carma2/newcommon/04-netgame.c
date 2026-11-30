@@ -1894,9 +1894,9 @@ void C2_HOOK_FASTCALL PlayerIsInfected(tNet_game_player_info* pPlayer) {
 
     if (pPlayer->field_0x80 == 0) {
         MakeCarIt(pPlayer->car);
-        *(int*)((tU8*)pPlayer->car + 0x1bc) = 1;
-        *(int*)((tU8*)pPlayer->car + 0x1b4) = 1;
-        *(int*)((tU8*)pPlayer->car + 0x1b8) = 1;
+        pPlayer->car->invulnerable_no_wastage = 1;
+        pPlayer->car->invulnerable_no_crushage = 1;
+        pPlayer->car->invulnerable_no_damage = 1;
         pPlayer->field_0x80 = 1;
         for (i = 0; i < 3; i++) {
             pPlayer->car->power_up_levels[i] = pPlayer->car->power_up_slots[i];
@@ -2019,9 +2019,9 @@ void C2_HOOK_FASTCALL CheckForNeedyEnvironmentRecipients(void) {
 
     i = 1;
     if (1 < gNumber_of_net_players) {
-        needy = (int*)((tU8*)&gNet_players[1] + 0x58);
+        needy = (int*)&gNet_players[1].field_0x58;
         do {
-            player = (tNet_game_player_info*)((tU8*)needy - 0x58);
+            player = &gNet_players[i];
             if (*needy != 0 && player->player_status == ePlayer_status_racing) {
                 non_car_list = gProgram_state.track_spec.non_car_list;
                 for (j = 0; j < gProgram_state.track_spec.count_non_cars; j++, non_car_list++) {
@@ -2051,7 +2051,7 @@ void C2_HOOK_FASTCALL CheckForNeedyEnvironmentRecipients(void) {
                 NetSendMessageStacks();
             }
             i++;
-            needy = (int*)((tU8*)needy + 0xd4);
+            needy = (int*)&gNet_players[i].field_0x58;
         } while (i < gNumber_of_net_players);
     }
 }
