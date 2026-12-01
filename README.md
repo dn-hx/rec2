@@ -8,9 +8,15 @@ When enough functions have been replaced, it should become possible to not need 
 
 ## Status
 
-<img width="50%" src="docs/status/CARMA2_HW.svg">
+<p align="center"><img width="50%" src="docs/status/CARMA2_HW.svg"></p>
 
 Measured with `reccmp` on the matching MSVC build of this branch (2026-12-01, `CARMA2_HW.EXE`): 3536 functions match exactly.
+
+The native builds are based on the matching port, but have gone through several rounds of debugging on the different
+platforms. They also partly replace functions that do not match properly with port-only versions, which are compiled
+only when the matching build is switched off (`REC2_MATCHING=OFF`). An example is the matrix solver of the collision
+response: the partly reconstructed `RQMatrixSolveNoNegatives` returned wrong impulses for some systems, so the native
+builds use a separate solver for the same linear complementarity problem.
 
 **Playable on the native ports.** The native builds (64-bit Linux, macOS, Nintendo Switch) run the decompiled game
 logic. These parts work fine:
@@ -136,4 +142,5 @@ rec2 is licensed under the [MPL-2.0 (Mozilla Public License 2.0)](https://www.mo
 - [foone/BRender-v1.3.2](https://github.com/foone/BRender-v1.3.2) (MIT, (c) 1998 Argonaut): readable reference for the BRender pixel-copy routines that were x86 assembly (`pm_mem_*` blitters), rewritten as C for the non-matching builds.
 - [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett (public domain / MIT): decodes the `music/TrackNN.ogg` files that replace the CD audio.
 - [madebr/dxsdk](https://github.com/madebr/dxsdk), [libtiff](https://gitlab.com/libtiff/libtiff) and [zlib](https://github.com/madler/zlib): vendored build dependencies.
+- The port-only matrix solver (`RqLcpSolve*` in `49-physics.c`) is our own implementation of the Cottle-Dantzig principal pivoting method for linear complementarity problems; no code was taken from another project.
 - madebr's [status gist](https://gist.github.com/madebr/92b121cfd427c51b771fb614b4c893f4): the layout of the progress image above.
