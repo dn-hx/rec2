@@ -867,6 +867,8 @@ static const char* const kSwitch_button_names[32] = {
 };
 
 
+#endif /* SDL_PLATFORM_SWITCH */
+
 /*
  * Controller chords: a key-map value of 256 + (R ? 128 : 0) + n means "L (or R) and button n at the same time"
  * (n is the SDL gamepad button, the same numbering as joystick key 107 + n; the D-pad is allowed here).
@@ -936,6 +938,7 @@ const char* C2_HOOK_FASTCALL PDComboKeyName(int pValue) {
     return out;
 }
 
+#ifdef SDL_PLATFORM_SWITCH
 void SDL3SwitchRenameKeyNames(void) {
     int i;
     int base = -1;
