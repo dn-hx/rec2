@@ -142,5 +142,5 @@ rec2 is licensed under the [MPL-2.0 (Mozilla Public License 2.0)](https://www.mo
 - [foone/BRender-v1.3.2](https://github.com/foone/BRender-v1.3.2) (MIT, (c) 1998 Argonaut): readable reference for the BRender pixel-copy routines that were x86 assembly (`pm_mem_*` blitters), rewritten as C for the non-matching builds.
 - [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett (public domain / MIT): decodes the `music/TrackNN.ogg` files that replace the CD audio.
 - [madebr/dxsdk](https://github.com/madebr/dxsdk), [libtiff](https://gitlab.com/libtiff/libtiff) and [zlib](https://github.com/madler/zlib): vendored build dependencies.
-- The port-only matrix solver (`RqLcpSolve*` in `49-physics.c`) is our own implementation of the Cottle-Dantzig principal pivoting method for linear complementarity problems; no code was taken from another project.
+- The port-only matrix solver (`RqLcpSolve*` in `49-physics.c`) was implemented for this project, following the Cottle-Dantzig principal pivoting method for linear complementarity problems; no code was taken from another project.
 - madebr's [status gist](https://gist.github.com/madebr/92b121cfd427c51b771fb614b4c893f4): the layout of the progress image above.
