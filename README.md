@@ -12,38 +12,93 @@ When enough functions have been replaced, it should become possible to not need 
 
 Measured with `reccmp` on the matching MSVC build of this branch (2026-12-01, `CARMA2_HW.EXE`): 3536 functions match exactly.
 
-## Native ports (64-bit, macOS, Nintendo Switch)
+**Playable on the native ports.** The native builds (64-bit Linux, macOS, Nintendo Switch) run the decompiled game
+logic. These parts work fine:
 
-Besides the matching build, this tree can be built as a native 64-bit program that does not need the retail
-executable: the game logic is the decompiled C, the platform layer is SDL3 and the renderer is OpenGL. It is not a
-matching build, so reccmp percentages do not apply to it. You still need your own copy of the Carmageddon 2 game data.
+- menu and race loading
+- racing and car physics
+- crashing, damage and smashing
+- pedestrians
+- action replay
 
-- **64-bit (LP64)**: the decompiled code assumed 32-bit pointers and `int`. Pointers that were stored in 32-bit slots
-  now use real pointer or handle types, raw byte offsets were replaced by named members, and the replay/network
-  record layouts keep their original 32-bit format. The 32-bit matching build is unchanged by these edits.
-- **macOS (and Linux)**: `-DREC2_PLATFORM=SDL3` selects the SDL3 platform layer (window, input, OpenGL, a software
-  sound mixer with Ogg music). The BRender memory blitters, which were x86 assembly, are plain C on this path.
-- **Nintendo Switch (aarch64)**: built with devkitA64 and the devkitPro SDL3 port into a homebrew `.nro`. Game data
-  goes on the SD card in `sdmc:/switch/rec2/`. Controller buttons (including L/R chords) can be bound in the
-  key-mapping screen, and A/B act as Enter in the menus.
+Network play has not been worked on for the native ports. You need your own
+copy of the Carmageddon 2 game data (for sale at [gog.com](https://www.gog.com/en/game/carmageddon_2_carpocalypse_now)
+and [steam](https://store.steampowered.com/app/282030/Carmageddon_2_Carpocalypse_Now/)); the data is never part of this
+repository.
+
+## Building the native ports
+
+The native builds are not matching builds, so reccmp percentages do not apply to them. They use SDL3 for window,
+input and audio, and OpenGL for rendering. All three use the same CMake options:
+`-DREC2_PLATFORM=SDL3 -DREC2_VENDORED=ON`. In every case, fetch the vendored libraries first:
 
 ```sh
-# native build (macOS / Linux)
-cmake -S . -B build -DREC2_PLATFORM=SDL3 -DREC2_VENDORED=ON
-cmake --build build
-# run from the folder that holds the game data
-cd /path/to/carma2gamedata && /path/to/build/rec2_hw
+git submodule update --init external/libtiff/libtiff external/zlib/zlib
 ```
 
-The Switch build uses the toolchain file of the devkitPro image (`devkitpro/devkita64`):
-`-DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DREC2_PLATFORM=SDL3 -DREC2_VENDORED=ON -DSDL3_DIR=<switch SDL3 install>/lib/cmake/SDL3`.
+### Linux x86-64 (64-bit)
 
-## Requirements
+You need a C compiler (GCC or Clang), CMake, Ninja, and the development files of [SDL3](https://github.com/libsdl-org/SDL)
+(3.2 or newer, built from source if your distribution does not ship it) and OpenGL/EGL.
 
-- Carmageddon 2: this project needs the original game data function
-- MSVC 5 SP3
+```sh
+cmake -S . -B build -GNinja -DREC2_PLATFORM=SDL3 -DREC2_VENDORED=ON
+# add -DSDL3_DIR=/path/to/sdl3/lib/cmake/SDL3 if SDL3 is not installed system-wide
+cmake --build build
+```
 
-## Build requirements
+Run it from the folder that holds the game data (the one with `DATA/`, `CARMA2_HW.EXE` and `music/`):
+
+```sh
+cd /path/to/carma2gamedata
+/path/to/rec2/build/rec2_hw
+# if no OpenGL context can be created: SDL_VIDEO_FORCE_EGL=1 /path/to/rec2/build/rec2_hw
+```
+
+The CD audio tracks are played from `music/TrackNN.ogg` (as in the GOG release). In a race, `I`/`K` accelerate and
+brake and `J`/`L` steer by default; everything can be rebound on the controls screen.
+
+### macOS
+
+The build is the Linux one with the macOS toolchain: install the tools with Homebrew (`brew install cmake ninja sdl3`)
+and run the same two CMake commands as above. The OpenGL context is a 3.2 core profile, which macOS provides. Apple
+silicon builds compile with `-ffp-contract=off`, because the game compares floating point values exactly and relies on
+x86-style rounding. The macOS build is less tested than the Linux and Switch ones.
+
+### Nintendo Switch
+
+The Switch build is a homebrew `.nro` for devkitA64 (aarch64). You need [devkitPro](https://devkitpro.org/) with the
+Switch toolchain (the `devkitpro/devkita64` Docker image works) and devkitPro's SDL3 port
+([devkitPro/SDL](https://github.com/devkitPro/SDL), branch `switch-sdl-3.4`), built and installed with the devkitPro
+toolchain file.
+
+```sh
+cmake -S . -B build-switch -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake \
+    -DCMAKE_BUILD_TYPE=Release -DREC2_PLATFORM=SDL3 -DREC2_VENDORED=ON \
+    -DSDL3_DIR=/path/to/switch-sdl3-install/lib/cmake/SDL3
+cmake --build build-switch --target rec2_hw_nro
+```
+
+The result is `build-switch/src/carma2/platform/rec2_hw.nro`. Copy it to `sdmc:/switch/` on the SD card and put the game
+data (`DATA/`, `music/`, ...) in `sdmc:/switch/rec2/`. Create an empty file `sdmc:/switch/rec2/debug_log` to get
+`rec2_log.txt` next to the data.
+
+Switch specific adaptations:
+
+- **Fullscreen 16:9**: the picture fills the whole screen. The 4:3 frame is stretched to 16:9 and the 3D camera aspect
+  is widened to compensate, so the world is not distorted.
+- **+ / -**: Enter / Escape. In the menus, A and B are Enter as well.
+- **Right stick**: moves the mouse cursor in the menus.
+- **L / R**: left / right mouse button.
+- **Double button assignment**: L or R together with another button can be bound as one control (shown as `L+X`,
+  `R+A`, ...). Plain buttons are bound as usual.
+- **Camera control**: in a race the arrow keys that move the camera are L + D-pad. The D-pad alone is a bindable button.
+- **Parental controls**: homebrew is not covered by the console's own rating check, and the game is rated 18+. When
+  parental controls are on with an age limit below 18 (and not temporarily unlocked), the game runs without
+  pedestrians and the loading screen says so.
+- The left stick and the triggers steer and drive through the game's joystick support.
+
+## Matching build (Windows, MSVC)
 
 - 32-bit x86 compiler:
   - MSVC 11.0 (Visual Studio 97 SP3) compiler for matching build, or
