@@ -30,7 +30,6 @@ void C2_HOOK_STDCALL BrDevLastBeginSet(br_pixelmap* pm) {
     last_begin_screen = pm;
 }
 
-// FUNCTION: CARMA2_HW 0x00528d70
 #if defined(__LP64__) || defined(_WIN64)
 br_error C2_HOOK_CDECL BrDevBeginVar(br_pixelmap** ppm, const char* setup_string, ...) {
     br_uint_32 i;
@@ -68,6 +67,7 @@ br_error C2_HOOK_CDECL BrDevBeginVar(br_pixelmap** ppm, const char* setup_string
     return BrDevBeginTV(ppm, setup_string, tv);
 }
 #else
+// FUNCTION: CARMA2_HW 0x00528d70
 br_error C2_HOOK_CDECL BrDevBeginVar(br_pixelmap** ppm, const char* setup_string, ...) {
     br_uint_32 i;
     br_token_value tv[64];

@@ -437,7 +437,6 @@ void C2_HOOK_FASTCALL ARAddDataToSession(int pType, uintptr_t pOwner, void* pDat
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
-// FUNCTION: CARMA2_HW 0x00402930
 #if defined(__LP64__) || defined(_WIN64)
 /* Handle table for pipe pointers (64-bit hosts). Pipe records have a fixed 32-bit slot per pointer (the record sizes are
  * part of the pipe format), so a pointer is stored as a handle: values below 2^31 are stored unchanged, larger ones (every
@@ -544,6 +543,7 @@ uintptr_t PipeHandleValue(tU32 pHandle) {
 #define PIPE_OWNER_STORE(BUF, OWNER) (*(uintptr_t*)(BUF) = (OWNER))
 #endif
 
+// FUNCTION: CARMA2_HW 0x00402930
 void C2_HOOK_CDECL ARAddVariedDataToSession(int pType, uintptr_t pOwner, int pCount, ...) {
     tU8 buffer[5000];
     va_list args;

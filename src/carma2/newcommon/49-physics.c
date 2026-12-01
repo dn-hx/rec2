@@ -1292,7 +1292,6 @@ int C2_HOOK_FASTCALL AddObjectObjectForce(tPhysics_joint_force* pForces, const b
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
-// FUNCTION: CARMA2_HW 0x004269c0
 /* Unit vector of (pT * end + (1 - pT) * start), or (1, 0, 0) when it is too short. */
 static void BlendNormalise(br_vector3* pOut, const br_vector3* pStart, const br_vector3* pEnd, br_scalar pT) {
     br_scalar remaining;
@@ -1359,6 +1358,7 @@ static int AddSphereSurfaceForce(tPhysics_joint_force* pRecords, int pCount, br_
     return AddObjectObjectForce(pRecords, pContact_point, pT, &sphere_point, &world_normal, pCount, pObject2, pObject1, 8, NULL, value);
 }
 
+// FUNCTION: CARMA2_HW 0x004269c0
 int C2_HOOK_FASTCALL GetSphereNonSphereForceInfo(tPhysics_object* pObject1, tPhysics_object* pObject2, tPhysics_shape* pShape1, tPhysics_shape* pShape2, br_vector3* pVertices1, br_vector3* pVertices2, int pCount1, int pCount2, tPhysics_joint_force* pRecords, int pRecord_count, int pRemaining) {
     /* pObject1 / pShape1 is the sphere, pObject2 / pShape2 the other shape. pVertices1 holds the sphere
      * centre at the start and end of the move, pVertices2 the start/end pairs of pShape2's vertices. */
