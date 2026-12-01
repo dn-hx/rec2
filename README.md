@@ -55,8 +55,8 @@ cd /path/to/carma2gamedata
 # if no OpenGL context can be created: SDL_VIDEO_FORCE_EGL=1 /path/to/rec2/build/rec2_hw
 ```
 
-The CD audio tracks are played from `music/TrackNN.ogg` (as in the GOG release). In a race, `I`/`K` accelerate and
-brake and `J`/`L` steer by default; everything can be rebound on the controls screen.
+The CD audio tracks are played from `music/TrackNN.ogg` (as in the GOG release). The key bindings come from the
+game's own `KEYMAP` files in the game data and can be changed on the controls screen.
 
 ### macOS
 
