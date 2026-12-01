@@ -8,15 +8,11 @@ When enough functions have been replaced, it should become possible to not need 
 
 ## Status
 
-<p align="center"><img width="50%" src="docs/status/CARMA2_HW.svg"></p>
+<p align="center"><img width="40%" src="docs/status/CARMA2_HW.svg"></p>
 
 Measured with `reccmp` on the matching MSVC build of this branch (2026-12-01, `CARMA2_HW.EXE`): 3536 functions match exactly.
 
-The native builds are based on the matching port, but have gone through several rounds of debugging on the different
-platforms. They also partly replace functions that do not match properly with port-only versions, which are compiled
-only when the matching build is switched off (`REC2_MATCHING=OFF`). An example is the matrix solver of the collision
-response: the partly reconstructed `RQMatrixSolveNoNegatives` returned wrong impulses for some systems, so the native
-builds use a separate solver for the same linear complementarity problem.
+## Native builds
 
 **Playable on the native ports.** The native builds (64-bit Linux, macOS, Nintendo Switch) run the decompiled game
 logic. These parts work fine:
@@ -41,6 +37,12 @@ Taken on a Nintendo Switch with the `.nro` built from this branch.
 <tr><td><img src="docs/screenshots/switch-04.jpg" width="100%"></td><td><img src="docs/screenshots/switch-05.jpg" width="100%"></td><td><img src="docs/screenshots/switch-06.jpg" width="100%"></td></tr>
 <tr><td><img src="docs/screenshots/switch-07.jpg" width="100%"></td><td><img src="docs/screenshots/switch-08.jpg" width="100%"></td><td><img src="docs/screenshots/switch-09.jpg" width="100%"></td></tr>
 </table>
+
+The native builds are based on the matching port, but have gone through several rounds of debugging on the different
+platforms. They also partly replace functions that do not match properly with port-only versions, which are compiled
+only when the matching build is switched off (`REC2_MATCHING=OFF`). An example is the matrix solver of the collision
+response: the partly reconstructed `RQMatrixSolveNoNegatives` returned wrong impulses for some systems, so the native
+builds use a separate solver for the same linear complementarity problem.
 
 ## Building the native ports
 
