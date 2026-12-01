@@ -1976,11 +1976,11 @@ void C2_HOOK_FASTCALL AddSmokeToPipingSession(int pIndex, tU8 pType, br_vector3*
 
 // FUNCTION: CARMA2_HW 0x004c70c0
 void C2_HOOK_FASTCALL AddSmokeColumnToPipingSession(int pIndex, const tSmoke_column_core* pCore, int pVertex, int pColour) {
+    tPipe_smoke_column_core core;
+
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_smoke_column, core, 0x10);
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk_smoke_column, vertex, 0x10);
     C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_chunk_smoke_column, vertex, 0x2);
-
-    tPipe_smoke_column_core core;
 
     core.field_0x0 = pCore->field_0x0;
     core.car = PipeHandle((uintptr_t)pCore->car);
@@ -2830,11 +2830,11 @@ void C2_HOOK_FASTCALL ApplySmoke(tPipe_chunk** pChunk) {
 
 // FUNCTION: CARMA2_HW 0x004c9280
 void C2_HOOK_FASTCALL ApplySmokeColumn(tPipe_chunk** pChunk) {
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk, data, 0x4);
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk_smoke_column, vertex, 0x10);
-
     tSmoke_column_core core;
     const tPipe_chunk_smoke_column* data = (const tPipe_chunk_smoke_column*)(*pChunk)->data.raw_data;
+
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk, data, 0x4);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk_smoke_column, vertex, 0x10);
 
     core.field_0x0 = data->core.field_0x0;
     core.car = (tCar_spec*)PipeHandleValue(data->core.car);

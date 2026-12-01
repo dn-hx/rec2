@@ -8,15 +8,9 @@ When enough functions have been replaced, it should become possible to not need 
 
 ## Status
 
-<a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_HW.html">
-<img width="33%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_HW.svg">
-</a>
-<a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.html">
-<img width="33%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.svg">
-</a>
-<a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.html">
-<img width="33%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_CHEAT.svg">
-</a>
+<img width="50%" src="docs/status/CARMA2_HW.svg">
+
+Measured with `reccmp` on the matching MSVC build of this branch (2026-12-01, `CARMA2_HW.EXE`): 3511 functions match exactly.
 
 ## Native ports (64-bit, macOS, Nintendo Switch)
 
@@ -77,4 +71,4 @@ rec2 is licensed under the [MPL-2.0 (Mozilla Public License 2.0)](https://www.mo
 - [foone/BRender-v1.3.2](https://github.com/foone/BRender-v1.3.2) (MIT, (c) 1998 Argonaut): readable reference for the BRender pixel-copy routines that were x86 assembly (`pm_mem_*` blitters), rewritten as C for the non-matching builds.
 - [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett (public domain / MIT): decodes the `music/TrackNN.ogg` files that replace the CD audio.
 - [madebr/dxsdk](https://github.com/madebr/dxsdk), [libtiff](https://gitlab.com/libtiff/libtiff) and [zlib](https://github.com/madler/zlib): vendored build dependencies.
-- madebr's [status gist](https://gist.github.com/madebr/92b121cfd427c51b771fb614b4c893f4) provides the progress images above.
+- madebr's [status gist](https://gist.github.com/madebr/92b121cfd427c51b771fb614b4c893f4): the layout of the progress image above.
