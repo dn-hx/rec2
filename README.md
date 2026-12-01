@@ -26,6 +26,16 @@ copy of the Carmageddon 2 game data (for sale at [gog.com](https://www.gog.com/e
 and [steam](https://store.steampowered.com/app/282030/Carmageddon_2_Carpocalypse_Now/)); the data is never part of this
 repository.
 
+### Screenshots
+
+Taken on a Nintendo Switch with the `.nro` built from this branch.
+
+<table>
+<tr><td><img src="docs/screenshots/switch-01.jpg" width="100%"></td><td><img src="docs/screenshots/switch-02.jpg" width="100%"></td><td><img src="docs/screenshots/switch-03.jpg" width="100%"></td></tr>
+<tr><td><img src="docs/screenshots/switch-04.jpg" width="100%"></td><td><img src="docs/screenshots/switch-05.jpg" width="100%"></td><td><img src="docs/screenshots/switch-06.jpg" width="100%"></td></tr>
+<tr><td><img src="docs/screenshots/switch-07.jpg" width="100%"></td><td><img src="docs/screenshots/switch-08.jpg" width="100%"></td><td><img src="docs/screenshots/switch-09.jpg" width="100%"></td></tr>
+</table>
+
 ## Building the native ports
 
 The native builds are not matching builds, so reccmp percentages do not apply to them. They use SDL3 for window,
