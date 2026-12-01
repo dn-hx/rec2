@@ -704,6 +704,14 @@ tU32 C2_HOOK_FASTCALL PDGetJoystickButtonStates(void) {
 /* Set by the key-mapping screen while it waits for a key: L / R then arrive as joystick buttons and not as mouse clicks. */
 int gPD_capture_buttons;
 
+#ifdef SDL_PLATFORM_SWITCH
+/* A and B are Enter in the menus only (also the menu opened from a race); in a race, the action replay and the
+   key-mapping screen they stay ordinary joystick buttons. */
+static int SwitchMenuConfirmButtonsActive(void) {
+    return (!gProgram_state.racing || gInterface_within_race_mode) && !gAction_replay_mode && !gPD_capture_buttons;
+}
+#endif
+
 void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
     tU32 buttons = PDGetJoystickButtonStates();
     int i;
@@ -714,6 +722,9 @@ void C2_HOOK_FASTCALL PDSetKeysFromJoystick(int* keys) {
      * joystick key as "a key was pressed" and drops mouse mode, so these must not show up as joystick keys.
      */
     buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_START) | ((tU32)1 << SDL_GAMEPAD_BUTTON_BACK));
+    if (SwitchMenuConfirmButtonsActive()) {
+        buttons &= ~(((tU32)1 << SDL_GAMEPAD_BUTTON_SOUTH) | ((tU32)1 << SDL_GAMEPAD_BUTTON_EAST));
+    }
     /* the menu opened from a race (gInterface_within_race_mode) still has gProgram_state.racing set; in the action
        replay L / R click the replay buttons with the right-stick cursor */
     if ((!gProgram_state.racing || gInterface_within_race_mode || gAction_replay_mode) && !gPD_capture_buttons) {
@@ -798,7 +809,7 @@ void C2_HOOK_FASTCALL FUN_00459a70(void) {
  *   right stick         mouse cursor (640x480 game coordinates)
  *   L / R               left / right mouse button
  *   D-pad               arrow keys (in a race: L + D-pad; the D-pad alone is a bindable button)
- *   + / -               Enter / Escape (A, B and the rest stay free for the game's own controls)
+ *   + / -               Enter / Escape (A and B are also Enter, in the menus only; the rest stay free for the game's controls)
  * The left stick and the triggers are left alone: they steer and drive through the game's joystick support.
  */
 typedef struct {
@@ -1014,6 +1025,10 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
                 }
                 want_key[kSwitch_key_map[k].scancode] = true;
             }
+        }
+        if (SwitchMenuConfirmButtonsActive()
+                && (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH) || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST))) {
+            want_key[SDL_SCANCODE_RETURN] = true;
         }
         rx = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32768.f;
         ry = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32768.f;
