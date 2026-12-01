@@ -8,17 +8,41 @@ When enough functions have been replaced, it should become possible to not need 
 
 ## Status
 
-<!-- headline:begin -->
-| Metric | Value |
-|---|---|
-| Functions implemented | 4657 / 5162 (90.22%) |
-| Functions at exactly 100% similar | 3568 |
-| Accuracy | 92.68% |
-| Progress | 83.62% |
-| Run | v6commit2 (2026-11-15 22:30) |
-<!-- headline:end -->
+<a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_HW.html">
+<img width="33%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_HW.svg">
+</a>
+<a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.html">
+<img width="33%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.svg">
+</a>
+<a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.html">
+<img width="33%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_CHEAT.svg">
+</a>
 
-<a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_HW.html"><img width="50%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_HW.svg"></a><a href="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.html"><img width="50%" src="https://gist.githubusercontent.com/madebr/92b121cfd427c51b771fb614b4c893f4/raw/CARMA2_SW.svg"></a>
+## Native ports (64-bit, macOS, Nintendo Switch)
+
+Besides the matching build, this tree can be built as a native 64-bit program that does not need the retail
+executable: the game logic is the decompiled C, the platform layer is SDL3 and the renderer is OpenGL. It is not a
+matching build, so reccmp percentages do not apply to it. You still need your own copy of the Carmageddon 2 game data.
+
+- **64-bit (LP64)**: the decompiled code assumed 32-bit pointers and `int`. Pointers that were stored in 32-bit slots
+  now use real pointer or handle types, raw byte offsets were replaced by named members, and the replay/network
+  record layouts keep their original 32-bit format. The 32-bit matching build is unchanged by these edits.
+- **macOS (and Linux)**: `-DREC2_PLATFORM=SDL3` selects the SDL3 platform layer (window, input, OpenGL, a software
+  sound mixer with Ogg music). The BRender memory blitters, which were x86 assembly, are plain C on this path.
+- **Nintendo Switch (aarch64)**: built with devkitA64 and the devkitPro SDL3 port into a homebrew `.nro`. Game data
+  goes on the SD card in `sdmc:/switch/rec2/`. Controller buttons (including L/R chords) can be bound in the
+  key-mapping screen, and A/B act as Enter in the menus.
+
+```sh
+# native build (macOS / Linux)
+cmake -S . -B build -DREC2_PLATFORM=SDL3 -DREC2_VENDORED=ON
+cmake --build build
+# run from the folder that holds the game data
+cd /path/to/carma2gamedata && /path/to/build/rec2_hw
+```
+
+The Switch build uses the toolchain file of the devkitPro image (`devkitpro/devkita64`):
+`-DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DREC2_PLATFORM=SDL3 -DREC2_VENDORED=ON -DSDL3_DIR=<switch SDL3 install>/lib/cmake/SDL3`.
 
 ## Requirements
 
@@ -48,3 +72,9 @@ rec2 is licensed under the [MPL-2.0 (Mozilla Public License 2.0)](https://www.mo
 ## Credits
 
 - The [DethRace](https://github.com/dethrace-labs/dethrace/) project: Carmageddon 2 is a continuation of Carmageddon 1.
+- [SDL3](https://github.com/libsdl-org/SDL): window, input, audio and OpenGL context of the native builds.
+- [devkitPro](https://github.com/devkitPro) (the `devkita64` toolchain image and the [SDL port for the Switch](https://github.com/devkitPro/SDL)): the Nintendo Switch build.
+- [foone/BRender-v1.3.2](https://github.com/foone/BRender-v1.3.2) (MIT, (c) 1998 Argonaut): readable reference for the BRender pixel-copy routines that were x86 assembly (`pm_mem_*` blitters), rewritten as C for the non-matching builds.
+- [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett (public domain / MIT): decodes the `music/TrackNN.ogg` files that replace the CD audio.
+- [madebr/dxsdk](https://github.com/madebr/dxsdk), [libtiff](https://gitlab.com/libtiff/libtiff) and [zlib](https://github.com/madler/zlib): vendored build dependencies.
+- madebr's [status gist](https://gist.github.com/madebr/92b121cfd427c51b771fb614b4c893f4) provides the progress images above.
