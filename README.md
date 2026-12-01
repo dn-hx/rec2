@@ -10,7 +10,7 @@ When enough functions have been replaced, it should become possible to not need 
 
 <img width="50%" src="docs/status/CARMA2_HW.svg">
 
-Measured with `reccmp` on the matching MSVC build of this branch (2026-12-01, `CARMA2_HW.EXE`): 3511 functions match exactly.
+Measured with `reccmp` on the matching MSVC build of this branch (2026-12-01, `CARMA2_HW.EXE`): 3536 functions match exactly.
 
 ## Native ports (64-bit, macOS, Nintendo Switch)
 
