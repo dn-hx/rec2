@@ -3146,7 +3146,7 @@ void C2_HOOK_FASTCALL ApplyShrapnelShower(tPipe_chunk** pChunk) {
     if (chunk->shrapnel == 0) {
         return;
     }
-#ifndef REC2_MATCHING
+#if !defined(REC2_MATCHING) && (defined(__LP64__) || defined(_WIN64))
     {
         static int bad_reports;
         uintptr_t v_owner = PipeHandleValue(chunk->owner);
@@ -3221,7 +3221,7 @@ void C2_HOOK_FASTCALL ApplySmashModelChange(tPipe_chunk** pChunk) {
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk_smash_model_change, new_model, 0x4);
 
     chunk = *pChunk;
-    if (chunk->data.smash_model_change.new_model != NULL) {
+    if (chunk->data.smash_model_change.new_model != 0) {
         ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), (br_model*)PipeHandleValue(chunk->data.smash_model_change.old_model), (br_model*)PipeHandleValue(chunk->data.smash_model_change.new_model));
     } else {
         TurnOffSmashModel((br_actor*)PipeHandleValue(chunk->subject_index));
@@ -3674,7 +3674,7 @@ void C2_HOOK_FASTCALL UndoSmashModelChange(tPipe_chunk** pChunk, tPipe_chunk* pP
 
     (void)pPrev_chunk;
     chunk = *pChunk;
-    if (chunk->data.smash_model_change.new_model != NULL) {
+    if (chunk->data.smash_model_change.new_model != 0) {
         ChangeSmashModel((br_actor*)PipeHandleValue(chunk->subject_index), (br_model*)PipeHandleValue(chunk->data.smash_model_change.new_model), (br_model*)PipeHandleValue(chunk->data.smash_model_change.old_model));
     } else {
         TurnOnSmashModel((br_actor*)PipeHandleValue(chunk->subject_index));

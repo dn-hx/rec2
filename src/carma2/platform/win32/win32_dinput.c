@@ -1856,3 +1856,22 @@ tU32 C2_HOOK_FASTCALL PDGetJoy2Button4(void) {
     }
     return 0;
 }
+
+#ifndef REC2_MATCHING
+/* Controller chords (key-map values >= 256) are only bindable with the SDL3 platform layer; see sdl3_input.c. */
+int gPD_capture_buttons;
+
+int C2_HOOK_FASTCALL PDGamepadComboDown(int pValue) {
+    (void)pValue;
+    return 0;
+}
+
+int C2_HOOK_FASTCALL PDCaptureChord(void) {
+    return -1;
+}
+
+const char* C2_HOOK_FASTCALL PDComboKeyName(int pValue) {
+    (void)pValue;
+    return "?";
+}
+#endif
