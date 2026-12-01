@@ -15,7 +15,10 @@ Measured with `reccmp` on the matching MSVC build of this branch (2026-12-01, `C
 ## Native builds
 
 **Playable on the native ports.** The native builds (64-bit Linux, macOS, Nintendo Switch) run the decompiled game
-logic. These parts work fine:
+logic and have been ported to 64 bit. Besides the pointer size (pointers that were stored in 32-bit slots now use real
+pointer types), this needed a few more changes: raw 32-bit byte offsets into structures were replaced by named members,
+the action replay records keep their 32-bit layout and store pointers as handles, and BRender's variadic token values
+are pointer-sized. These parts work fine:
 
 - menu and race loading
 - racing and car physics
