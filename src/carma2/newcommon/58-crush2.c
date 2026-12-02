@@ -732,7 +732,7 @@ int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
         iVar13 = DCE_I(local_54, 0xc);
         if (iVar13 != 0 && (iVar13 == 4 || iVar13 == 2 || iVar13 == 3)) {
             tmp_car = DCE_P(local_54, 0xc8);
-            if (tmp_car != NULL && pCar1 != NULL && DCE_I(pCar1, 0xc) > 5 && tmp_car != pCar1) {
+            if (tmp_car != NULL && pCar1 != NULL && DCE_I(pCar1, 0xc) > 5 && DCE_I(tmp_car, 0xc) > 5 && tmp_car != pCar1) {
                 DCE_I(pCar1, 0x13e4) = iVar11;
                 DCE_P(pCar1, 0x13ec) = DCE_P(local_54, 0xc8);
             }
