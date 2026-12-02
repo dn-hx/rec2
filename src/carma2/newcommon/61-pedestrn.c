@@ -6556,6 +6556,12 @@ void C2_HOOK_FASTCALL PedProcessForces(tPhysics_object* pObject1, tPhysics_objec
 
     if (gAction_replay_mode == 0) {
         pPed = ((tPed_character_instance*)pObject1->owner)->ped;
+#ifndef REC2_MATCHING
+        /* Native builds: the character instance can outlive its pedestrian (seen after an explosion); the original would fault here. */
+        if (pPed == NULL) {
+            return;
+        }
+#endif
         SetLastHitter(pPed, pObject2);
         if (((pObject2 != NULL && pObject2->owner != NULL) && pObject2->flags_0x238 == 0x20 && pObject2->M == gMass_mutant_tail_ball)
                 || pObject1->v.v[1] < -1.7) {

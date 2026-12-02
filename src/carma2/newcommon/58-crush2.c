@@ -932,6 +932,15 @@ LAB_00440d1a:
         }
     }
 LAB_00440db7:
+#ifndef REC2_MATCHING
+    /* Native builds: a collision object with flags_0x238 == 1 can also be a non-car record (detached part), and last_hit_by can then point at one.
+     * Its damage_units lie far past the end of a tNon_car_spec, so the damage loop below would read and write unrelated heap memory.
+     * Real cars have a driver kind of 6 (opponent), 7 (net human) or 8 (local human). */
+    if (local_5c != NULL && local_58 != NULL && (DCE_I(local_5c, 0xc) < 6 || DCE_I(local_58, 0xc) < 6)) {
+        local_5c = NULL;
+        local_58 = NULL;
+    }
+#endif
     if (local_5c != NULL && local_58 != NULL) {
         RecordOpponentTwattageOccurrence(local_5c, local_58);
         /* orig 0x440de0..0x440e78: the victim's new damage is doubled (max 99) and summed, the attacker's cut to 10% */
@@ -965,6 +974,12 @@ LAB_00440db7:
                 local_5c = pCar1;
             }
         }
+#ifndef REC2_MATCHING
+        if (local_5c != NULL && local_58 != NULL && (DCE_I(local_5c, 0xc) < 6 || DCE_I(local_58, 0xc) < 6)) {
+            local_5c = NULL;
+            local_58 = NULL;
+        }
+#endif
         if (local_5c != NULL && (DCE_I(local_5c, 0xc) == 8 || gNet_mode != 0) && local_58 != NULL) {
             SetKnackeredFlag(local_58);
             if (DCE_I(local_58, 0x1d4) != 0 && DCE_I(local_58, 0x1d8) == 0) {
@@ -1051,10 +1066,20 @@ LAB_00440db7:
         }
         local_34 = local_34 + 1;
     } while (local_34 < bVar8 + 1);
+#ifndef REC2_MATCHING
+    /* the damage accumulator only exists in real cars; a non-car record is much smaller than the offset */
+    if (pCar1 != NULL && DCE_I(pCar1, 0xc) >= 6) {
+        DCE_I(pCar1, 0x133c) = 0;
+    }
+    if (local_54 != NULL && DCE_I(local_54, 0xc) >= 6) {
+        DCE_I(local_54, 0x133c) = 0;
+    }
+#else
     DCE_I(pCar1, 0x133c) = 0;
     if (local_54 != NULL) {
         DCE_I(local_54, 0x133c) = 0;
     }
+#endif
 LAB_00441239:
     if (uVar12 == 0 && (local_54 == NULL || !bVar5)) {
         return 0;

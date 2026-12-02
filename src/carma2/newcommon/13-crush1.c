@@ -9218,7 +9218,12 @@ void C2_HOOK_FASTCALL WeldCar(tCar_spec* pCar_spec) {
         do {
             if (*model_slot != NULL) {
                 BrModelFree(BrModelRemove(*model_slot));
+#ifndef REC2_MATCHING
+                /* original 0x43b8a0: *slot = *split_models (SplitCar swapped the undamaged models into split_models); models[0] was just freed, so using it leaves every slot dangling */
+                *model_slot = *model_source;
+#else
                 *model_slot = models[0];
+#endif
             }
             i++;
             model_source++;

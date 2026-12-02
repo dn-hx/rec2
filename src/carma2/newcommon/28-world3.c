@@ -1913,9 +1913,16 @@ void C2_HOOK_FASTCALL SpawnPedsOnFace(br_face* pFace, br_model* pModel) {
     if (material == NULL) {
         return;
     }
+#ifndef REC2_MATCHING
+    /* the unsigned subtraction below wraps for names shorter than 4 characters and then reads identifier[7] past the end */
+    if (material->identifier == NULL || strlen(material->identifier) <= 11) {
+        return;
+    }
+#else
     if (material->identifier == NULL || strlen(material->identifier) - 4 <= 7) {
         return;
     }
+#endif
     if (material->identifier[7] != '?') {
         return;
     }

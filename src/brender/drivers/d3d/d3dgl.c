@@ -84,6 +84,9 @@ typedef struct {
     float u, v;
 } tGLVertex;
 
+/* Streaming vertex ring buffer size in bytes; must be a multiple of sizeof(tGLVertex). */
+#define D3DGL_VBO_RING_SIZE ((GLsizeiptr)(sizeof(tGLVertex) * 262144))
+
 /* ---- OpenGL entry points, loaded through SDL ---- */
 
 #define GL_FUNCTIONS(X)                                                                                         \
@@ -132,6 +135,7 @@ typedef struct {
     X(void, glGenBuffers, (GLsizei, GLuint*))                                                                   \
     X(void, glBindBuffer, (GLenum, GLuint))                                                                     \
     X(void, glBufferData, (GLenum, GLsizeiptr, const void*, GLenum))                                            \
+    X(void, glBufferSubData, (GLenum, GLintptr, GLsizeiptr, const void*))                                       \
     X(void, glEnableVertexAttribArray, (GLuint))                                                                \
     X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*))                    \
     X(void, glGenFramebuffers, (GLsizei, GLuint*))                                                              \
@@ -196,6 +200,7 @@ static struct {
     D3DVIEWPORT2 viewport;
     tGLVertex* vertex_buffer;
     int vertex_buffer_size;
+    GLsizeiptr vbo_pos; /* write offset (bytes) into the streaming ring buffer */
 } G;
 
 static int find_handle(d3dgl_object* obj) {
@@ -657,6 +662,9 @@ static int ensure_gl(void) {
     p_glBindVertexArray(G.vao);
     p_glGenBuffers(1, &G.vbo);
     p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
+    /* One streaming ring buffer, allocated once: per-draw glBufferData made the driver allocate a buffer per draw call. */
+    p_glBufferData(GL_ARRAY_BUFFER, D3DGL_VBO_RING_SIZE, NULL, GL_STREAM_DRAW);
+    G.vbo_pos = 0;
     p_glEnableVertexAttribArray(0);
     p_glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(tGLVertex), (const void*)offsetof(tGLVertex, x));
     p_glEnableVertexAttribArray(1);
@@ -2194,8 +2202,18 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
     apply_render_state();
     p_glBindVertexArray(G.vao);
     p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
-    p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(tGLVertex) * out_count), G.vertex_buffer, GL_STREAM_DRAW);
-    p_glDrawArrays(mode, 0, out_count);
+    {
+        GLsizeiptr bytes = (GLsizeiptr)(sizeof(tGLVertex) * out_count);
+
+        if (G.vbo_pos + bytes > D3DGL_VBO_RING_SIZE) {
+            /* ring full: orphan the storage (the GPU keeps the old one until it is done with it) and restart */
+            p_glBufferData(GL_ARRAY_BUFFER, D3DGL_VBO_RING_SIZE, NULL, GL_STREAM_DRAW);
+            G.vbo_pos = 0;
+        }
+        p_glBufferSubData(GL_ARRAY_BUFFER, G.vbo_pos, bytes, G.vertex_buffer);
+        p_glDrawArrays(mode, (GLint)(G.vbo_pos / (GLsizeiptr)sizeof(tGLVertex)), out_count);
+        G.vbo_pos += bytes;
+    }
     G.shadow_valid = 0;
     return D3D_OK;
 }

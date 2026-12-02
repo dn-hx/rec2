@@ -1,4 +1,5 @@
 #include "60-phil.h"
+#include <stdio.h>
 #include "04-netgame.h"
 #include "rec2_macros.h"
 
@@ -561,7 +562,12 @@ int C2_HOOK_FASTCALL PHILAddObject(tPhysics_object* pObject) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
+#ifdef REC2_MATCHING
 extern tPhysics_object* gPHIL_queued_objects_for_removal[1];
+#else
+#define REC2_PHIL_REMOVAL_QUEUE_SIZE 1024
+extern tPhysics_object* gPHIL_queued_objects_for_removal[REC2_PHIL_REMOVAL_QUEUE_SIZE];
+#endif
 
 // FUNCTION: CARMA2_HW 0x004b5ea0
 int C2_HOOK_FASTCALL PHILRemoveObject(tPhysics_object* pObject) {
@@ -578,6 +584,12 @@ int C2_HOOK_FASTCALL PHILRemoveObject(tPhysics_object* pObject) {
         return 0;
     }
     if (gPHIL_munging_objects && !gPHIL_object_added) {
+#ifndef REC2_MATCHING
+        if (gPHIL_count_queued_objects_for_removal >= REC2_PHIL_REMOVAL_QUEUE_SIZE) {
+            fprintf(stderr, "PHILRemoveObject: removal queue full, dropping object %p\n", (void*)pObject);
+            return 0;
+        }
+#endif
         gPHIL_queued_objects_for_removal[gPHIL_count_queued_objects_for_removal] = pObject;
         gPHIL_count_queued_objects_for_removal = gPHIL_count_queued_objects_for_removal + 1;
         return 0;
@@ -901,7 +913,12 @@ int C2_HOOK_CDECL PHILSetObjectProperty(tPhysics_object* pObject, int pProperty,
 tPhysics_callbacks* gPHIL_callbacks;
 
 // GLOBAL: CARMA2_HW 0x006923ec
+#ifdef REC2_MATCHING
 tPhysics_object* gPHIL_queued_objects_for_removal[1];
+#else
+/* Native builds: the declared layout has room for one entry, but a single frame can queue many removals (an exploding cannon detaches many parts). */
+tPhysics_object* gPHIL_queued_objects_for_removal[REC2_PHIL_REMOVAL_QUEUE_SIZE];
+#endif
 
 // GLOBAL: CARMA2_HW 0x0074a5f4
 int gOver_shoot;
