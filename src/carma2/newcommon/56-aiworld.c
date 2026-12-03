@@ -501,19 +501,18 @@ int C2_HOOK_FASTCALL TestObjectOverlap(tPhysics_object* pObject1, tPhysics_objec
 void C2_HOOK_FASTCALL RandomlyXZSplitCar(tCar_spec* pCar) {
     extern int C2_HOOK_FASTCALL SplitCheck(tCar_spec* pCar, int pMode, const br_vector3* pLine, br_scalar pHeight, br_vector4* pPlane);
     extern void C2_HOOK_FASTCALL SplitCar(tCar_spec* pCar, br_vector4* pPlane, int pFlag);
-    const br_bounds3* bounds;
-    br_vector3 line;
-    br_vector4 plane;
-    br_scalar angle;
+    br_bounds3* bounds;
+    float angle;
+    br_vector3 plane;
+    br_vector4 split_info;
 
     bounds = &pCar->collision_info->bb1;
     angle = FRandomBetween(0.0f, 6.2831855f);
-    *(int*)&line.v[2] = 0;
-    line.v[0] = sinf(angle);
-    line.v[1] = cosf(angle);
-    line.v[2] = (bounds->min.v[2] + bounds->max.v[2]) * 0.5f * line.v[1] + (bounds->min.v[0] + bounds->max.v[0]) * 0.5f * line.v[0];
-    if (SplitCheck(pCar, 0, &line, 0.0f, &plane) != 0) {
-        SplitCar(pCar, &plane, 0);
+    plane.v[0] = (float)sin(angle);
+    plane.v[1] = (float)cos(angle);
+    plane.v[2] = plane.v[0] * ((bounds->min.v[0] + bounds->max.v[0]) * 0.5f) + plane.v[1] * ((bounds->min.v[2] + bounds->max.v[2]) * 0.5f);
+    if (SplitCheck(pCar, 0, &plane, 0.0f, &split_info)) {
+        SplitCar(pCar, &split_info, 0);
     }
 }
 
