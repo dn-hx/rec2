@@ -2378,7 +2378,7 @@ void C2_HOOK_FASTCALL NonCarCalcForce(tNon_car_spec* pNon_car, br_scalar pDt) {
     along = BrVector3Dot(&pNon_car->collision_info->velocity_car_space, &pNon_car->field_0xf0->hinge_axis);
     scale = translation_parameters->forward_resistance;
     acceleration = 0.f;
-    speed = along - (BrVector3Dot((br_vector3*)pNon_car->collision_info->field_0x1b4, &projected_axis) + translation_parameters->forward_resistance);
+    speed = along - BrVector3Dot((br_vector3*)pNon_car->collision_info->field_0x1b4, &projected_axis);
     if ((pNon_car->flags & 0x20000) != 0
             && (pNon_car->collision_info->collision_flag & 2) != 0
             && (pNon_car->flags & 0xff) == 0
@@ -2408,7 +2408,7 @@ reverse:
     if (along <= -0.005) {
         goto apply;
     }
-    if ((pNon_car->flags >> 8) < pNon_car->number_of_pushes && (pNon_car->collision_info->collision_flag & 2) != 0) {
+    if (((pNon_car->flags >> 8) & 0xff) < pNon_car->number_of_pushes && (pNon_car->collision_info->collision_flag & 2) != 0) {
         pNon_car->flags = (pNon_car->flags & ~0xff00) | 0x100;
         goto apply;
     }
