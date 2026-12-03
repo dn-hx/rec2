@@ -47,24 +47,33 @@ typedef struct {
     int playing;
 } tSound_voice;
 
-/* The music track (CD audio in the original). It is decoded on the audio thread, one chunk at a time. */
-#define SOUND_MUSIC_CHUNK_FRAMES 2048
+/* The music track (CD audio in the original). A decoder thread reads the Ogg file ahead into a ring buffer, so file
+ * reads (on the Switch the SD card is shared with the loader) and Vorbis decoding never run in the audio callback. */
+#define SOUND_MUSIC_CHUNK_FRAMES 4096
+#define SOUND_MUSIC_RING_FRAMES 131072
 
 typedef struct {
-    stb_vorbis* decoder;
-    float chunk[SOUND_MUSIC_CHUNK_FRAMES * 2];
-    int chunk_frames;
+    float* ring;             /* SOUND_MUSIC_RING_FRAMES stereo frames at the file's sample rate */
+    int read;                /* index of the first unconsumed frame */
+    int avail;               /* decoded frames in the ring */
+    int eof;                 /* the decoder has delivered the whole track */
+    unsigned generation;     /* bumped by every start/stop; stale decoder results are dropped */
+    stb_vorbis* pending;     /* new decoder handed to the decoder thread */
+    int has_request;
+    int quit;
     double position;
     double step;
     float gain;
     int playing;
     int paused;
     int track;
+    unsigned underruns;
 } tSound_music;
 
 tPD_S3_config gPD_S3_config;
 static tSound_music gSound_music;
 
+static SDL_Thread* gSound_music_thread;
 static SDL_AudioStream* gSound_stream;
 static SDL_Mutex* gSound_mutex;
 static tSound_voice gSound_voices[SOUND_MAX_VOICES];
@@ -125,52 +134,132 @@ static tSound_voice* AllocateVoice(tS3_channel* pChannel) {
 }
 
 static void StopMusicLocked(void) {
-    if (gSound_music.decoder != NULL) {
-        stb_vorbis_close(gSound_music.decoder);
-        gSound_music.decoder = NULL;
+    if (gSound_music.pending != NULL) {
+        stb_vorbis_close(gSound_music.pending);
+        gSound_music.pending = NULL;
     }
+    /* the decoder thread drops its decoder when it sees the request */
+    gSound_music.has_request = 1;
+    gSound_music.generation++;
+    gSound_music.read = 0;
+    gSound_music.avail = 0;
+    gSound_music.eof = 0;
     gSound_music.playing = 0;
     gSound_music.paused = 0;
-    gSound_music.chunk_frames = 0;
     gSound_music.position = 0.0;
     gSound_music.track = 0;
 }
 
-static int RefillMusicChunk(void) {
-    int frames;
+static int SDLCALL MusicDecoderThread(void* pUserdata) {
+    stb_vorbis* decoder = NULL;
+    unsigned generation = 0;
+    float* chunk;
 
-    frames = stb_vorbis_get_samples_float_interleaved(gSound_music.decoder, 2, gSound_music.chunk, SOUND_MUSIC_CHUNK_FRAMES * 2);
-    gSound_music.chunk_frames = frames;
-    return frames > 0;
+    (void)pUserdata;
+    chunk = SDL_malloc(sizeof(float) * 2 * SOUND_MUSIC_CHUNK_FRAMES);
+    if (chunk == NULL) {
+        return 0;
+    }
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+    for (;;) {
+        int want = 0;
+
+        SDL_LockMutex(gSound_mutex);
+        if (gSound_music.quit) {
+            SDL_UnlockMutex(gSound_mutex);
+            break;
+        }
+        if (gSound_music.has_request) {
+            stb_vorbis* next = gSound_music.pending;
+
+            gSound_music.pending = NULL;
+            gSound_music.has_request = 0;
+            generation = gSound_music.generation;
+            SDL_UnlockMutex(gSound_mutex);
+            if (decoder != NULL) {
+                stb_vorbis_close(decoder);
+            }
+            decoder = next;
+            continue;
+        }
+        if (decoder != NULL && generation == gSound_music.generation && !gSound_music.eof
+            && SOUND_MUSIC_RING_FRAMES - gSound_music.avail >= SOUND_MUSIC_CHUNK_FRAMES) {
+            want = 1;
+        }
+        SDL_UnlockMutex(gSound_mutex);
+        if (!want) {
+            SDL_Delay(5);
+            continue;
+        }
+        {
+            int frames = stb_vorbis_get_samples_float_interleaved(decoder, 2, chunk, SOUND_MUSIC_CHUNK_FRAMES * 2);
+
+            SDL_LockMutex(gSound_mutex);
+            if (generation == gSound_music.generation) {
+                if (frames > 0) {
+                    int write = (gSound_music.read + gSound_music.avail) % SOUND_MUSIC_RING_FRAMES;
+                    int first = SOUND_MUSIC_RING_FRAMES - write;
+
+                    if (first > frames) {
+                        first = frames;
+                    }
+                    memcpy(&gSound_music.ring[write * 2], chunk, (size_t)first * 2 * sizeof(float));
+                    if (frames > first) {
+                        memcpy(gSound_music.ring, chunk + first * 2, (size_t)(frames - first) * 2 * sizeof(float));
+                    }
+                    gSound_music.avail += frames;
+                } else {
+                    gSound_music.eof = 1;
+                }
+            }
+            SDL_UnlockMutex(gSound_mutex);
+        }
+    }
+    if (decoder != NULL) {
+        stb_vorbis_close(decoder);
+    }
+    SDL_free(chunk);
+    return 0;
 }
 
 static void MixMusic(float* pOut, int pFrame_count) {
     int i;
 
-    if (!gSound_music.playing || gSound_music.paused || gSound_music.decoder == NULL) {
+    if (!gSound_music.playing || gSound_music.paused) {
         return;
     }
     for (i = 0; i < pFrame_count; i++) {
-        int index = (int)gSound_music.position;
         float fraction;
         float* a;
         float* b;
+        int consume;
 
-        while (index >= gSound_music.chunk_frames) {
-            gSound_music.position -= (double)gSound_music.chunk_frames;
-            if (!RefillMusicChunk()) {
-                /* end of the track */
+        if (gSound_music.avail <= 1) {
+            if (!gSound_music.eof) {
+                /* the decoder thread is behind: silence until it catches up */
+                gSound_music.underruns++;
+                return;
+            }
+            if (gSound_music.avail == 0) {
                 gSound_music.playing = 0;
                 return;
             }
-            index = (int)gSound_music.position;
         }
-        fraction = (float)(gSound_music.position - (double)index);
-        a = &gSound_music.chunk[index * 2];
-        b = index + 1 < gSound_music.chunk_frames ? a + 2 : a;
+        fraction = (float)gSound_music.position;
+        a = &gSound_music.ring[gSound_music.read * 2];
+        b = gSound_music.avail > 1 ? &gSound_music.ring[((gSound_music.read + 1) % SOUND_MUSIC_RING_FRAMES) * 2] : a;
         pOut[i * 2] += (a[0] + (b[0] - a[0]) * fraction) * gSound_music.gain;
         pOut[i * 2 + 1] += (a[1] + (b[1] - a[1]) * fraction) * gSound_music.gain;
         gSound_music.position += gSound_music.step;
+        consume = (int)gSound_music.position;
+        if (consume > 0) {
+            if (consume > gSound_music.avail) {
+                consume = gSound_music.avail;
+            }
+            gSound_music.read = (gSound_music.read + consume) % SOUND_MUSIC_RING_FRAMES;
+            gSound_music.avail -= consume;
+            gSound_music.position -= (double)consume;
+        }
     }
 }
 
@@ -282,6 +371,11 @@ int C2_HOOK_FASTCALL PDS3Init(void) {
     }
     gSound_device_rate = SOUND_DEVICE_RATE;
     memset(gSound_voices, 0, sizeof(gSound_voices));
+    gSound_music.ring = SDL_calloc((size_t)SOUND_MUSIC_RING_FRAMES * 2, sizeof(float));
+    if (gSound_music.ring != NULL) {
+        gSound_music.quit = 0;
+        gSound_music_thread = SDL_CreateThread(MusicDecoderThread, "rec2-music", NULL);
+    }
     S3Enable();
     {
         /* S3Init() has just switched CD audio off; the Windows PDS3InitCDA() switches it back on when a drive
@@ -309,9 +403,19 @@ void C2_HOOK_FASTCALL PDS3Stop(void) {
     gSound_initialized = 0;
     SDL_LockMutex(gSound_mutex);
     StopMusicLocked();
+    gSound_music.quit = 1;
     SDL_UnlockMutex(gSound_mutex);
+    if (gSound_music_thread != NULL) {
+        SDL_WaitThread(gSound_music_thread, NULL);
+        gSound_music_thread = NULL;
+    }
+    if (SoundDebug()) {
+        fprintf(stderr, "sound: music underruns: %u\n", gSound_music.underruns);
+    }
     SDL_DestroyAudioStream(gSound_stream);
     gSound_stream = NULL;
+    SDL_free(gSound_music.ring);
+    gSound_music.ring = NULL;
     SDL_DestroyMutex(gSound_mutex);
     gSound_mutex = NULL;
 }
@@ -589,11 +693,11 @@ tS3_error_codes C2_HOOK_FASTCALL PDS3PlayCDAChannel(tS3_channel* pChannel) {
     info = stb_vorbis_get_info(decoder);
     SDL_LockMutex(gSound_mutex);
     StopMusicLocked();
-    gSound_music.decoder = decoder;
+    gSound_music.pending = decoder;
     gSound_music.step = (double)info.sample_rate / (double)gSound_device_rate;
     gSound_music.gain = (float)pChannel->owner_outlet->volume / 255.0f;
     gSound_music.track = (int)track;
-    gSound_music.playing = RefillMusicChunk();
+    gSound_music.playing = gSound_music.ring != NULL && gSound_music_thread != NULL;
     SDL_UnlockMutex(gSound_mutex);
     if (SoundDebug()) {
         fprintf(stderr, "sound: music track %lu (%s) %u Hz\n", track, resolved, info.sample_rate);
