@@ -31,7 +31,10 @@ br_model* gNearest_model;
 // GLOBAL: CARMA2_HW 0x00686198
 br_matrix34 gPick_model_to_view__finteray;
 
-// BadDiv
+inline int C2_HOOK_FASTCALL BadDiv__finteray(br_scalar a, br_scalar b) {
+
+    return (float)fabs(b) < 1.0f && (float)fabs(a) > (float)fabs(b) * BR_SCALAR_MAX;
+}
 
 // DRVector2AccumulateScale
 
@@ -719,31 +722,32 @@ void C2_HOOK_FASTCALL SphereFaceCollide(tFace_ref* pFace, br_vector3* pStart, br
 }
 
 
-// (reference only)
 // FUNCTION: CARMA2_HW 0x0045ecc0
 void C2_HOOK_FASTCALL CheckSingleFace(tFace_ref* pFace, br_vector3* ray_pos, br_vector3* ray_dir, br_vector3* normal, br_scalar* rt, br_vector3* coll_pos) {
-    br_scalar d;
-    br_scalar numerator;
+    float u0;
     br_scalar t;
-    br_vector3 p;
+    br_scalar numerator;
+    br_scalar d;
     int axis_m;
     int axis_0;
     int axis_1;
-    float u0;
     float u1;
+    float u2;
     float v0;
     float v1;
-    float u2;
     float v2;
+    br_scalar v0i1;
+    br_scalar v0i2;
+    br_vector3 p;
     float alpha;
     float f_d;
-    float beta;
+    float f_n;
     br_material* this_material;
 
     this_material = pFace->material;
-    *rt = 100.f;
-    d = ray_dir->v[0] * pFace->normal.v[0] + ray_dir->v[2] * pFace->normal.v[2] + ray_dir->v[1] * pFace->normal.v[1];
-    if (this_material != NULL && (this_material->flags & (BR_MATF_ALWAYS_VISIBLE | BR_MATF_TWO_SIDED)) == 0 && d > 0.f) {
+    *rt = 100.0f;
+    d = BrVector3Dot(&pFace->normal, ray_dir);
+    if (this_material != NULL && (this_material->flags & (BR_MATF_TWO_SIDED | BR_MATF_ALWAYS_VISIBLE)) == 0 && d > 0.0f) {
         return;
     }
     if (this_material != NULL && this_material->identifier != NULL
@@ -754,36 +758,28 @@ void C2_HOOK_FASTCALL CheckSingleFace(tFace_ref* pFace, br_vector3* ray_pos, br_
     if ((float)fabs(d) < 2.3841858e-7f) {
         return;
     }
-    p.v[0] = ray_pos->v[0] - pFace->v[0].v[0];
-    p.v[1] = ray_pos->v[1] - pFace->v[0].v[1];
-    p.v[2] = ray_pos->v[2] - pFace->v[0].v[2];
-    numerator = pFace->normal.v[0] * p.v[0] + pFace->normal.v[2] * p.v[2] + pFace->normal.v[1] * p.v[1];
-    if ((float)fabs(d) < 1.f) {
-        if ((float)fabs(d) * BR_SCALAR_MAX < (float)fabs(numerator)) {
-            return;
-        }
+    BrVector3Sub(&p, ray_pos, &pFace->v[0]);
+    numerator = BrVector3Dot(&pFace->normal, &p);
+    if (BadDiv__finteray(numerator, d)) {
+        return;
     }
-    if (d > 0.f) {
-        if (-numerator < 0.f || -numerator > 0.003 + d) {
+    if (d <= 0.0f) {
+        if (numerator < 0.0f || numerator > 0.003 - d) {
             return;
         }
     } else {
-        if (numerator < 0.f || numerator > 0.003 - d) {
+        if (-numerator < 0.0f || -numerator > d + 0.003) {
             return;
         }
     }
     t = -(numerator / d);
-    if (t > 1.f) {
-        t = 1.f;
+    if (t > 1.0f) {
+        t = 1.0f;
     }
-    coll_pos->v[0] = t * ray_dir->v[0];
-    coll_pos->v[1] = ray_dir->v[1] * t;
-    coll_pos->v[2] = ray_dir->v[2] * t;
-    coll_pos->v[0] = coll_pos->v[0] + ray_pos->v[0];
-    coll_pos->v[1] = coll_pos->v[1] + ray_pos->v[1];
-    coll_pos->v[2] = ray_pos->v[2] + coll_pos->v[2];
+    BrVector3Scale(coll_pos, ray_dir, t);
+    BrVector3Accumulate(coll_pos, ray_pos);
     axis_m = 0;
-    if ((float)fabs(pFace->normal.v[0]) < (float)fabs(pFace->normal.v[1])) {
+    if ((float)fabs(pFace->normal.v[1]) > (float)fabs(pFace->normal.v[0])) {
         axis_m = 1;
     }
     if ((float)fabs(pFace->normal.v[2]) > (float)fabs(pFace->normal.v[axis_m])) {
@@ -803,59 +799,68 @@ void C2_HOOK_FASTCALL CheckSingleFace(tFace_ref* pFace, br_vector3* ray_pos, br_
         axis_1 = 1;
         break;
     }
-    u0 = pFace->v[1].v[axis_0] - pFace->v[0].v[axis_0];
-    u1 = pFace->v[1].v[axis_1] - pFace->v[0].v[axis_1];
-    v0 = pFace->v[2].v[axis_0] - pFace->v[0].v[axis_0];
-    v1 = pFace->v[2].v[axis_1] - pFace->v[0].v[axis_1];
-    u2 = coll_pos->v[axis_0] - pFace->v[0].v[axis_0];
-    v2 = coll_pos->v[axis_1] - pFace->v[0].v[axis_1];
-    f_d = u0 * v1 - u1 * v0;
-    alpha = u0 * v2 - u1 * u2;
-    if ((float)fabs(alpha) > 1.0001 * fabs(f_d) || f_d == 0.f || alpha / f_d < -0.0001) {
+    v0i2 = pFace->v[0].v[axis_1];
+    v0i1 = pFace->v[0].v[axis_0];
+    u1 = pFace->v[1].v[axis_0] - v0i1;
+    v1 = pFace->v[1].v[axis_1] - v0i2;
+    u2 = pFace->v[2].v[axis_0] - v0i1;
+    v2 = pFace->v[2].v[axis_1] - v0i2;
+    u0 = coll_pos->v[axis_0] - v0i1;
+    v0 = coll_pos->v[axis_1] - v0i2;
+    f_d = v0 * u1 - v1 * u0;
+    f_n = (v2 * u1) - u2 * v1;
+    if (fabs(f_d) > fabs(f_n) * 1.0001 || f_n == 0.0f) {
         return;
     }
-    beta = v0 * v2 - v1 * u2;
-    if ((float)fabs(beta) > 1.0001 * fabs(f_d) || f_d == 0.f || beta / f_d >= -0.0001 || alpha / f_d - beta / f_d > 1.0001) {
+    alpha = f_d / f_n;
+    if (alpha < -0.0001) {
+        return;
+    }
+    f_n = (v1 * u2) - u1 * v2;
+    u1 = (v0 * u2) - v2 * u0;
+    if (fabs(u1) > 1.0001 * fabs(f_n) || f_n == 0.0f) {
+        return;
+    }
+    if (u1 / f_n < -0.0001 || alpha + u1 / f_n > 1.0001) {
         return;
     }
     *rt = t;
-    normal->v[0] = pFace->normal.v[0];
-    normal->v[1] = pFace->normal.v[1];
-    normal->v[2] = pFace->normal.v[2];
-    if (d > 0.f) {
-        normal->v[0] = -normal->v[0];
-        normal->v[1] = -normal->v[1];
-        normal->v[2] = -normal->v[2];
+    BrVector3Copy(normal, &pFace->normal);
+    if (d > 0.0f) {
+        BrVector3Negate(normal, normal);
     }
 }
 
-// (reference only)
 // FUNCTION: CARMA2_HW 0x0045f0d0
 void C2_HOOK_FASTCALL MultiRayCheckSingleFace(int pNum_rays, tFace_ref* pFace, br_vector3* ray_pos, br_vector3* ray_dir, br_vector3* normal, br_scalar* rt) {
     int i;
     br_scalar t[4];
-    br_scalar numerator;
-    br_scalar d;
     br_vector3 p[4];
+    float u0[4];
+    float v0[4];
+    br_scalar numerator;
+    br_vector3 tv;
+    br_scalar d;
     int axis_m;
     int axis_0;
     int axis_1;
-    br_scalar u0[4];
-    br_scalar u1;
-    br_scalar u2;
-    br_scalar v0[4];
-    br_scalar v1;
-    br_scalar v2;
+    float u1;
+    float u2;
+    float v1;
+    float v2;
     br_scalar v0i1;
     br_scalar v0i2;
+    float alpha;
+    float f_d;
+    float f_n;
     br_material* this_material;
 
     this_material = pFace->material;
-    d = BrVector3Dot(ray_dir, &pFace->normal);
+    d = BrVector3Dot(&pFace->normal, ray_dir);
     for (i = 0; i < pNum_rays; i++) {
-        rt[i] = 100.f;
+        rt[i] = 100.0f;
     }
-    if (this_material != NULL && (this_material->flags & (BR_MATF_ALWAYS_VISIBLE | BR_MATF_TWO_SIDED)) == 0 && d > 0.f) {
+    if (this_material != NULL && (this_material->flags & (BR_MATF_TWO_SIDED | BR_MATF_ALWAYS_VISIBLE)) == 0 && d > 0.0f) {
         return;
     }
     if (this_material != NULL && this_material->identifier != NULL
@@ -867,34 +872,31 @@ void C2_HOOK_FASTCALL MultiRayCheckSingleFace(int pNum_rays, tFace_ref* pFace, b
         return;
     }
     for (i = 0; i < pNum_rays; i++) {
-        numerator = (ray_pos[i].v[0] - pFace->v[0].v[0]) * pFace->normal.v[0]
-            + (ray_pos[i].v[1] - pFace->v[0].v[1]) * pFace->normal.v[1]
-            + (ray_pos[i].v[2] - pFace->v[0].v[2]) * pFace->normal.v[2];
-        if ((float)fabs(d) < 1.f && (float)fabs(d) * BR_SCALAR_MAX < (float)fabs(numerator)) {
+        BrVector3Sub(&tv, &ray_pos[i], &pFace->v[0]);
+        numerator = BrVector3Dot(&tv, &pFace->normal);
+        if (BadDiv__finteray(numerator, d)) {
             return;
         }
-        if (d > 0.f) {
-            if (-numerator < -0.001 || d - -0.003 < -numerator) {
-                t[i] = 100.f;
+        if (d <= 0.0f) {
+            if (numerator < -0.001 || numerator > 0.003 - d) {
+                t[i] = 100.0f;
                 continue;
             }
-        } else if (numerator < -0.001 || numerator > 0.003 - d) {
-            t[i] = 100.f;
-            continue;
+        } else {
+            if (-numerator < -0.001 || -numerator > d + 0.003) {
+                t[i] = 100.0f;
+                continue;
+            }
         }
         t[i] = -(numerator / d);
-        if (t[i] > 1.f) {
-            t[i] = 1.f;
+        if (t[i] > 1.0f) {
+            t[i] = 1.0f;
         }
-        p[i].v[0] = t[i] * ray_dir->v[0];
-        p[i].v[1] = ray_dir->v[1] * t[i];
-        p[i].v[2] = ray_dir->v[2] * t[i];
-        p[i].v[0] = p[i].v[0] + ray_pos[i].v[0];
-        p[i].v[1] = p[i].v[1] + ray_pos[i].v[1];
-        p[i].v[2] = ray_pos[i].v[2] + p[i].v[2];
+        BrVector3Scale(&p[i], ray_dir, t[i]);
+        BrVector3Accumulate(&p[i], &ray_pos[i]);
     }
     axis_m = 0;
-    if ((float)fabs(pFace->normal.v[0]) < (float)fabs(pFace->normal.v[1])) {
+    if ((float)fabs(pFace->normal.v[1]) > (float)fabs(pFace->normal.v[0])) {
         axis_m = 1;
     }
     if ((float)fabs(pFace->normal.v[2]) > (float)fabs(pFace->normal.v[axis_m])) {
@@ -917,42 +919,36 @@ void C2_HOOK_FASTCALL MultiRayCheckSingleFace(int pNum_rays, tFace_ref* pFace, b
     v0i1 = pFace->v[0].v[axis_0];
     v0i2 = pFace->v[0].v[axis_1];
     u1 = pFace->v[1].v[axis_0] - v0i1;
-    u2 = pFace->v[2].v[axis_0] - v0i1;
     v1 = pFace->v[1].v[axis_1] - v0i2;
+    u2 = pFace->v[2].v[axis_0] - v0i1;
     v2 = pFace->v[2].v[axis_1] - v0i2;
     for (i = 0; i < pNum_rays; i++) {
-        br_scalar s1;
-        br_scalar s2;
-        br_scalar s3;
-        br_scalar s4;
-
-        if (t[i] == 100.f) {
+        if (t[i] == 100.0f) {
             continue;
         }
         u0[i] = p[i].v[axis_0] - v0i1;
         v0[i] = p[i].v[axis_1] - v0i2;
-        s1 = u1 * v0[i] - v1 * u0[i];
-        s2 = v2 * u1 - v1 * u2;
-        if ((float)fabs(s1) <= 1.0001 * (float)fabs(s2) && s2 != 0.f) {
-            s1 = s1 / s2;
-            if (s1 >= -0.0001) {
-                s3 = u2 * v0[i] - v2 * u0[i];
-                s4 = -s2;
-                if ((float)fabs(s3) <= 1.0001 * (float)fabs(s4) && s4 != 0.f) {
-                    s3 = s3 / s4;
-                    if (s3 >= -0.0001 && s1 + s3 <= 1.0001) {
-                        rt[i] = t[i];
-                        normal->v[0] = pFace->normal.v[0];
-                        normal->v[1] = pFace->normal.v[1];
-                        normal->v[2] = pFace->normal.v[2];
-                        if (d > 0.f) {
-                            normal->v[0] = -pFace->normal.v[0];
-                            normal->v[1] = -pFace->normal.v[1];
-                            normal->v[2] = -pFace->normal.v[2];
-                        }
-                    }
-                }
-            }
+        f_d = v0[i] * u1 - v1 * u0[i];
+        f_n = (v2 * u1) - u2 * v1;
+        if (fabs(f_d) > fabs(f_n) * 1.0001 || f_n == 0.0f) {
+            continue;
+        }
+        alpha = f_d / f_n;
+        if (alpha < -0.0001) {
+            continue;
+        }
+        f_n = (v1 * u2) - u1 * v2;
+        f_d = (v0[i] * u2) - v2 * u0[i];
+        if (fabs(f_d) > fabs(f_n) * 1.0001 || f_n == 0.0f) {
+            continue;
+        }
+        if (f_d / f_n < -0.0001 || alpha + f_d / f_n > 1.0001) {
+            continue;
+        }
+        rt[i] = t[i];
+        BrVector3Copy(normal, &pFace->normal);
+        if (d > 0.0f) {
+            BrVector3Negate(normal, &pFace->normal);
         }
     }
 }
