@@ -270,7 +270,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
     pTransform = &pObject->transform_matrix;
     BrMatrix34Mul(&object_to_actor_matrix, pTransform, &inverse_actor_matrix);
     for (; pShape != NULL; pShape = pShape->common.next) {
-        if (!EliminateFaces(pObject, (int*)pShape, &object_to_actor_matrix)) {
+        if (!EliminateFaces(pObject, pShape, &object_to_actor_matrix)) {
             continue;
         }
         if (gSensible_place_collect_active != 0) {

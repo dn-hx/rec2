@@ -32,7 +32,7 @@ extern int C2_HOOK_FASTCALL FindFloorInBoxBU(br_vector3* pRay_pos, br_vector3* p
 
 // FaceOnCount
 
-extern int C2_HOOK_FASTCALL EliminateFaces(tPhysics_object* pObject, int* pCtx, br_matrix34* pMatrix);
+extern int C2_HOOK_FASTCALL EliminateFaces(tPhysics_object* pObject, tPhysics_shape* pShape, br_matrix34* pMat);
 extern void C2_HOOK_FASTCALL GetShapePoint(br_vector3* pPoint, tPhysics_shape* pShape, tU32 pIndex);
 
 // GetObjectObjectEdgeIntersections

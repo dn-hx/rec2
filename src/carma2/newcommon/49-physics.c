@@ -485,11 +485,8 @@ int C2_HOOK_FASTCALL AddObjectWallForce(tPhysics_joint_force* pWalls, const br_v
     return iVar8;
 }
 
-// FaceOffCount2
 
-// FaceOffCount
 
-// FaceOnCount
 
 /* tFace_ref.flags bit 7 is written as a bitfield in the original (load, or al,0x80 / and dl,0x7f, store). */
 typedef struct tFace_ref_flag_bits {
@@ -497,87 +494,100 @@ typedef struct tFace_ref_flag_bits {
     unsigned int eliminated : 1;
 } tFace_ref_flag_bits;
 
-// FUNCTION: CARMA2_HW 0x00423320
-int C2_HOOK_FASTCALL EliminateFaces(tPhysics_object* pObject, int* pCtx, br_matrix34* pMatrix) {
-    tCollision_shape_common* shape;
-    br_matrix34* mat;
-    br_bounds3* bnds;
-    tFace_ref* f;
-    int i;
-    int j;
-    int count;
-    br_vector3 pos;
-    br_vector3 edges[3];
-    float d;
-    float max;
-    float min;
-    float lo;
-    float hi;
+inline void C2_HOOK_FASTCALL FaceOffCount2(void) {
+}
+extern void C2_HOOK_FASTCALL FaceOffCount2(void);
 
-    shape = (tCollision_shape_common*)pCtx;
+inline void C2_HOOK_FASTCALL FaceOffCount(void) {
+}
+extern void C2_HOOK_FASTCALL FaceOffCount(void);
+
+inline void C2_HOOK_FASTCALL FaceOnCount(void) {
+}
+extern void C2_HOOK_FASTCALL FaceOnCount(void);
+
+// FUNCTION: CARMA2_HW 0x00423320
+int C2_HOOK_FASTCALL EliminateFaces(tPhysics_object* pObject, tPhysics_shape* pShape, br_matrix34* pMat) {
+    br_matrix34* mat;
+    br_bounds3* bounds;
+    br_vector3 corner;
+    br_vector3 extents[3];
+    br_vector3 tv;
+    br_scalar low;
+    br_scalar high;
+    br_scalar d;
+    br_scalar offset;
+    br_scalar limit;
+    int count;
+    int i;
+    int axis;
+    tFace_ref* face;
+
     mat = &pObject->actor->t.t.mat;
-    bnds = &shape->field_0x1c;
-    i = 0;
+    bounds = &pShape->common.field_0x1c;
     count = 0;
-    GetNewBoundingBox(bnds, &shape->bb, pMatrix);
-    for (j = 0; j < 3; j++) {
-        if (bnds->min.v[j] > shape->bb.min.v[j]) {
-            bnds->min.v[j] = shape->bb.min.v[j];
+    GetNewBoundingBox(bounds, &pShape->common.bb, pMat);
+    for (axis = 0; axis < 3; axis++) {
+        if (pShape->common.bb.min.v[axis] < bounds->min.v[axis]) {
+            bounds->min.v[axis] = pShape->common.bb.min.v[axis];
         }
-        if (bnds->max.v[j] < shape->bb.max.v[j]) {
-            bnds->max.v[j] = shape->bb.max.v[j];
+        if (bounds->max.v[axis] < pShape->common.bb.max.v[axis]) {
+            bounds->max.v[axis] = pShape->common.bb.max.v[axis];
         }
     }
-    BrMatrix34ApplyV(&pos, &bnds->min, mat);
-    pos.v[0] += mat->m[3][0];
-    pos.v[1] += mat->m[3][1];
-    pos.v[2] += mat->m[3][2];
-    for (j = 0; j < 3; j++) {
-        d = bnds->max.v[j] - bnds->min.v[j];
-        edges[j].v[0] = mat->m[j][0] * d;
-        edges[j].v[1] = mat->m[j][1] * d;
-        edges[j].v[2] = mat->m[j][2] * d;
+    BrMatrix34ApplyV(&corner, &bounds->min, mat);
+    BrVector3Accumulate(&corner, (br_vector3*)mat->m[3]);
+    for (axis = 0; axis < 3; axis++) {
+        BrVector3Scale(&extents[axis], (br_vector3*)mat->m[axis], bounds->max.v[axis] - bounds->min.v[axis]);
     }
-    f = &gFace_list__car[pObject->box_face_start];
-    while (i < pObject->box_face_end - pObject->box_face_start) {
-        max = (pos.v[0] - f->v[0].v[0]) * f->normal.v[0] + (pos.v[2] - f->v[0].v[2]) * f->normal.v[2] + (pos.v[1] - f->v[0].v[1]) * f->normal.v[1];
-        min = max;
-        for (j = 0; j < 3; j++) {
-            d = edges[j].v[0] * f->normal.v[0] + edges[j].v[1] * f->normal.v[1] + edges[j].v[2] * f->normal.v[2];
-            if (d < 0.f) {
-                min += d;
+    face = &gFace_list__car[pObject->box_face_start];
+    for (i = 0; i < pObject->box_face_end - pObject->box_face_start; i++, face++) {
+        BrVector3Sub(&tv, &corner, &face->v[0]);
+        low = BrVector3Dot(&tv, &face->normal);
+        high = low;
+        for (axis = 0; axis < 3; axis++) {
+            d = BrVector3Dot(&extents[axis], &face->normal);
+            if (d >= 0.0f) {
+                high += d;
             } else {
-                max += d;
+                low += d;
             }
         }
-        if ((max > 0.005f && min > 0.005f) || (max < -0.005f && min < -0.005f) || (f->material != NULL && f->material->identifier[0] == '!')) {
-            ((tFace_ref_flag_bits*)&f->flags)->eliminated = 1;
-        } else if (f->material->identifier[0] == '>') {
-            ((tFace_ref_flag_bits*)&f->flags)->eliminated = 1;
+#ifdef REC2_FIX_BUGS
+        if ((high > 0.005f && low > 0.005f)
+            || (high < -0.005f && low < -0.005f)
+            || (face->material != NULL && (face->material->identifier[0] == '!' || face->material->identifier[0] == '>'))) {
+#else
+        if ((high > 0.005f && low > 0.005f)
+            || (high < -0.005f && low < -0.005f)
+            || (face->material != NULL && face->material->identifier[0] == '!')
+            || face->material->identifier[0] == '>') {
+#endif
+            face->flags |= 0x80;
+            FaceOffCount();
         } else {
-            for (j = 0; j < 3; j++) {
-                d = mat->m[j][2] * mat->m[3][2] + mat->m[j][0] * mat->m[3][0] + mat->m[j][1] * mat->m[3][1];
-                max = mat->m[j][2] * f->v[0].v[2] + mat->m[j][0] * f->v[0].v[0] + mat->m[j][1] * f->v[0].v[1];
-                lo = bnds->min.v[j] - 0.005f + d;
-                if (max < lo) {
-                    if (f->v[1].v[1] * mat->m[j][1] + f->v[1].v[0] * mat->m[j][0] + f->v[1].v[2] * mat->m[j][2] < lo
-                        && f->v[2].v[1] * mat->m[j][1] + f->v[2].v[0] * mat->m[j][0] + f->v[2].v[2] * mat->m[j][2] < lo) {
-                        ((tFace_ref_flag_bits*)&f->flags)->eliminated = 1;
+            for (axis = 0; axis < 3; axis++) {
+                offset = BrVector3Dot((br_vector3*)mat->m[3], (br_vector3*)mat->m[axis]);
+                d = BrVector3Dot(&face->v[0], (br_vector3*)mat->m[axis]);
+                limit = bounds->min.v[axis] - 0.005f + offset;
+                if (d >= limit) {
+                    limit = bounds->max.v[axis] + offset + 0.005f;
+                    if (d > limit
+                        && BrVector3Dot(&face->v[1], (br_vector3*)mat->m[axis]) > limit
+                        && BrVector3Dot(&face->v[2], (br_vector3*)mat->m[axis]) > limit) {
+                        face->flags |= 0x80;
+                        FaceOffCount2();
                     }
-                } else {
-                    hi = bnds->max.v[j] + d - -0.005f;
-                    if (max > hi
-                        && f->v[1].v[1] * mat->m[j][1] + f->v[1].v[0] * mat->m[j][0] + f->v[1].v[2] * mat->m[j][2] > hi
-                        && f->v[2].v[1] * mat->m[j][1] + f->v[2].v[0] * mat->m[j][0] + f->v[2].v[2] * mat->m[j][2] > hi) {
-                        ((tFace_ref_flag_bits*)&f->flags)->eliminated = 1;
-                    }
+                } else if (BrVector3Dot(&face->v[1], (br_vector3*)mat->m[axis]) < limit
+                    && BrVector3Dot(&face->v[2], (br_vector3*)mat->m[axis]) < limit) {
+                    face->flags |= 0x80;
+                    FaceOffCount2();
                 }
             }
-            ((tFace_ref_flag_bits*)&f->flags)->eliminated = 0;
+            FaceOnCount();
             count++;
+            face->flags &= ~0x80;
         }
-        i++;
-        f++;
     }
     return count;
 }
