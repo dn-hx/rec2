@@ -4778,7 +4778,7 @@ intptr_t C2_HOOK_FASTCALL CrushModels(br_actor* pActor, br_matrix34* pMat, void*
     float max_bend;
     float max_distance;
     float dist_sq;
-    tU32 max_vertex;
+    tU16 max_vertex;
     volatile tU32 smashable_count;
     int limit_count;
     int axis;
@@ -5113,70 +5113,56 @@ FUN_00432b80_INLINE void FUN_00432b80_morph_vertex(float* pOut, int pAxis, float
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x00432b80
-void C2_HOOK_FASTCALL CrushModel(br_model* pModel, int pCount, br_vector3* pPoints, br_vector3* pDirection, float pForce, const tCar_crush_limits* pLimits, int pAxis, int pFound, float* pMax_bend, float* pMax_distance, tU32* pMax_vertex) {
-    float weights[1024];
-    tModel_detail_vertex_data* pVertex_data;
-    tUser_detail_level_model* pUser;
-    float* pVert;
-    float bend;
-    float force;
-    tU16 v;
+void C2_HOOK_FASTCALL CrushModel(br_model* pModel, int pCount, const br_vector3* pVertices, br_vector3* pEnergy, br_scalar pForce, const tCar_crush_limits* pLimits, int pAxis, int pMax_level, br_scalar* pMax_scale, br_scalar* pScale, tU16* pIndex) {
+    tU16 j;
+    br_vector3* vertex;
+    float scales[1024];
+    tUser_detail_level_model* user_detail_model;
+    br_vector3 movement;
+    tModel_detail_vertex_data* vertex_data;
+    tU16 i;
+    br_scalar force;
 
-    *pMax_bend = 0.f;
-    *pMax_distance = 0.f;
-    *(tU16*)pMax_vertex = 0;
+    *pMax_scale = 0.0f;
+    *pScale = 0.0f;
+    *pIndex = 0;
     if (pModel == NULL) {
         return;
     }
-    pUser = pModel->user;
-    if (pUser == NULL) {
+    user_detail_model = pModel->user;
+    if (user_detail_model == NULL) {
         return;
     }
-    pVertex_data = pUser->field_0x4;
-    if (pVertex_data == NULL) {
+    vertex_data = user_detail_model->field_0x4;
+    if (vertex_data == NULL) {
         return;
     }
-    if (pModel->nvertices > 0x400) {
+    if (pModel->nvertices > REC2_ASIZE(scales)) {
         PDFatalError("Well stone the crows, there's a lot of vertices on that model.");
     }
-    v = 0;
-    if (pModel->nvertices > 0) {
-        do {
-            pVert = (float*)((tU8*)pModel->vertices + (tU32)v * 0x28);
-            bend = FUN_00432b80_bend_factor((br_vector3*)pVert, pCount, pPoints, gMax_crush_dist_sq);
-            weights[v] = bend;
-            if (bend > *pMax_bend) {
-                *pMax_bend = bend;
-                *(tU16*)pMax_vertex = v;
-            }
-            v++;
-        } while (v < pModel->nvertices);
-    }
-    if (pForce != gCrushZero && *pMax_bend != gCrushZero) {
-        force = pForce * gForce_to_movement_factor;
-        v = 0;
-        if (pModel->nvertices > 0) {
-            do {
-                pVert = (float*)((tU8*)pModel->vertices + (tU32)v * 0x28);
-                if (weights[v] != gCrushZero) {
-                    weights[v] = weights[v] * force;
-                    FUN_00432b80_morph_vertex(&weights[v], pAxis, pVert[pAxis], pDirection->v[pAxis], (tU32)pVertex_data[v].limit_number & 0xffff, pLimits, pFound);
-                    pVert[0] = pVert[0] + weights[v] * pDirection->v[0];
-                    pVert[1] = pDirection->v[1] * weights[v] + pVert[1];
-                    pVert[2] = pDirection->v[2] * weights[v] + pVert[2];
-                }
-                v++;
-            } while (v < pModel->nvertices);
+    for (i = 0; i < pModel->nvertices; i++) {
+        scales[i] = FUN_00432b80_bend_factor(&pModel->vertices[i].p, pCount, pVertices, gMax_crush_dist_sq);
+        if (scales[i] > *pMax_scale) {
+            *pMax_scale = scales[i];
+            *pIndex = i;
         }
-        *pMax_distance = weights[*(tU16*)pMax_vertex];
-        AddCrushToPipingSession(pModel, pDirection, weights);
-        if ((pModel->flags & 0x20) != 0 && pModel->user != NULL) {
-            *(int*)pModel->user = 1;
-            return;
-        }
-        pModel->custom = JitModelUpdate;
-        pModel->flags = pModel->flags | 0x20;
     }
+    if (pForce == 0.0f || *pMax_scale == 0.0f) {
+        return;
+    }
+    force = gForce_to_movement_factor * pForce;
+    for (j = 0; j < pModel->nvertices; j++) {
+        vertex = &pModel->vertices[j].p;
+        if (scales[j] != 0.0f) {
+            scales[j] *= force;
+            FUN_00432b80_morph_vertex(&scales[j], pAxis, vertex->v[pAxis], pEnergy->v[pAxis], vertex_data[j].limit_number, pLimits, pMax_level);
+            BrVector3Scale(&movement, pEnergy, scales[j]);
+            BrVector3Accumulate(vertex, &movement);
+        }
+    }
+    *pScale = scales[*pIndex];
+    AddCrushToPipingSession(pModel, pEnergy, scales);
+    SetModelForUpdate(pModel);
 }
 
 #ifdef REC2_MATCHING
