@@ -6301,7 +6301,7 @@ void C2_HOOK_FASTCALL BendPoint(br_vector3* pPoint, const tBend_point_context* p
         pPoint->v[2] = (bend->field_0x68.v[2] + bend->field_0x5c.v[2] * b + bend->field_0x50.v[2] * a + bend->field_0x44.v[2] * ab) * c + pPoint->v[2];
     }
 }
-inline int C2_HOOK_FASTCALL EdgeCrossesZPlane(br_scalar pZ, const br_vector3* pP1, const br_vector3* pP2) {
+REC2_INLINE int C2_HOOK_FASTCALL EdgeCrossesZPlane(br_scalar pZ, const br_vector3* pP1, const br_vector3* pP2) {
 
     if (pP1->v[2] < pZ) {
         return pP2->v[2] > pZ;
@@ -6360,7 +6360,7 @@ void C2_HOOK_FASTCALL BendCollisionShape(tCar_crush_shape_info* pShape, const tB
     }
 }
 
-inline br_scalar C2_HOOK_FASTCALL BrAngleToSignedDegree(br_angle pAngle) {
+REC2_INLINE br_scalar C2_HOOK_FASTCALL BrAngleToSignedDegree(br_angle pAngle) {
     br_scalar degrees;
 
     degrees = (br_scalar)(pAngle * (360.0 / 65536.0));

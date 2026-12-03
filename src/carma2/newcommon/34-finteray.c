@@ -31,7 +31,7 @@ br_model* gNearest_model;
 // GLOBAL: CARMA2_HW 0x00686198
 br_matrix34 gPick_model_to_view__finteray;
 
-inline int C2_HOOK_FASTCALL BadDiv__finteray(br_scalar a, br_scalar b) {
+REC2_INLINE int C2_HOOK_FASTCALL BadDiv__finteray(br_scalar a, br_scalar b) {
 
     return (float)fabs(b) < 1.0f && (float)fabs(a) > (float)fabs(b) * BR_SCALAR_MAX;
 }
