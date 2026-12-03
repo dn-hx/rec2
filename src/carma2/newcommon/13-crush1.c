@@ -4608,267 +4608,192 @@ extern tCar_damge_crush_list_item gCar_damage_crush_list[8];
 extern int gCount_car_damage_crush_list;
 
 #ifdef REC2_MATCHING
-#pragma auto_inline(off)
+#pragma auto_inline(on)
 #endif
 
-// FUNCTION: CARMA2_HW 0x00431610
-void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar_spec, float pDamage) {
-    tCar_crush_spec* spec;
-    tPhysics_object* collision_info;
-    tPhysics_object* panel_actor;
-    br_actor* model_actor;
-    br_actor* node;
-    br_actor* next_node;
-    br_actor* shell;
-    float damage2;
-    float vdim[6];
-    float vlow[3];
-    float vhigh[3];
-    float f1;
-    float len;
-    float inv_len;
-    br_vector3 vec_dir;
-    br_vector3 spam_vec;
-    br_vector3 tmp1;
-    br_vector3 tmp2;
-    struct {
-        tCar_spec* car;
-        tCar_crush* crush;
-        float rate;
-    } context;
-    tCar_crush crush;
-    tU32 tick;
-    int i;
-    int j;
-    int axis;
-    int flip;
-    int rnd;
-    int found;
-    int count;
+// FUNCTION: CARMA2_HW 0x00435dd0
+intptr_t C2_HOOK_FASTCALL DRActorEnumRecurseUltraPlus(br_actor* pActor, br_actor_enum_cbfn* pCallback, void* pArg) {
+    intptr_t result;
+    br_actor* actor;
+    br_actor* next;
 
-    if (gArrow_mode != 0) {
+    actor = pActor;
+    for (pActor = pActor->children; pActor != NULL; pActor = next) {
+        next = pActor->next;
+        result = DRActorEnumRecurseUltraPlus(pActor, pCallback, pArg);
+        if (result != 0) {
+            return result;
+        }
+    }
+    return pCallback(actor, pArg);
+}
+
+
+
+// FUNCTION: CARMA2_HW 0x00435e10
+inline intptr_t C2_HOOK_CDECL FireOffBitsCB(br_actor* pActor, void* pContext) {
+    tCar_spec* car;
+    tUser_crush_data* user_crush;
+    tPhysics_object* object;
+    br_vector3 car_pos;
+    br_vector3 dir;
+    int found;
+    int i;
+
+    car = pContext;
+    user_crush = pActor->user;
+    if (user_crush == NULL || user_crush->crush_data == NULL || user_crush->crush_data->detach_data == NULL) {
+        return 0;
+    }
+    found = 0;
+    for (i = 0; i < (int)REC2_ASIZE(gCrush_panel_ids); i++) {
+        if (gCrush_panel_ids[i] == user_crush->crush_data->id) {
+            found = 1;
+            break;
+        }
+    }
+    if (!found) {
+        return 0;
+    }
+    object = DetachBit(car, pActor, NULL);
+    if (object == NULL) {
+        return 0;
+    }
+    BrMatrix34ApplyP(&car_pos, &car->collision_info->cmpos, &car->collision_info->actor->t.t.mat);
+    BrMatrix34ApplyP(&dir, &object->cmpos, &object->actor->t.t.mat);
+    BrVector3Sub(&dir, &dir, &car_pos);
+    BrVector3Normalise(&dir, &dir);
+    BrVector3Scale(&dir, &dir, 8.0f / WORLD_SCALE);
+    BrVector3Accumulate(&object->v, &dir);
+    BrVector3Accumulate(&object->v, &car->collision_info->v);
+    return 0;
+}
+
+// FUNCTION: CARMA2_HW 0x00435fa0
+// FUNCTION: CARMA2_SW 0x00435fd0
+// FUNCTION: CARMA2_CHEAT 0x00436190
+// FUNCTION: CARMA2_HW 0x00435fa0
+void C2_HOOK_FASTCALL FireSomeBitsOffCar(tCar_spec* pCar) {
+    int i;
+
+    for (i = 0; i < (int)REC2_ASIZE(gCrush_panel_ids); i++) {
+        gCrush_panel_ids[i] = IRandomBetween(1, pCar->car_crush_spec->nb_entries);
+    }
+    DRActorEnumRecurseUltraPlus(pCar->car_model_actor, FireOffBitsCB, pCar);
+}
+
+REC2_INLINE void C2_HOOK_FASTCALL RandomlyBendCar(tCar_spec* pCar) {
+    br_vector3 pivot;
+    switch (IRandomBetween(1, 8)) {
+    case 1:
+        BrVector3Set(&pivot, 0.0f, pCar->collision_info->bb1.max.v[1], pCar->car_crush_spec->bend_z_min);
+        BendCar(pCar, -BR_ANGLE_DEG(45), 0, 0, &pivot, pCar->collision_info->bb1.max.v[2], 0);
+        break;
+    case 2:
+        BrVector3Set(&pivot, 0.0f, pCar->collision_info->bb1.min.v[1], pCar->car_crush_spec->bend_z_min);
+        BendCar(pCar, BR_ANGLE_DEG(45), 0, 0, &pivot, pCar->collision_info->bb1.max.v[2], 0);
+        break;
+    case 3:
+        BrVector3Set(&pivot, pCar->collision_info->bb1.min.v[0], 0.0f, pCar->car_crush_spec->bend_z_min);
+        BendCar(pCar, 0, -BR_ANGLE_DEG(45), 0, &pivot, pCar->collision_info->bb1.max.v[2], 0);
+        break;
+    case 4:
+        BrVector3Set(&pivot, pCar->collision_info->bb1.max.v[0], 0.0f, pCar->car_crush_spec->bend_z_min);
+        BendCar(pCar, 0, BR_ANGLE_DEG(45), 0, &pivot, pCar->collision_info->bb1.max.v[2], 0);
+        break;
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+        pivot.v[0] = (pCar->collision_info->bb1.min.v[0] + pCar->collision_info->bb1.max.v[0]) * 0.5f;
+        pivot.v[1] = (pCar->collision_info->bb1.min.v[1] + pCar->collision_info->bb1.max.v[1]) * 0.5f;
+        pivot.v[2] = pCar->car_crush_spec->bend_z_max;
+        BendCar(pCar, 0, 0, BR_ANGLE_DEG(45), &pivot, pCar->collision_info->bb1.min.v[2], 0);
+        break;
+    }
+}
+
+// FUNCTION: CARMA2_HW 0x00431610
+void C2_HOOK_FASTCALL TotallySpamTheCar(tCar_spec* pCar, br_scalar pDamage) {
+    tCar_crush crush;
+    br_bounds3 bounds;
+    int i;
+    int side;
+    int axis;
+
+    if (gArrow_mode) {
         return;
     }
-    if (gCrush_deferred != 0) {
-        count = gCount_car_damage_crush_list;
-        if (count == 8) {
+    if (gCrush_deferred) {
+        if (gCount_car_damage_crush_list == REC2_ASIZE(gCar_damage_crush_list)) {
             return;
         }
-        for (i = 0; i < count; i++) {
-            if (gCar_damage_crush_list[i].car == pCar_spec) {
+        for (i = 0; i < gCount_car_damage_crush_list; i++) {
+            if (gCar_damage_crush_list[i].car == pCar) {
                 if (pDamage > gCar_damage_crush_list[i].damage) {
                     gCar_damage_crush_list[i].damage = pDamage;
                 }
                 return;
             }
         }
-        gCar_damage_crush_list[count].car = pCar_spec;
-        gCar_damage_crush_list[count].damage = pDamage;
-        gCount_car_damage_crush_list = count + 1;
+        gCar_damage_crush_list[gCount_car_damage_crush_list].car = pCar;
+        gCar_damage_crush_list[gCount_car_damage_crush_list].damage = pDamage;
+        gCount_car_damage_crush_list += 1;
         return;
     }
-    spec = pCar_spec->car_crush_spec;
-    if (spec == NULL) {
-        return;
-    }
-    if (pCar_spec->invulnerable_no_crushage != 0) {
-        return;
-    }
-    if (spec->field_0x4b8 != 0) {
-        return;
-    }
-    if (spec->field_0x144 != 0) {
+    if (pCar->car_crush_spec == NULL || pCar->invulnerable_no_crushage || pCar->car_crush_spec->field_0x4b8 || pCar->car_crush_spec->field_0x144) {
         return;
     }
     if (gNet_mode != eNet_mode_none) {
-        srand(pCar_spec->car_crush_spec->field_0x574);
-        pCar_spec->car_crush_spec->field_0x574 = rand();
+        srand(pCar->car_crush_spec->field_0x574);
+        pCar->car_crush_spec->field_0x574 = rand();
     }
-    for (i = 0; i < 10; i++) {
-        gCrush_panel_ids[i] = IRandomBetween(1, pCar_spec->car_crush_spec->nb_entries);
-    }
-
-    model_actor = pCar_spec->car_model_actor;
-    node = model_actor->children;
-    while (node != NULL) {
-        next_node = node->next;
-        if (DRActorEnumRecurseUltraPlus(node, FireOffBitsCB, pCar_spec) != 0) {
-            goto paint;
-        }
-        node = next_node;
-    }
-    shell = (br_actor*)model_actor->user;
-    if (shell != NULL) {
-#ifdef REC2_MATCHING
-        shell = shell->children;
-        /* original 0x431783: mov ecx,[eax+0x34] = br_actor t.t.mat.m[0][2] tested as a 32-bit int (a byte offset is wrong on LP64) */
-        if (shell != NULL && *(tU32*)&shell->t.t.mat.m[0][2] != 0) {
-            rnd = shell->render_style;
-#else
-        /* model_actor->user is a tUser_crush_data: the original reads its crush_data entry (offset 8) through a
-           br_actor view and tests the entry's detach_data (+0x34) and id (+0x20); those offsets differ on 64-bit
-           and the br_actor view read past the end of the entry */
-        tCar_crush_buffer_entry* crush_entry = ((tUser_crush_data*)shell)->crush_data;
-
-        if (crush_entry != NULL && crush_entry->detach_data != NULL) {
-            rnd = crush_entry->id;
-#endif
-            found = 0;
-            for (i = 0; i < 10; i++) {
-                if (gCrush_panel_ids[i] == rnd) {
-                    found = 1;
-                    break;
-                }
-            }
-            if (found != 0) {
-                panel_actor = DetachBit(pCar_spec, model_actor, NULL);
-                if (panel_actor != NULL) {
-                    BrMatrix34ApplyP(&tmp1, &pCar_spec->collision_info->cmpos, &pCar_spec->collision_info->actor->t.t.mat);
-                    BrMatrix34ApplyP(&tmp2, &panel_actor->cmpos, &panel_actor->actor->t.t.mat);
-                    tmp2.v[0] = tmp2.v[0] - tmp1.v[0];
-                    tmp2.v[1] = tmp2.v[1] - tmp1.v[1];
-                    tmp2.v[2] = tmp2.v[2] - tmp1.v[2];
-                    len = (float)sqrt(tmp2.v[0] * tmp2.v[0] + tmp2.v[1] * tmp2.v[1] + tmp2.v[2] * tmp2.v[2]);
-                    if (len <= 2.3841858e-07f) {
-                        tmp2.v[0] = 1.0f;
-                        tmp2.v[1] = 0.0f;
-                        tmp2.v[2] = 0.0f;
-                    } else {
-                        inv_len = (float)(1.0 / len);
-                        tmp2.v[0] = inv_len * tmp2.v[0];
-                        tmp2.v[1] = inv_len * tmp2.v[1];
-                        tmp2.v[2] = inv_len * tmp2.v[2];
-                    }
-                    panel_actor->v.v[0] = tmp2.v[0] * 1.1594203f + panel_actor->v.v[0];
-                    panel_actor->v.v[1] = tmp2.v[1] * 1.1594203f + panel_actor->v.v[1];
-                    panel_actor->v.v[2] = tmp2.v[2] * 1.1594203f + panel_actor->v.v[2];
-                    panel_actor->v.v[0] = pCar_spec->collision_info->v.v[0] + tmp2.v[0] * 1.1594203f;
-                    panel_actor->v.v[1] = pCar_spec->collision_info->v.v[1] + tmp2.v[1] * 1.1594203f;
-                    panel_actor->v.v[2] = pCar_spec->collision_info->v.v[2] + tmp2.v[2] * 1.1594203f;
-                }
-            }
-        }
-    }
-
-paint:
-    damage2 = pDamage * 1.5f;
-    collision_info = pCar_spec->collision_info;
+    FireSomeBitsOffCar(pCar);
     crush.count = 1;
-    tick = gPHIL_last_physics_tick;
-    crush.field_0x40 = damage2;
-    crush.field_0x50 = tick;
-    vdim[0] = collision_info->bb1.min.v[0] - 0.028985508f;
-    vdim[1] = collision_info->bb1.min.v[1] - 0.028985508f;
-    vdim[2] = collision_info->bb1.min.v[2] - 0.028985508f;
-    vdim[3] = collision_info->bb1.max.v[0] - -0.028985508f;
-    vdim[4] = collision_info->bb1.max.v[1] - -0.028985508f;
-    vdim[5] = collision_info->bb1.max.v[2] - -0.028985508f;
-    i = 10;
-    do {
-        rnd = IRandomBetween(0, 5);
-        axis = rnd >> 1;
-        flip = rnd & 1;
-        vlow[axis] = flip != 0 ? vdim[axis] : vdim[axis + 3];
-        vhigh[axis] = flip != 0 ? vdim[axis + 3] : vdim[axis];
-        j = (axis + 1) % 3;
-        vlow[j] = SRandomBetween(vdim[j], vdim[j + 3]);
-        vhigh[j] = SRandomBetween(vdim[j], vdim[j + 3]);
-        j = (j + 1) % 3;
-        vlow[j] = SRandomBetween(vdim[j], vdim[j + 3]);
-        vhigh[j] = SRandomBetween(vdim[j], vdim[j + 3]);
-        vhigh[0] = vhigh[0] - vlow[0];
-        vhigh[1] = vhigh[1] - vlow[1];
-        f1 = vhigh[2] - vlow[2];
-        vhigh[2] = (float)sqrt(f1 * f1 + vhigh[1] * vhigh[1] + vhigh[0] * vhigh[0]);
-        if (vhigh[2] <= 2.3841858e-07f) {
-            vhigh[0] = 1.0f;
-            vhigh[1] = 0.0f;
-            vhigh[2] = 0.0f;
+    crush.field_0x40 = pDamage * 1.5f;
+    crush.field_0x50 = gPHIL_last_physics_tick;
+    bounds.min.v[0] = pCar->collision_info->bb1.min.v[0] - 0.2f / WORLD_SCALE;
+    bounds.min.v[1] = pCar->collision_info->bb1.min.v[1] - 0.2f / WORLD_SCALE;
+    bounds.min.v[2] = pCar->collision_info->bb1.min.v[2] - 0.2f / WORLD_SCALE;
+    bounds.max.v[0] = pCar->collision_info->bb1.max.v[0] + 0.2f / WORLD_SCALE;
+    bounds.max.v[1] = pCar->collision_info->bb1.max.v[1] + 0.2f / WORLD_SCALE;
+    bounds.max.v[2] = pCar->collision_info->bb1.max.v[2] + 0.2f / WORLD_SCALE;
+    for (i = 0; i < 10; i++) {
+        side = IRandomBetween(0, 5);
+        axis = side >> 1;
+        if (side & 0x1) {
+            crush.vectors[0].v[axis] = bounds.min.v[axis];
         } else {
-            vhigh[2] = (float)(1.0 / vhigh[2]);
-            vhigh[0] = vhigh[2] * vhigh[0];
-            vhigh[1] = vhigh[2] * vhigh[1];
-            vhigh[2] = vhigh[2] * f1;
+            crush.vectors[0].v[axis] = bounds.max.v[axis];
         }
-        memcpy(&vec_dir, vlow, sizeof(vec_dir));
-        (void)vec_dir.v[0];
-        memcpy(&crush.vectors[0], vlow, sizeof(crush.vectors[0]));
-        memcpy(&crush.field_0x34, vlow, sizeof(crush.field_0x34));
-        memcpy(&crush.field_0x44, vhigh, sizeof(crush.field_0x44));
-        spec = pCar_spec->car_crush_spec;
-        if (spec != NULL && pCar_spec->invulnerable_no_crushage == 0 && spec->field_0x4b8 == 0) {
-            context.car = pCar_spec;
-            context.crush = &crush;
-            context.rate = damage2;
-            if (context.rate > gMax_crush_force) {
-                context.rate = gMax_crush_force;
-            }
-            context.rate = context.rate / (float)crush.count;
-            if (spec->field_0x144 != 0) {
-                ARStartPipingSession((tPipe_chunk_type)3);
-                DRActorEnumRecurseWithSnart(pCar_spec->car_model_actor, NULL, SimpleCrushCarModelsCB, &context);
-                AREndPipingSession();
-            } else {
-                CrushCollisionShapes(pCar_spec, &context);
-                ARStartPipingSession((tPipe_chunk_type)3);
-                DRActorEnumRecurseWithSnart(pCar_spec->car_master_actor, NULL, CrushModels, &context);
-                AREndPipingSession();
-                pCar_spec->use_shell_model = 0;
-            }
+        if (side & 0x1) {
+            crush.field_0x44.v[axis] = bounds.max.v[axis];
+        } else {
+            crush.field_0x44.v[axis] = bounds.min.v[axis];
         }
-        i = i - 1;
-    } while (i != 0);
-    (void)tick;
-    if (pCar_spec->car_crush_spec->field_0x144 != 0) {
-        return;
+        axis = (axis + 1) % 3;
+        crush.vectors[0].v[axis] = SRandomBetween(bounds.min.v[axis], bounds.max.v[axis]);
+        crush.field_0x44.v[axis] = SRandomBetween(bounds.min.v[axis], bounds.max.v[axis]);
+        axis = (axis + 1) % 3;
+        crush.vectors[0].v[axis] = SRandomBetween(bounds.min.v[axis], bounds.max.v[axis]);
+        crush.field_0x44.v[axis] = SRandomBetween(bounds.min.v[axis], bounds.max.v[axis]);
+        BrVector3Sub(&crush.field_0x44, &crush.field_0x44, &crush.vectors[0]);
+        BrVector3Normalise(&crush.field_0x44, &crush.field_0x44);
+        BrVector3Copy(&crush.field_0x34, &crush.vectors[0]);
+        CrushCar(pCar, pCar->car_master_actor, &crush);
     }
-    if (PercentageCarHealth(pCar_spec) >= 0x4b) {
-        return;
-    }
-    if (PercentageChance((int)(pCar_spec->car_crush_spec->snappability_factor * 25.0f)) != 0) {
-        RandomlyXZSplitCar(pCar_spec);
-        return;
-    }
-    if (pCar_spec->car_crush_spec->bendability_factor == 0.0f) {
-        return;
-    }
-    rnd = IRandomBetween(1, 8) - 1;
-    switch (rnd) {
-    case 0:
-        spam_vec.v[0] = 0.0f;
-        spam_vec.v[1] = pCar_spec->collision_info->bb1.max.v[1];
-        spam_vec.v[2] = pCar_spec->car_crush_spec->bend_z_min;
-        BendCar(pCar_spec, 0xe002, 0, 0, &spam_vec, pCar_spec->collision_info->bb1.max.v[2], 0);
-        return;
-    case 1:
-        spam_vec.v[0] = 0.0f;
-        spam_vec.v[1] = pCar_spec->collision_info->bb1.min.v[1];
-        spam_vec.v[2] = pCar_spec->car_crush_spec->bend_z_min;
-        BendCar(pCar_spec, 0x1ffe, 0, 0, &spam_vec, pCar_spec->collision_info->bb1.max.v[2], 0);
-        return;
-    case 2:
-        spam_vec.v[0] = pCar_spec->collision_info->bb1.min.v[0];
-        spam_vec.v[1] = 0.0f;
-        spam_vec.v[2] = pCar_spec->car_crush_spec->bend_z_min;
-        BendCar(pCar_spec, 0, 0xe002, 0, &spam_vec, pCar_spec->collision_info->bb1.max.v[2], 0);
-        return;
-    case 3:
-        spam_vec.v[0] = pCar_spec->collision_info->bb1.max.v[0];
-        spam_vec.v[1] = 0.0f;
-        spam_vec.v[2] = pCar_spec->car_crush_spec->bend_z_min;
-        BendCar(pCar_spec, 0, 0x1ffe, 0, &spam_vec, pCar_spec->collision_info->bb1.max.v[2], 0);
-        return;
-    case 4:
-    case 5:
-    case 6:
-    case 7:
-        spam_vec.v[0] = (pCar_spec->collision_info->bb1.min.v[0] + pCar_spec->collision_info->bb1.max.v[0]) * 0.5f;
-        spam_vec.v[1] = (pCar_spec->collision_info->bb1.min.v[1] + pCar_spec->collision_info->bb1.max.v[1]) * 0.5f;
-        spam_vec.v[2] = pCar_spec->car_crush_spec->bend_z_max;
-        BendCar(pCar_spec, 0, 0, 0x1ffe, &spam_vec, pCar_spec->collision_info->bb1.min.v[2], 0);
-        return;
+    if (!pCar->car_crush_spec->field_0x144 && PercentageCarHealth(pCar) < 75) {
+        if (PercentageChance((int)(pCar->car_crush_spec->snappability_factor * 25.0f))) {
+            RandomlyXZSplitCar(pCar);
+        } else if (pCar->car_crush_spec->bendability_factor != 0.0f) {
+            RandomlyBendCar(pCar);
+        }
     }
 }
+
+#ifdef REC2_MATCHING
+#pragma auto_inline(off)
+#endif
 // PARTIAL 60.67%: CrushModels 0x431e20 - logic complete (all 9 calls, frame 0x78, 313 vs 314 insns); residual is MSVC codegen only: stack-slot permutation (user/entry/pMat/found get different of the same 12 offsets), flip kept in a register instead of a memory slot, and the smashable-loop x87/pointer-base scheduling.
 // GLOBAL: CARMA2_HW 0x00589a74
 br_scalar gCrushSqrtHalf = 0.70710701f;
@@ -6737,7 +6662,6 @@ void C2_HOOK_FASTCALL BendModel(br_model* pModel, br_vector3* pTranslation, tBen
 #endif
 // RandomlyXZSplitCar
 
-// RandomlyBendCar
 
 // TotallySpamTheCar
 
