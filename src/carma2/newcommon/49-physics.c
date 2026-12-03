@@ -6621,7 +6621,7 @@ int C2_HOOK_FASTCALL MakeVelocitiesVector2(br_scalar* pRhs, tPhysics_joint_force
 
 // NewAddFrictionObjectObject
 
-// PARTIAL 28.92%: NewAddFriction 0x004c0ac0 - body is complete and follows the REA pseudocode
+
 // statement by statement (both the two-object and the single-object branch, incl. the friction
 // callback and the omega-cancelling early out); the remaining diff is x87 scheduling and stack-slot
 // layout: the original keeps ~0x94 of frame (component-wise float locals) and schedules velocity_b
@@ -6632,250 +6632,167 @@ int C2_HOOK_FASTCALL MakeVelocitiesVector2(br_scalar* pRhs, tPhysics_joint_force
 // as the rest of the body is not aligned, so it was reverted.
 // based on the REA pseudocode for 0x004c0ac0 (GPL-3.0)
 // FUNCTION: CARMA2_HW 0x004c0ac0
-void C2_HOOK_FASTCALL NewAddFriction(tPhysics_joint_force* pContact, tWorld_callbacks* pWorld_callbacks) {
-    tPhysics_object* pObject_a;
-    tPhysics_object* pObject_b;
-    br_vector3 velocity_a;
-    br_vector3 velocity_b;
-    br_vector3 world;
+void C2_HOOK_FASTCALL NewAddFriction(tPhysics_joint_force* pForce, tWorld_callbacks* pCallbacks) {
+    tPhysics_object* object;
+    br_vector3 point;
+    br_vector3 velocity;
     br_vector3 normal;
-    br_vector3 direction_a;
-    br_vector3 direction_b;
-    br_vector3 angular_a;
-    br_vector3 angular_b;
-    br_vector3 cross;
-    br_vector3 lever;
-    br_scalar coefficient;
-    br_scalar maximum;
+    br_vector3 direction;
+    br_vector3 angular;
+    br_vector3 tv;
+    br_scalar friction;
+    br_scalar max_impulse;
     br_scalar speed;
-    br_scalar inverse_speed;
-    br_scalar denominator;
+    br_scalar d;
     br_scalar impulse;
-    br_scalar scale;
-    br_scalar dot;
-    br_scalar base;
-    br_scalar tangent_x;
-    br_scalar tangent_y;
-    br_scalar tangent_z;
 
-    pObject_a = pContact->object_a;
-    pObject_b = pContact->object_b;
+    object = pForce->object_a;
+    if (pForce->object_b != NULL && pForce->type != 14) {
+        {
+        tPhysics_object* object_a;
+        tPhysics_object* object_b;
+        br_vector3 velocity;
+        br_vector3 velocity_b;
+        br_vector3 normal;
+        br_vector3 direction_a;
+        br_vector3 direction_b;
+        br_vector3 angular_a;
+        br_vector3 angular_b;
+        br_vector3 tv;
+        br_vector3 tv2;
+        br_scalar friction;
+        br_scalar max_impulse;
+        br_scalar speed;
+        br_scalar d;
+        br_scalar impulse;
 
-    if (pObject_b != NULL && pContact->type != 14) {
-        coefficient = pContact->field_0x0;
-        pObject_a->collision_flag |= 2;
-        pObject_b->collision_flag |= 2;
-
-        velocity_a.v[0] = pContact->point_a.v[2] * pObject_a->omega.v[1] - pContact->point_a.v[1] * pObject_a->omega.v[2] + pObject_a->velocity_car_space.v[0];
-        velocity_a.v[1] = pObject_a->omega.v[2] * pContact->point_a.v[0] - pObject_a->omega.v[0] * pContact->point_a.v[2] + pObject_a->velocity_car_space.v[1];
-        velocity_a.v[2] = pObject_a->omega.v[0] * pContact->point_a.v[1] - pObject_a->omega.v[1] * pContact->point_a.v[0] + pObject_a->velocity_car_space.v[2];
-
-        velocity_b.v[0] = pObject_b->omega.v[1] * pContact->point_b.v[2] - pObject_b->omega.v[2] * pContact->point_b.v[1] + pObject_b->velocity_car_space.v[0];
-        velocity_b.v[1] = pContact->point_b.v[0] * pObject_b->omega.v[2] - pObject_b->omega.v[0] * pContact->point_b.v[2] + pObject_b->velocity_car_space.v[1];
-        velocity_b.v[2] = pObject_b->omega.v[0] * pContact->point_b.v[1] - pObject_b->omega.v[1] * pContact->point_b.v[0] + pObject_b->velocity_car_space.v[2];
-
-        BrMatrix34ApplyV(&world, &velocity_b, &pObject_b->actor->t.t.mat);
-        BrMatrix34TApplyV(&velocity_b, &world, &pObject_a->actor->t.t.mat);
-        velocity_a.v[0] -= velocity_b.v[0];
-        velocity_a.v[1] -= velocity_b.v[1];
-        velocity_a.v[2] -= velocity_b.v[2];
-
-        BrMatrix34ApplyV(&world, &pContact->direction_a, &pObject_a->transform_matrix);
-        BrMatrix34TApplyV(&normal, &world, &pObject_a->actor->t.t.mat);
-        dot = normal.v[2] * velocity_a.v[2] + normal.v[1] * velocity_a.v[1] + normal.v[0] * velocity_a.v[0];
-        world.v[0] = normal.v[0] * dot;
-        world.v[1] = normal.v[1] * dot;
-        world.v[2] = normal.v[2] * dot;
-        tangent_x = velocity_a.v[0] - world.v[0];
-        tangent_y = velocity_a.v[1] - world.v[1];
-        tangent_z = velocity_a.v[2] - world.v[2];
-        speed = (br_scalar)sqrt(tangent_z * tangent_z + tangent_y * tangent_y + tangent_x * tangent_x);
-        base = coefficient * 0.35f;
-        maximum = pObject_a->object_friction * base + base;
-        maximum = pObject_b->object_friction * maximum + maximum;
-
-        if (speed >= 0.001f) {
-            inverse_speed = 1.0f / -speed;
-            direction_a.v[0] = inverse_speed * tangent_x;
-            direction_a.v[1] = inverse_speed * tangent_y;
-            direction_a.v[2] = inverse_speed * tangent_z;
-            BrMatrix34ApplyV(&world, &direction_a, &pObject_a->actor->t.t.mat);
-            BrMatrix34TApplyV(&direction_b, &world, &pObject_b->actor->t.t.mat);
-            if (!(pObject_a->flags & 0x800)) {
-                angular_a.v[0] = (pContact->point_a.v[1] * direction_a.v[2] - pContact->point_a.v[2] * direction_a.v[1]) / pObject_a->I.v[0];
-                angular_a.v[1] = (pContact->point_a.v[2] * direction_a.v[0] - pContact->point_a.v[0] * direction_a.v[2]) / pObject_a->I.v[1];
-                angular_a.v[2] = (pContact->point_a.v[0] * direction_a.v[1] - pContact->point_a.v[1] * direction_a.v[0]) / pObject_a->I.v[2];
-            } else {
-                angular_a.v[0] = 0.0f;
-                angular_a.v[1] = 0.0f;
-                angular_a.v[2] = 0.0f;
-            }
-            if (!(pObject_b->flags & 0x800)) {
-                angular_b.v[0] = (pContact->point_b.v[1] * direction_b.v[2] - pContact->point_b.v[2] * direction_b.v[1]) / pObject_b->I.v[0];
-                angular_b.v[1] = (pContact->point_b.v[2] * direction_b.v[0] - pContact->point_b.v[0] * direction_b.v[2]) / pObject_b->I.v[1];
-                angular_b.v[2] = (pContact->point_b.v[0] * direction_b.v[1] - pContact->point_b.v[1] * direction_b.v[0]) / pObject_b->I.v[2];
-            } else {
-                angular_b.v[0] = 0.0f;
-                angular_b.v[1] = 0.0f;
-                angular_b.v[2] = 0.0f;
-            }
-            world.v[0] = pContact->point_b.v[2] * angular_b.v[1] - pContact->point_b.v[1] * angular_b.v[2];
-            world.v[1] = pContact->point_b.v[0] * angular_b.v[2] - pContact->point_b.v[2] * angular_b.v[0];
-            world.v[2] = pContact->point_b.v[1] * angular_b.v[0] - pContact->point_b.v[0] * angular_b.v[1];
-            base = (pContact->point_a.v[0] * angular_a.v[2] - pContact->point_a.v[2] * angular_a.v[0]) * direction_a.v[1]
-                + (pContact->point_a.v[2] * angular_a.v[1] - pContact->point_a.v[1] * angular_a.v[2]) * direction_a.v[0]
-                + (pContact->point_a.v[1] * angular_a.v[0] - pContact->point_a.v[0] * angular_a.v[1]) * direction_a.v[2]
-                + 1.0f / pObject_a->M + 1.0f / pObject_b->M;
-            denominator = direction_b.v[0] * world.v[0] + direction_b.v[1] * world.v[1] + direction_b.v[2] * world.v[2] + base;
-            if (0.0001f < fabs(denominator)) {
-                impulse = speed / denominator;
-                if (maximum < impulse) {
-                    impulse = maximum;
-                }
-                scale = impulse / pObject_a->M;
-                direction_a.v[0] = direction_a.v[0] * scale;
-                direction_a.v[1] = direction_a.v[1] * scale;
-                direction_a.v[2] = direction_a.v[2] * scale;
-                scale = -(impulse / pObject_b->M);
-                direction_b.v[0] = direction_b.v[0] * scale;
-                direction_b.v[1] = direction_b.v[1] * scale;
-                direction_b.v[2] = direction_b.v[2] * scale;
-                pContact->field_0x44.v[0] = pObject_a->M * direction_a.v[0];
-                pContact->field_0x44.v[1] = pObject_a->M * direction_a.v[1];
-                pContact->field_0x44.v[2] = pObject_a->M * direction_a.v[2];
-                pContact->field_0x50.v[0] = pObject_b->M * direction_b.v[0];
-                pContact->field_0x50.v[1] = pObject_b->M * direction_b.v[1];
-                pContact->field_0x50.v[2] = pObject_b->M * direction_b.v[2];
-                pContact->type |= 0x100;
-                pObject_a->omega.v[0] += impulse * angular_a.v[0];
-                pObject_a->omega.v[1] += impulse * angular_a.v[1];
-                pObject_a->omega.v[2] += impulse * angular_a.v[2];
-                pObject_b->omega.v[0] += -impulse * angular_b.v[0];
-                pObject_b->omega.v[1] += -impulse * angular_b.v[1];
-                pObject_b->omega.v[2] += -impulse * angular_b.v[2];
-                BrMatrix34ApplyV(&world, &direction_a, &pObject_a->actor->t.t.mat);
-                pObject_a->v.v[0] += world.v[0];
-                pObject_a->v.v[1] += world.v[1];
-                pObject_a->v.v[2] += world.v[2];
-                pObject_a->velocity_car_space.v[0] += direction_a.v[0];
-                pObject_a->velocity_car_space.v[1] += direction_a.v[1];
-                pObject_a->velocity_car_space.v[2] += direction_a.v[2];
-                BrMatrix34ApplyV(&world, &direction_b, &pObject_b->actor->t.t.mat);
-                pObject_b->v.v[0] += world.v[0];
-                pObject_b->v.v[1] += world.v[1];
-                pObject_b->v.v[2] += world.v[2];
-                pObject_b->velocity_car_space.v[0] += direction_b.v[0];
-                pObject_b->velocity_car_space.v[1] += direction_b.v[1];
-                pObject_b->velocity_car_space.v[2] += direction_b.v[2];
-            }
+        object_a = pForce->object_a;
+        friction = pForce->field_0x0;
+        object_b = pForce->object_b;
+        object_a->collision_flag |= 0x2;
+        object_b->collision_flag |= 0x2;
+        BrVector3Cross(&tv2, &object_a->omega, &pForce->point_a);
+        BrVector3Add(&velocity, &tv2, &object_a->velocity_car_space);
+        BrVector3Cross(&velocity_b, &object_b->omega, &pForce->point_b);
+        BrVector3Accumulate(&velocity_b, &object_b->velocity_car_space);
+        BrMatrix34ApplyV(&tv, &velocity_b, &object_b->actor->t.t.mat);
+        BrMatrix34TApplyV(&velocity_b, &tv, &object_a->actor->t.t.mat);
+        BrVector3Sub(&velocity, &velocity, &velocity_b);
+        BrMatrix34ApplyV(&tv, &pForce->direction_a, &object_a->transform_matrix);
+        BrMatrix34TApplyV(&normal, &tv, &object_a->actor->t.t.mat);
+        d = BrVector3Dot(&velocity, &normal);
+        BrVector3Scale(&tv, &normal, d);
+        BrVector3Sub(&velocity, &velocity, &tv);
+        max_impulse = 0.35f * friction * object_a->object_friction + 0.35f * friction;
+        max_impulse = max_impulse * object_b->object_friction + max_impulse;
+        speed = BrVector3Length(&velocity);
+        if (speed < 0.001f) {
+            return;
         }
-        CapOmega(pObject_a);
-        CapOmega(pObject_b);
+        BrVector3Scale(&direction_a, &velocity, 1.0f / -speed);
+        BrMatrix34ApplyV(&tv, &direction_a, &object_a->actor->t.t.mat);
+        BrMatrix34TApplyV(&direction_b, &tv, &object_b->actor->t.t.mat);
+        if (!(object_a->flags & 0x800)) {
+            BrVector3Cross(&tv, &pForce->point_a, &direction_a);
+            Vector3Div(&angular_a, &tv, &object_a->I);
+        } else {
+            BrVector3Set(&angular_a, 0.0f, 0.0f, 0.0f);
+        }
+        if (!(object_b->flags & 0x800)) {
+            BrVector3Cross(&tv, &pForce->point_b, &direction_b);
+            Vector3Div(&angular_b, &tv, &object_b->I);
+        } else {
+            BrVector3Set(&angular_b, 0.0f, 0.0f, 0.0f);
+        }
+        BrVector3Cross(&tv, &angular_b, &pForce->point_b);
+        BrVector3Cross(&tv2, &angular_a, &pForce->point_a);
+        d = 1.0f / object_a->M + 1.0f / object_b->M + BrVector3Dot(&tv2, &direction_a) + BrVector3Dot(&tv, &direction_b);
+        if (fabs(d) <= 0.0001f) {
+            return;
+        }
+        impulse = speed / d;
+        if (impulse > max_impulse) {
+            impulse = max_impulse;
+        }
+        BrVector3Scale(&direction_a, &direction_a, impulse / object_a->M);
+        BrVector3Scale(&direction_b, &direction_b, -(impulse / object_b->M));
+        BrVector3Scale(&pForce->field_0x44, &direction_a, object_a->M);
+        BrVector3Scale(&pForce->field_0x50, &direction_b, object_b->M);
+        pForce->type |= 0x100;
+        BrVector3Scale(&angular_a, &angular_a, impulse);
+        BrVector3Accumulate(&object_a->omega, &angular_a);
+        BrVector3Scale(&angular_b, &angular_b, -impulse);
+        BrVector3Accumulate(&object_b->omega, &angular_b);
+        BrMatrix34ApplyV(&tv, &direction_a, &object_a->actor->t.t.mat);
+        BrVector3Accumulate(&object_a->v, &tv);
+        BrVector3Accumulate(&object_a->velocity_car_space, &direction_a);
+        BrMatrix34ApplyV(&tv, &direction_b, &object_b->actor->t.t.mat);
+        BrVector3Accumulate(&object_b->v, &tv);
+        BrVector3Accumulate(&object_b->velocity_car_space, &direction_b);
+        }
+        CapOmega(pForce->object_a);
+        CapOmega(pForce->object_b);
         return;
     }
-
-    coefficient = pContact->field_0x0;
-    pObject_a->collision_flag |= 1;
-    if (pContact->type == 1) {
-        lever.v[0] = pContact->point_a.v[0] * -0.005f + pContact->point_a.v[0];
-        lever.v[1] = pContact->point_a.v[1] * -0.005f + pContact->point_a.v[1];
-        lever.v[2] = pContact->point_a.v[2] * -0.005f + pContact->point_a.v[2];
-        velocity_a.v[0] = pObject_a->omega.v[1] * lever.v[2] - pObject_a->omega.v[2] * lever.v[1];
-        velocity_a.v[1] = pObject_a->omega.v[2] * lever.v[0] - pObject_a->omega.v[0] * lever.v[2];
-        velocity_a.v[2] = pObject_a->omega.v[0] * lever.v[1] - pObject_a->omega.v[1] * lever.v[0];
+    friction = pForce->field_0x0;
+    object->collision_flag |= 0x1;
+    if (pForce->type == 1) {
+        BrVector3Scale(&point, &pForce->point_a, -0.005f);
+        BrVector3Accumulate(&point, &pForce->point_a);
+        BrVector3Cross(&velocity, &object->omega, &point);
     } else {
-        velocity_a.v[0] = pContact->point_a.v[2] * pObject_a->omega.v[1] - pObject_a->omega.v[2] * pContact->point_a.v[1];
-        velocity_a.v[1] = pContact->point_a.v[0] * pObject_a->omega.v[2] - pObject_a->omega.v[0] * pContact->point_a.v[2];
-        velocity_a.v[2] = pContact->point_a.v[1] * pObject_a->omega.v[0] - pObject_a->omega.v[1] * pContact->point_a.v[0];
+        BrVector3Cross(&velocity, &object->omega, &pForce->point_a);
     }
-    velocity_a.v[0] += pObject_a->velocity_car_space.v[0];
-    velocity_a.v[1] += pObject_a->velocity_car_space.v[1];
-    velocity_a.v[2] += pObject_a->velocity_car_space.v[2];
-    BrMatrix34ApplyV(&world, &pContact->direction_a, &pObject_a->transform_matrix);
-    BrMatrix34TApplyV(&normal, &world, &pObject_a->actor->t.t.mat);
-    dot = normal.v[2] * velocity_a.v[2] + normal.v[1] * velocity_a.v[1] + normal.v[0] * velocity_a.v[0];
-    world.v[0] = dot * normal.v[0];
-    world.v[1] = dot * normal.v[1];
-    world.v[2] = dot * normal.v[2];
-    velocity_a.v[0] -= world.v[0];
-    velocity_a.v[1] -= world.v[1];
-    velocity_a.v[2] -= world.v[2];
-    if (pWorld_callbacks != NULL && pWorld_callbacks->get_friction_from_face != NULL && pContact->field_0xc != NULL) {
-        coefficient = pWorld_callbacks->get_friction_from_face(pContact->field_0xc) * coefficient;
+    BrVector3Accumulate(&velocity, &object->velocity_car_space);
+    BrMatrix34ApplyV(&tv, &pForce->direction_a, &object->transform_matrix);
+    BrMatrix34TApplyV(&normal, &tv, &object->actor->t.t.mat);
+    d = BrVector3Dot(&velocity, &normal);
+    BrVector3Scale(&tv, &normal, d);
+    BrVector3Sub(&velocity, &velocity, &tv);
+    if (pCallbacks != NULL && pCallbacks->get_friction_from_face != NULL && pForce->field_0xc != NULL) {
+        friction = pCallbacks->get_friction_from_face(pForce->field_0xc) * friction;
     }
-    speed = (br_scalar)sqrt(velocity_a.v[2] * velocity_a.v[2] + velocity_a.v[1] * velocity_a.v[1] + velocity_a.v[0] * velocity_a.v[0]);
-    base = coefficient * 0.35f;
-    maximum = pObject_a->world_friction * base + base;
-    if (speed >= 0.001f) {
-        inverse_speed = 1.0f / -speed;
-        direction_a.v[0] = inverse_speed * velocity_a.v[0];
-        direction_a.v[1] = inverse_speed * velocity_a.v[1];
-        direction_a.v[2] = inverse_speed * velocity_a.v[2];
-        if (!(pObject_a->flags & 0x800)) {
-            angular_a.v[0] = (pContact->point_a.v[1] * direction_a.v[2] - pContact->point_a.v[2] * direction_a.v[1]) / pObject_a->I.v[0];
-            angular_a.v[1] = (pContact->point_a.v[2] * direction_a.v[0] - pContact->point_a.v[0] * direction_a.v[2]) / pObject_a->I.v[1];
-            angular_a.v[2] = (pContact->point_a.v[0] * direction_a.v[1] - pContact->point_a.v[1] * direction_a.v[0]) / pObject_a->I.v[2];
-        } else {
-            angular_a.v[0] = 0.0f;
-            angular_a.v[1] = 0.0f;
-            angular_a.v[2] = 0.0f;
-        }
-        dot = pObject_a->omega.v[0] * pContact->direction_a.v[0] + pContact->direction_a.v[2] * pObject_a->omega.v[2] + pObject_a->omega.v[1] * pContact->direction_a.v[1];
-        if (fabs(dot) < 0.1f
-                && pObject_a->omega.v[0] * angular_a.v[0] + pObject_a->omega.v[2] * angular_a.v[2] + pObject_a->omega.v[1] * angular_a.v[1] < 0.0f
-                && pObject_a->v.v[2] * pObject_a->v.v[2] + pObject_a->v.v[1] * pObject_a->v.v[1] + pObject_a->v.v[0] * pObject_a->v.v[0] < 0.001) {
-            world.v[0] = pContact->direction_a.v[0] * dot;
-            world.v[1] = pContact->direction_a.v[1] * dot;
-            world.v[2] = pContact->direction_a.v[2] * dot;
-            pObject_a->omega.v[0] -= world.v[0];
-            pObject_a->omega.v[1] -= world.v[1];
-            pObject_a->omega.v[2] -= world.v[2];
-            BrVector3SetFloat(&angular_a, 0.0f, 0.0f, 0.0f);
-            direction_a.v[0] = pObject_a->velocity_car_space.v[0];
-            direction_a.v[1] = pObject_a->velocity_car_space.v[1];
-            direction_a.v[2] = pObject_a->velocity_car_space.v[2];
-            speed = (br_scalar)sqrt(direction_a.v[2] * direction_a.v[2] + direction_a.v[1] * direction_a.v[1] + direction_a.v[0] * direction_a.v[0]);
-            if (speed < 0.001f) {
-                return;
-            }
-            inverse_speed = -speed;
-            direction_a.v[0] = direction_a.v[0] / inverse_speed;
-            direction_a.v[1] = direction_a.v[1] / inverse_speed;
-            direction_a.v[2] = direction_a.v[2] / inverse_speed;
-        }
-        cross.v[0] = pContact->point_a.v[2] * angular_a.v[1] - pContact->point_a.v[1] * angular_a.v[2];
-        cross.v[1] = pContact->point_a.v[0] * angular_a.v[2] - pContact->point_a.v[2] * angular_a.v[0];
-        cross.v[2] = pContact->point_a.v[1] * angular_a.v[0] - pContact->point_a.v[0] * angular_a.v[1];
-        denominator = direction_a.v[2] * cross.v[2] + direction_a.v[1] * cross.v[1] + direction_a.v[0] * cross.v[0] + 1.0f / pObject_a->M;
-        if (0.0001f < fabs(denominator)) {
-            impulse = speed / denominator;
-            if (maximum < impulse) {
-                impulse = maximum;
-            }
-            angular_a.v[0] = impulse * angular_a.v[0];
-            angular_a.v[1] = impulse * angular_a.v[1];
-            angular_a.v[2] = impulse * angular_a.v[2];
-            scale = impulse / pObject_a->M;
-            direction_a.v[0] = direction_a.v[0] * scale;
-            direction_a.v[1] = direction_a.v[1] * scale;
-            direction_a.v[2] = direction_a.v[2] * scale;
-            pContact->field_0x44.v[0] = pObject_a->M * direction_a.v[0];
-            pContact->field_0x44.v[1] = pObject_a->M * direction_a.v[1];
-            pContact->field_0x44.v[2] = pObject_a->M * direction_a.v[2];
-            pContact->type |= 0x100;
-            pObject_a->omega.v[0] += angular_a.v[0];
-            pObject_a->omega.v[1] += angular_a.v[1];
-            pObject_a->omega.v[2] += angular_a.v[2];
-            BrMatrix34ApplyV(&world, &direction_a, &pObject_a->actor->t.t.mat);
-            pObject_a->v.v[0] += world.v[0];
-            pObject_a->v.v[1] += world.v[1];
-            pObject_a->v.v[2] += world.v[2];
-            pObject_a->velocity_car_space.v[0] += direction_a.v[0];
-            pObject_a->velocity_car_space.v[1] += direction_a.v[1];
-            pObject_a->velocity_car_space.v[2] += direction_a.v[2];
-            CapOmega(pObject_a);
-        }
+    max_impulse = 0.35f * friction * object->world_friction + 0.35f * friction;
+    speed = BrVector3Length(&velocity);
+    if (speed < 0.001f) {
+        return;
     }
+    BrVector3Scale(&direction, &velocity, 1.0f / -speed);
+    if (!(object->flags & 0x800)) {
+        BrVector3Cross(&tv, &pForce->point_a, &direction);
+        Vector3Div(&angular, &tv, &object->I);
+    } else {
+        BrVector3Set(&angular, 0.0f, 0.0f, 0.0f);
+    }
+    d = BrVector3Dot(&object->omega, &pForce->direction_a);
+    if (fabs(d) < 0.1f && BrVector3Dot(&angular, &object->omega) < 0.0f && BrVector3LengthSquared(&object->v) < 0.001) {
+        BrVector3Scale(&tv, &pForce->direction_a, d);
+        BrVector3Sub(&object->omega, &object->omega, &tv);
+        BrVector3SetFloat(&angular, 0.0f, 0.0f, 0.0f);
+        speed = BrVector3Length(&object->velocity_car_space);
+        if (speed < 0.001f) {
+            return;
+        }
+        BrVector3InvScale(&direction, &object->velocity_car_space, -speed);
+    }
+    BrVector3Cross(&tv, &angular, &pForce->point_a);
+    d = 1.0f / object->M + BrVector3Dot(&tv, &direction);
+    if (fabs(d) <= 0.0001f) {
+        return;
+    }
+    impulse = speed / d;
+    if (impulse > max_impulse) {
+        impulse = max_impulse;
+    }
+    BrVector3Scale(&angular, &angular, impulse);
+    BrVector3Scale(&direction, &direction, impulse / object->M);
+    BrVector3Scale(&pForce->field_0x44, &direction, object->M);
+    pForce->type |= 0x100;
+    BrVector3Accumulate(&object->omega, &angular);
+    BrMatrix34ApplyV(&tv, &direction, &object->actor->t.t.mat);
+    BrVector3Accumulate(&object->v, &tv);
+    BrVector3Accumulate(&object->velocity_car_space, &direction);
+    CapOmega(object);
 }
 
 // AllocateObjectWorkspace
@@ -6902,6 +6819,9 @@ void C2_HOOK_FASTCALL NewAddFriction(tPhysics_joint_force* pContact, tWorld_call
 // across an x87 op with no data dependency. A separate `t += t;` statement keeps the divisor in a
 // register (fdiv st(1), 74.16%); the original divides through the [esp] expression temp, so the
 // divisor must stay a compound expression. Same residual as ClampObjectSpin 0x4bd720 (89.17%).
+#ifdef REC2_MATCHING
+#pragma auto_inline(off)
+#endif
 // FUNCTION: CARMA2_HW 0x004c1840
 void C2_HOOK_FASTCALL CapOmega(tPhysics_object* pObject) {
     br_scalar t;
@@ -6914,6 +6834,10 @@ void C2_HOOK_FASTCALL CapOmega(tPhysics_object* pObject) {
         pObject->omega.v[2] = pObject->omega.v[2] / (2.f * t);
     }
 }
+
+#ifdef REC2_MATCHING
+#pragma auto_inline(on)
+#endif
 
 // (reference)
 // FUNCTION: CARMA2_HW 0x004c18d0
