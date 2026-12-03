@@ -2218,133 +2218,89 @@ void C2_HOOK_FASTCALL FreeGroovidelic(tModel_detail_vertex_data* pVertex_data) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
-// RemoveDuplicatePoints
 
+
+REC2_INLINE void C2_HOOK_FASTCALL RemoveDuplicatePoints(int* pUnique_count, br_vector3* pUnique, int pCount, const br_vector3* pPoints) {
+    int i;
+    int j;
+    int unique;
+
+    BrVector3Copy(&pUnique[0], &pPoints[0]);
+    *pUnique_count = 1;
+    for (i = 1; i < pCount; i++) {
+        unique = 1;
+        for (j = 0; j < *pUnique_count; j++) {
+            if ((float)fabs(pUnique[j].v[0] - pPoints[i].v[0]) < 0.005f
+                && (float)fabs(pUnique[j].v[1] - pPoints[i].v[1]) < 0.005f
+                && (float)fabs(pUnique[j].v[2] - pPoints[i].v[2]) < 0.005f) {
+                unique = 0;
+                break;
+            }
+        }
+        if (unique) {
+            BrVector3Copy(&pUnique[*pUnique_count], &pPoints[i]);
+            *pUnique_count += 1;
+        }
+    }
+}
 
 // FUNCTION: CARMA2_HW 0x0042c540
-void C2_HOOK_FASTCALL SimpleCrushModel(br_model* pModel, int pCount, float* pPoints, float* pDir, float* pBounds) {
-    float unique[12];
-    float weights[1024];
-    float* pNext;
-    float* pOut;
-    float* pVert;
-    int remaining;
+void C2_HOOK_FASTCALL SimpleCrushModel(br_model* pModel, int pCount, const br_vector3* pPoints, const br_vector3* pForce, const br_bounds3* pBounds) {
     int count;
+    br_vector3 points[4];
+    br_vector3 direction;
+    br_vector3 tv;
+    br_vertex* vertex;
+    br_scalar scale;
+    br_scalar limit;
+    br_scalar limit_max;
     int axis;
-    int found;
-    int k;
-    float len;
-    float scale;
-    float norm_x;
-    float norm_y;
-    float bend;
-    float a;
-    float b;
-    float dist_sq;
-    tU16 v;
+    tU16 i;
+    float scales[1024];
 
     if (pModel == NULL) {
         return;
     }
-    if (pModel->nvertices > 0x400) {
+    if (pModel->nvertices > REC2_ASIZE(scales)) {
         PDFatalError("SimpleCrushModel can't cope with that many vertices");
     }
     if (pCount < 1) {
         return;
     }
-    if (pCount > 4) {
-        pCount = 4;
+    if (pCount > (int)REC2_ASIZE(points)) {
+        pCount = REC2_ASIZE(points);
     }
-    count = 1;
-    unique[0] = pPoints[0];
-    unique[1] = pPoints[1];
-    unique[2] = pPoints[2];
-    if (pCount > 1) {
-        remaining = pCount - 1;
-        pNext = pPoints + 3;
-        pOut = unique + 4;
-        do {
-            found = 1;
-            for (k = 0; k < count; k++) {
-                float* pU = unique + k * 3;
-
-                if ((float)fabs(pU[0] - pNext[0]) < 0.005f && (float)fabs(pU[1] - pNext[1]) < 0.005f
-                    && (float)fabs(pU[2] - pNext[2]) < 0.005f) {
-                    found = 0;
-                    break;
-                }
-            }
-            if (found) {
-                pOut[-1] = pNext[0];
-                pOut[0] = pNext[1];
-                pOut[1] = pNext[2];
-                pOut += 3;
-                count++;
-            }
-            remaining--;
-            pNext += 3;
-        } while (remaining != 0);
-    }
-    if (TooFarToCrush(pModel, count, (br_vector3*)unique, gMax_crush_dist_sq) != 0) {
+    RemoveDuplicatePoints(&count, points, pCount, pPoints);
+    if (TooFarToCrush(pModel, count, points, gMax_crush_dist_sq)) {
         return;
     }
-    len = (float)sqrt(pDir[1] * pDir[1] + pDir[2] * pDir[2] + pDir[0] * pDir[0]);
-    if (len > 2.3841858e-07f) {
-        scale = 1.0 / len;
-        norm_x = pDir[0] * scale;
-        norm_y = pDir[1] * scale;
-    } else {
-        norm_x = 1.0f;
-        norm_y = 0.0f;
-    }
-    if ((float)fabs(norm_x) <= 0.707107f) {
-        axis = 1;
-        if ((float)fabs(norm_y) <= 0.707107f) {
-            axis = 2;
-        }
-    } else {
-        axis = 0;
-    }
-    v = 0;
-    if (pModel->nvertices > 0) {
-        do {
-            pVert = (float*)((tU8*)pModel->vertices + (tU32)v * 0x28);
-            dist_sq = DistSq((br_vector3*)pVert, count, (br_vector3*)unique);
-            if (dist_sq <= gMax_crush_dist_sq) {
-                bend = 1.0f - (float)sqrt(dist_sq * 47.61f);
+    BrVector3Normalise(&direction, pForce);
+    axis = NearestAxis(&direction);
+    for (i = 0; i < pModel->nvertices; i++) {
+        vertex = &pModel->vertices[i];
+        scale = GetImpactScale(&vertex->p, count, points, (1.0f / WORLD_SCALE) * (1.0f / WORLD_SCALE));
+        scales[i] = scale;
+        if (scales[i] != 0.0f) {
+            limit = (pBounds->min.v[axis] - vertex->p.v[axis]) / pForce->v[axis];
+            limit_max = (pBounds->max.v[axis] - vertex->p.v[axis]) / pForce->v[axis];
+            if (limit_max < limit) {
+                limit = limit_max;
+            }
+            if (limit > 0.0f) {
+                if (scale > limit) {
+                    scales[i] = limit;
+                }
             } else {
-                bend = 0.0f;
+                scales[i] = 0.0f;
             }
-            weights[v] = bend;
-            if (bend != gCrushZero) {
-                a = (pBounds[axis] - pVert[axis]) / pDir[axis];
-                b = (pBounds[axis + 3] - pVert[axis]) / pDir[axis];
-                if (b <= a) {
-                    a = b;
-                }
-                if (a > gCrushZero) {
-                    if (a < bend) {
-                        weights[v] = a;
-                    }
-                } else {
-                    weights[v] = 0.0f;
-                }
-                if (weights[v] != gCrushZero) {
-                    pVert[0] = pVert[0] + weights[v] * pDir[0];
-                    pVert[1] = pDir[1] * weights[v] + pVert[1];
-                    pVert[2] = pDir[2] * weights[v] + pVert[2];
-                }
+            if (scales[i] != 0.0f) {
+                BrVector3Scale(&tv, pForce, scales[i]);
+                BrVector3Accumulate(&vertex->p, &tv);
             }
-            v++;
-        } while (v < pModel->nvertices);
+        }
     }
-    PipeSingleCrush(pModel, (br_vector3*)pDir, weights);
-    if ((pModel->flags & 0x20) != 0 && pModel->user != NULL) {
-        *(int*)pModel->user = 1;
-        return;
-    }
-    pModel->custom = JitModelUpdate;
-    pModel->flags = pModel->flags | 0x20;
+    PipeSingleCrush(pModel, pForce, scales);
+    SetModelForUpdate(pModel);
 }
 
 #ifdef REC2_MATCHING
@@ -2541,7 +2497,7 @@ void C2_HOOK_FASTCALL CrushDroneObject(tPhysics_object* pObject, int pCount, flo
         scaled.v[0] = s0;
         scaled.v[1] = s1;
         scaled.v[2] = s2;
-        SimpleCrushModel(crush_data->model, pCount, pPoints, scaled.v, (float*)&crush_data->bounds);
+        SimpleCrushModel(crush_data->model, pCount, (const br_vector3*)pPoints, &scaled, (const br_bounds3*)&crush_data->bounds);
     }
 }
 
@@ -5412,8 +5368,8 @@ intptr_t C2_HOOK_FASTCALL SimpleCrushCarModelsCB(br_actor* pActor, br_matrix34* 
             direction.v[1] = direction.v[1] * scale;
             direction.v[2] = direction.v[2] * scale;
             for (i = 0; i < context->car->count_detail_levels; i++) {
-                SimpleCrushModel(user->models[i], context->crush->count, points[0].v, direction.v,
-                    (float*)&context->car->car_crush_spec->field_0x11c);
+                SimpleCrushModel(user->models[i], context->crush->count, &points[0], &direction,
+                    &context->car->car_crush_spec->field_0x11c);
             }
         }
     }
