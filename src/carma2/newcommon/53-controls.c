@@ -1053,6 +1053,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
     static tU32 the_time;
     // GLOBAL: CARMA2_HW 0x0067c480
     static tU32 sLast_check;
+    int skip_fall_checks;
     // GLOBAL: CARMA2_HW 0x0067c494
     static int old_time;
 
@@ -1126,6 +1127,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
     }
 
     the_time = PDGetTotalTime();
+    skip_fall_checks = 0;
     if (gProgram_state.current_car.disabled) {
         gRecover_timer = 0;
     } else {
@@ -1133,7 +1135,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
             if ((!gProgram_state.current_car.frame_collision_flag && gProgram_state.current_car.number_of_wheels_on_ground == 0) || IsCarInTheSea()) {
                 gRecover_timer -= gFrame_period;
                 if (gRecover_timer > 0 && IsCarInTheSea() != 2) {
-                    /* fall through to other checks */
+                    skip_fall_checks = 1;
                 } else {
                     gRecover_timer = 0;
                     if (gNet_mode == eNet_mode_none) {
@@ -1146,6 +1148,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
                             KnackerThisCar(&gProgram_state.current_car);
                             SendGameplayToHost(3, 0, 0, 0, 0);
                             gHad_auto_recover = 1;
+                            goto recover_timer_done;
                         }
                         if (gProgram_state.current_car.time_to_recover == 0 || GetRaceTime() + 500 < gProgram_state.current_car.time_to_recover) {
                             gProgram_state.current_car.time_to_recover = GetRaceTime() + 500;
@@ -1153,18 +1156,20 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
                         }
                     }
                     gHad_auto_recover = 1;
+                recover_timer_done:
+                    skip_fall_checks = 1;
                 }
             } else {
                 gRecover_timer = 0;
             }
         }
-        if (the_time - sLast_check > 200) {
+        if (!skip_fall_checks && the_time - sLast_check > 200) {
             sLast_check = the_time;
             if (HasCarFallenOffWorld(&gProgram_state.current_car)) {
                 gRecover_timer = 3000;
             }
         }
-        if (IsCarInTheSea() && gRecover_timer == 0) {
+        if (!skip_fall_checks && IsCarInTheSea() && gRecover_timer == 0) {
             gRecover_timer = 3000;
         }
     }
