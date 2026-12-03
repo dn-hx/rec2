@@ -5722,9 +5722,8 @@ void C2_HOOK_FASTCALL DecodeNetShapeData(tCar_spec* pCar, tU8* pData) {
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x482, 0x482);
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x484, 0x484);
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, field_0x49c, 0x49c);
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x190, 0x190);
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x194, 0x194);
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x1cc, 0x1cc);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x154, 0x154);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x1d0, 0x1d0);
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, joystick.acc, 0x12dc);
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, joystick.dec, 0x12e0);
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, damage_units, 0x4d8);
@@ -5811,11 +5810,11 @@ void C2_HOOK_FASTCALL CopyBendInMessage(tCar_spec* pCar) {
     if (spec->field_0x144 != 0) {
         info = pCar->collision_info;
         f = info->field_0x481;
-        c1 = (((f & 1) != 0 && spec->field_0x174 == spec->bend_z_min)
-                || ((f & 1) == 0 && spec->field_0x174 == spec->bend_z_max)) & 1;
-        c2 = ((f & 2) != 0 && spec->field_0x190 == info->field_0x482)
-            || ((f & 4) != 0 && spec->field_0x192 == info->field_0x482)
-            || ((f & 8) != 0 && spec->field_0x194 == info->field_0x482);
+        c1 = (((f & 1) != 0 && spec->field_0x154.field_0x20 == spec->bend_z_min)
+                || ((f & 1) == 0 && spec->field_0x154.field_0x20 == spec->bend_z_max)) & 1;
+        c2 = ((f & 2) != 0 && spec->field_0x154.field_0x3c[0] == info->field_0x482)
+            || ((f & 4) != 0 && spec->field_0x154.field_0x3c[1] == info->field_0x482)
+            || ((f & 8) != 0 && spec->field_0x154.field_0x3c[2] == info->field_0x482);
         if (c1 & c2) {
             return;
         }
@@ -6408,18 +6407,18 @@ void C2_HOOK_FASTCALL SendCarData(tU32 pNext_frame_time) {
                         }
                         if ((extra_size & 2) != 0) {
                             deform_flags = 0;
-                            if (pCar->car_crush_spec->field_0x174 == pCar->car_crush_spec->bend_z_min) {
+                            if (pCar->car_crush_spec->field_0x154.field_0x20 == pCar->car_crush_spec->bend_z_min) {
                                 deform_flags |= 1;
                             }
-                            if (pCar->car_crush_spec->field_0x190 != 0) {
+                            if (pCar->car_crush_spec->field_0x154.field_0x3c[0] != 0) {
                                 deform_flags |= 2;
-                                deform_value = pCar->car_crush_spec->field_0x190;
-                            } else if (pCar->car_crush_spec->field_0x192 != 0) {
+                                deform_value = pCar->car_crush_spec->field_0x154.field_0x3c[0];
+                            } else if (pCar->car_crush_spec->field_0x154.field_0x3c[1] != 0) {
                                 deform_flags |= 4;
-                                deform_value = pCar->car_crush_spec->field_0x192;
+                                deform_value = pCar->car_crush_spec->field_0x154.field_0x3c[1];
                             } else {
                                 deform_flags |= 8;
-                                deform_value = pCar->car_crush_spec->field_0x194;
+                                deform_value = pCar->car_crush_spec->field_0x154.field_0x3c[2];
                             }
                             *pData = deform_flags;
                             pData++;
@@ -6544,18 +6543,18 @@ void C2_HOOK_FASTCALL ClientSendCarData(tU32 pNext_frame_time) {
     }
     if ((flags & 2) != 0) {
         deformation_flags = 0;
-        if (gProgram_state.current_car.car_crush_spec->field_0x174 == gProgram_state.current_car.car_crush_spec->bend_z_min) {
+        if (gProgram_state.current_car.car_crush_spec->field_0x154.field_0x20 == gProgram_state.current_car.car_crush_spec->bend_z_min) {
             deformation_flags |= 1;
         }
-        if (gProgram_state.current_car.car_crush_spec->field_0x190 != 0) {
+        if (gProgram_state.current_car.car_crush_spec->field_0x154.field_0x3c[0] != 0) {
             deformation_flags |= 2;
-            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x190;
-        } else if (gProgram_state.current_car.car_crush_spec->field_0x192 != 0) {
+            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x154.field_0x3c[0];
+        } else if (gProgram_state.current_car.car_crush_spec->field_0x154.field_0x3c[1] != 0) {
             deformation_flags |= 4;
-            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x192;
+            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x154.field_0x3c[1];
         } else {
             deformation_flags |= 8;
-            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x194;
+            deformation_value = gProgram_state.current_car.car_crush_spec->field_0x154.field_0x3c[2];
         }
         *pData = deformation_flags;
         pData++;

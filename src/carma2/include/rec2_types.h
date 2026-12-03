@@ -3871,6 +3871,29 @@ typedef struct tCar_bit_spec {
     tU32 field_0x10;
 } tCar_bit_spec;
 
+typedef struct {
+    br_bounds3 bounds;
+    float field_0x18;
+    float field_0x1c;
+    float field_0x20;
+    br_vector3 field_0x24;
+    br_vector3 field_0x30;
+    br_angle field_0x3c[3];
+    undefined field_0x42[2];
+    br_vector3 field_0x44;
+    br_vector3 field_0x50;
+    br_vector3 field_0x5c;
+    br_vector3 field_0x68;
+    int field_0x74;
+    tCompressed_vector3* field_0x78;
+} tBend_point_spec;
+
+typedef struct tBend_point_context {
+    tCar_spec* car;
+    br_matrix34 field_0x4;
+    tBend_point_spec* field_0x34;
+} tBend_point_context;
+
 typedef struct tCar_crush_spec {
     int count_shapes;
     tCar_crush_shape_info* field_0x4;
@@ -3895,17 +3918,9 @@ typedef struct tCar_crush_spec {
     float bendability_factor;
     float bend_z_min;
     float bend_z_max;
-    undefined field_0x154[0x174 - 0x154];
-    float field_0x174;
-    undefined field_0x178[0x180 - 0x178];
-    float field_0x180;
-    undefined field_0x184[0x190 - 0x184];
-    tU16 field_0x190; /* deform values, one per bend axis */
-    tU16 field_0x192;
-    tU16 field_0x194;
-    undefined field_0x196[0x1cc - 0x196];
-    tCar_crush_vertex_data* field_0x1cc;
-    undefined field_0x1d0[28];
+    tBend_point_spec field_0x154;
+    int field_0x1d0;
+    undefined field_0x1d4[24];
     br_vector3 field_0x1ec[6];
     br_vector3 field_0x234[4];
     br_vector3 field_0x264;

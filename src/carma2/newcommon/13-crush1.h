@@ -12,36 +12,9 @@ typedef struct {
     undefined field_0x38[0x28];
 } tSensible_place_contact;
 
-// Inferred layout of the bend data stored at tCar_crush_spec::field_0x154
-// (the record is not modelled in rec2_types.h yet).
-typedef struct tBend_data_local {
-    br_scalar field_0x0;
-    br_scalar field_0x4;
-    undefined field_0x8[4];
-    br_scalar field_0xc;
-    br_scalar field_0x10;
-    undefined field_0x14[4];
-    br_vector3 field_0x18;
-    br_vector3 field_0x24;
-    br_vector3 field_0x30;
-    br_angle field_0x3c;
-    br_angle field_0x3e;
-    br_angle field_0x40;
-    undefined field_0x42[2];
-    br_vector3 field_0x44;
-    br_vector3 field_0x50;
-    br_vector3 field_0x5c;
-    br_vector3 field_0x68;
-    int field_0x74;
-    tCar_crush_vertex_data* field_0x78;
-} tBend_data_local;
 
-typedef struct tBend_point_context_local {
-    tCar_spec* car;
-    br_matrix34 matrix;
-    tBend_data_local* bend;
-} tBend_point_context_local;
 
+extern tU16 gBend_counter;
 extern undefined4 gCrush_array_0067a190[10];
 extern undefined4 gDAT_00679440;
 extern tCrush_info_buffer gDetached_bit_crush_info_buffer;
@@ -359,7 +332,7 @@ extern int C2_HOOK_FASTCALL FindForceEdge(const br_vector3* pPoint, const tPhysi
 extern int C2_HOOK_FASTCALL SwapShapesIfPossible(tCar_spec* pCar_spec);
 // DoShapeSwapping
 
-extern void C2_HOOK_FASTCALL BendPoint(br_vector3* pPoint, const tBend_point_context_local* pContext);
+extern void C2_HOOK_FASTCALL BendPoint(br_vector3* pPoint, const tBend_point_context* pContext);
 // EdgeCrossesZPlane
 
 // BendCollisionShape
@@ -451,11 +424,11 @@ extern void C2_HOOK_FASTCALL TotallyRepairCar(void);
 
 // UnBendModels
 
-extern void C2_HOOK_FASTCALL UnBendActor(br_actor* pActor, tBend_data_local* pBend, br_angle pRepair_x, br_angle pRepair_y, br_angle pRepair_z, tCar_spec* pCar_spec);
-extern void C2_HOOK_FASTCALL UnBendCollisionShape(tCar_crush_shape_info* pShape, const tBend_point_context_local* pContext);
+extern void C2_HOOK_FASTCALL UnBendActor(br_actor* pActor, tBend_point_spec* pBend, br_angle pRepair_x, br_angle pRepair_y, br_angle pRepair_z, tCar_spec* pCar_spec);
+extern void C2_HOOK_FASTCALL UnBendCollisionShape(tCar_crush_shape_info* pShape, const tBend_point_context* pContext);
 // UnBendCollisionShapes
 
-extern void C2_HOOK_FASTCALL UnBendWheels(tCar_spec* pCar_spec, const tBend_point_context_local* pContext);
+extern void C2_HOOK_FASTCALL UnBendWheels(tCar_spec* pCar_spec, const tBend_point_context* pContext);
 // UnBendOtherThings
 
 extern br_scalar C2_HOOK_FASTCALL NormalizedAngle(br_angle pAngle);
@@ -582,9 +555,9 @@ extern void C2_HOOK_FASTCALL AddCarDamageToPipingSession(int pOwner, void* pData
 extern int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_joint_force* pContacts, int pArg);
 extern int C2_HOOK_FASTCALL TestPairOverlap(tPhysics_object* pObject, tPhysics_object* pOther);
 extern intptr_t C2_HOOK_FASTCALL BendModels(br_actor* pActor, br_vector3* pDelta, void* pContext);
-extern void C2_HOOK_FASTCALL BendActor(tCar_spec* pCar, br_actor* pActor, br_angle pAngle_x, br_angle pAngle_y, br_angle pAngle_z, const br_vector3* pArg6, float pArg7, tBend_data_local* pBend);
-extern void C2_HOOK_FASTCALL BendCollisionShape(tCar_crush_shape_info* pShape, const tBend_point_context_local* pContext);
-extern void C2_HOOK_FASTCALL BendWheels(tCar_spec* pCar_spec, const tBend_point_context_local* pContext);
+extern void C2_HOOK_FASTCALL BendActor(tCar_spec* pCar, br_actor* pActor, br_angle pAngle_x, br_angle pAngle_y, br_angle pAngle_z, const br_vector3* pArg6, float pArg7, tBend_point_spec* pBend);
+extern void C2_HOOK_FASTCALL BendCollisionShape(tCar_crush_shape_info* pShape, const tBend_point_context* pContext);
+extern void C2_HOOK_FASTCALL BendWheels(tCar_spec* pCar_spec, const tBend_point_context* pContext);
 extern void C2_HOOK_FASTCALL BendModel(br_model* pModel, const br_vector3* pOffset, void* pContext, br_actor* pActor);
 extern void C2_HOOK_FASTCALL SmashEverything(tCar_spec* pCar_spec);
 extern void C2_HOOK_FASTCALL LoseDodgyPowerups(tCar_spec* pCar_spec);
