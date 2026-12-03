@@ -5160,43 +5160,36 @@ int C2_HOOK_FASTCALL GetJointLimits(tPhysics_object* pObject, tPhysics_joint_for
  * reflected against pOut2 and against pParent1. pParent2 is unused.
  */
 // FUNCTION: CARMA2_HW 0x004bd4f0
-void C2_HOOK_FASTCALL GetUniversalRotationAngle(br_matrix34* pMatrix1, br_matrix34* pMatrix2, br_vector3* pChild1, br_vector3* pParent1, br_vector3* pChild2, br_vector3* pParent2, br_vector3* pOut1, br_vector3* pOut2) {
-    br_vector3 vec[2];
-    float d;
-    float t1;
-    float t2;
+void C2_HOOK_FASTCALL GetUniversalRotationAngle(br_matrix34* pMat_1, br_matrix34* pMat_2, br_vector3* pV1, br_vector3* pV2, br_vector3* pV3, br_vector3* pArg6, br_vector3* pOut, br_vector3* pAxis) {
+    br_vector3 tv;
+    br_vector3 tv2;
+    br_scalar length;
+    br_scalar dot;
 
-    BrMatrix34ApplyV(&vec[0], pChild1, pMatrix1);
-    BrMatrix34TApplyV(&vec[1], &vec[0], pMatrix2);
-    pOut2->v[0] = vec[1].v[0] + pParent1->v[0];
-    pOut2->v[1] = vec[1].v[1] + pParent1->v[1];
-    vec[1].v[2] = vec[1].v[2] + pParent1->v[2];
-    pOut2->v[2] = vec[1].v[2];
-    d = sqrt(pOut2->v[0] * pOut2->v[0] + vec[1].v[2] * vec[1].v[2] + pOut2->v[1] * pOut2->v[1]);
-    if (d <= 2.3841858e-07f) {
-        pOut2->v[0] = 1.0f;
-        pOut2->v[1] = 0.0f;
-        pOut2->v[2] = 0.0f;
+    BrMatrix34ApplyV(&tv, pV1, pMat_1);
+    BrMatrix34TApplyV(&tv2, &tv, pMat_2);
+    BrVector3Add(pAxis, &tv2, pV2);
+    length = BrVector3Length(pAxis);
+    if (length > 2.3841858e-7f) {
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+#pragma warning(push)
+#pragma warning(disable : 4244) // '=' : conversion from 'double ' to 'float ', possible loss of data
+#endif
+        BrVector3Scale(pAxis, pAxis, 1.0 / length);
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+#pragma warning(pop)
+#endif
     } else {
-        d = 1.0 / d;
-        pOut2->v[0] = pOut2->v[0] * d;
-        pOut2->v[1] = pOut2->v[1] * d;
-        pOut2->v[2] = pOut2->v[2] * d;
+        BrVector3Set(pAxis, 1.0f, 0.0f, 0.0f);
     }
-    BrMatrix34ApplyV(&vec[0], pChild2, pMatrix1);
-    BrMatrix34TApplyV(pOut1, &vec[0], pMatrix2);
-    d = pOut1->v[1] * pOut2->v[1] + pOut2->v[2] * pOut1->v[2] + pOut1->v[0] * pOut2->v[0];
-    d = d + d;
-    t1 = pOut1->v[1] - pOut2->v[1] * d;
-    t2 = pOut1->v[2] - pOut2->v[2] * d;
-    pOut1->v[0] = pOut1->v[0] - d * pOut2->v[0];
-    pOut1->v[1] = t1;
-    pOut1->v[2] = t2;
-    d = pParent1->v[2] * pOut1->v[2] + pParent1->v[1] * pOut1->v[1] + pOut1->v[0] * pParent1->v[0];
-    d = d + d;
-    pOut1->v[0] = pOut1->v[0] - d * pParent1->v[0];
-    pOut1->v[1] = pOut1->v[1] - pParent1->v[1] * d;
-    pOut1->v[2] = pOut1->v[2] - pParent1->v[2] * d;
+    BrMatrix34ApplyV(&tv, pV3, pMat_1);
+    BrMatrix34TApplyV(pOut, &tv, pMat_2);
+    dot = 2.0f * BrVector3Dot(pOut, pAxis);
+    BrVector3Scale(&tv, pAxis, dot);
+    BrVector3Sub(pOut, pOut, &tv);
+    dot = 2.0f * BrVector3Dot(pOut, pV2);
+    BrVector3Scale(&tv, pV2, dot);
+    BrVector3Sub(pOut, pOut, &tv);
 }
 
 // FUNCTION: CARMA2_HW 0x004bd6d0

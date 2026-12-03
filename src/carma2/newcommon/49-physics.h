@@ -461,7 +461,7 @@ extern int C2_HOOK_FASTCALL CollectJointLimitsOfTree(tPhysics_object* pObject, t
 extern int C2_HOOK_FASTCALL AddOldForces(tPhysics_joint_force* pDestination, int pDestination_index, const tPhysics_joint_force* pSource, int pCount);
 extern int C2_HOOK_FASTCALL ClampObjectSpin(tPhysics_object* pObject);
 extern int C2_HOOK_FASTCALL ClampObjectSpinTree(tPhysics_object* pObject);
-extern void C2_HOOK_FASTCALL GetUniversalRotationAngle(br_matrix34* pMatrix1, br_matrix34* pMatrix2, br_vector3* pChild1, br_vector3* pParent1, br_vector3* pChild2, br_vector3* pParent2, br_vector3* pOut1, br_vector3* pOut2);
+extern void C2_HOOK_FASTCALL GetUniversalRotationAngle(br_matrix34* pMat_1, br_matrix34* pMat_2, br_vector3* pV1, br_vector3* pV2, br_vector3* pV3, br_vector3* pArg6, br_vector3* pOut, br_vector3* pAxis);
 extern tCollision_shape_polyhedron_data* C2_HOOK_FASTCALL FUN_00421fd0(int pCount_points);
 extern int C2_HOOK_FASTCALL GetPointSample(br_model* pModel, int pCount_vertices, int* pVertex_indices);
 extern tPhysicsError C2_HOOK_FASTCALL SampledConvexHull(tCollision_shape_polyhedron_data* pPolyhedron, int* pVertex_indices, br_model* pModel, int pCount_vertices);
