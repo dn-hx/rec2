@@ -5150,7 +5150,7 @@ void C2_HOOK_FASTCALL CheckForDeAttachmentOfNonCars(tU32 pTime) {
                                 stored_pos->v[2] = non_car->collision_info->field_0x17c.v[2];
                             }
                         }
-                        if ((tCar_spec*)non_car != gCar_to_view) {
+                        if (drop && (tCar_spec*)non_car != gCar_to_view) {
                             BrActorRemove(non_car_actor);
                             ClearSplashes(non_car->collision_info);
                             new_count -= 1;
