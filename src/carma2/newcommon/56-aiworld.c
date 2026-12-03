@@ -536,74 +536,55 @@ intptr_t C2_HOOK_FASTCALL DRActorEnumRecurseUltraPlus(br_actor* pActor, br_actor
 
 
 // FUNCTION: CARMA2_HW 0x00435e10
-intptr_t C2_HOOK_CDECL FireOffBitsCB(br_actor* pActor, void* pArg) {
-    tCar_spec* pCar;
-    tUser_crush_data* user;
-    tCar_crush_buffer_entry* crush_data;
-    tPhysics_object* panel_actor;
-    br_vector3 tmp1;
-    br_vector3 tmp2;
-    float len;
-    float inv_len;
-    float dx;
-    float dy;
-    float dz;
-    int rnd;
-    int i;
+inline intptr_t C2_HOOK_CDECL FireOffBitsCB(br_actor* pActor, void* pContext) {
+    tCar_spec* car;
+    tUser_crush_data* user_crush;
+    tPhysics_object* object;
+    br_vector3 car_pos;
+    br_vector3 dir;
     int found;
+    int i;
 
-    pCar = pArg;
-    user = (tUser_crush_data*)pActor->user;
-    if (user == NULL) {
-        goto fail;
+    car = pContext;
+    user_crush = pActor->user;
+    if (user_crush == NULL || user_crush->crush_data == NULL || user_crush->crush_data->detach_data == NULL) {
+        return 0;
     }
-    crush_data = user->crush_data;
-    if (crush_data == NULL) {
-        goto fail;
-    }
-    if (crush_data->detach_data == NULL) {
-        goto fail;
-    }
-    rnd = crush_data->id;
     found = 0;
-    for (i = 0; i < 10; i++) {
-        if (gCrush_panel_ids[i] == rnd) {
+    for (i = 0; i < (int)REC2_ASIZE(gCrush_panel_ids); i++) {
+        if (gCrush_panel_ids[i] == user_crush->crush_data->id) {
             found = 1;
             break;
         }
     }
-    if (found == 0) {
-        goto fail;
+    if (!found) {
+        return 0;
     }
-    panel_actor = DetachBit(pCar, pActor, NULL);
-    if (panel_actor == NULL) {
-        goto fail;
+    object = DetachBit(car, pActor, NULL);
+    if (object == NULL) {
+        return 0;
     }
-    BrMatrix34ApplyP(&tmp1, &pCar->collision_info->cmpos, &pCar->collision_info->actor->t.t.mat);
-    BrMatrix34ApplyP(&tmp2, &panel_actor->cmpos, &panel_actor->actor->t.t.mat);
-    dx = tmp2.v[0] - tmp1.v[0];
-    dy = tmp2.v[1] - tmp1.v[1];
-    dz = tmp2.v[2] - tmp1.v[2];
-    len = (float)sqrt(dx * dx + dy * dy + dz * dz);
-    if (len > 2.3841858e-07f) {
-        inv_len = (float)(1.0 / len);
-        dx = inv_len * dx;
-        dy = inv_len * dy;
-        dz = inv_len * dz;
-    } else {
-        dx = 1.0f;
-        dy = 0.0f;
-        dz = 0.0f;
-    }
-    panel_actor->v.v[0] = dx * 1.1594203f + panel_actor->v.v[0];
-    panel_actor->v.v[1] = dy * 1.1594203f + panel_actor->v.v[1];
-    panel_actor->v.v[2] = dz * 1.1594203f + panel_actor->v.v[2];
-    panel_actor->v.v[0] = pCar->collision_info->v.v[0] + panel_actor->v.v[0];
-    panel_actor->v.v[1] = pCar->collision_info->v.v[1] + panel_actor->v.v[1];
-    panel_actor->v.v[2] = pCar->collision_info->v.v[2] + panel_actor->v.v[2];
+    BrMatrix34ApplyP(&car_pos, &car->collision_info->cmpos, &car->collision_info->actor->t.t.mat);
+    BrMatrix34ApplyP(&dir, &object->cmpos, &object->actor->t.t.mat);
+    BrVector3Sub(&dir, &dir, &car_pos);
+    BrVector3Normalise(&dir, &dir);
+    BrVector3Scale(&dir, &dir, 8.0f / WORLD_SCALE);
+    BrVector3Accumulate(&object->v, &dir);
+    BrVector3Accumulate(&object->v, &car->collision_info->v);
     return 0;
-fail:
-    return 0;
+}
+
+// FUNCTION: CARMA2_HW 0x00435fa0
+// FUNCTION: CARMA2_SW 0x00435fd0
+// FUNCTION: CARMA2_CHEAT 0x00436190
+// FUNCTION: CARMA2_HW 0x00435fa0
+void C2_HOOK_FASTCALL FireSomeBitsOffCar(tCar_spec* pCar) {
+    int i;
+
+    for (i = 0; i < (int)REC2_ASIZE(gCrush_panel_ids); i++) {
+        gCrush_panel_ids[i] = IRandomBetween(1, pCar->car_crush_spec->nb_entries);
+    }
+    DRActorEnumRecurseUltraPlus(pCar->car_model_actor, FireOffBitsCB, pCar);
 }
 
 #ifdef REC2_MATCHING
