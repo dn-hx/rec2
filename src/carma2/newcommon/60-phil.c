@@ -502,42 +502,48 @@ void C2_HOOK_FASTCALL PHILDisable(void) {
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004b5d40
+// FUNCTION: CARMA2_SW 0x004b2460
+// FUNCTION: CARMA2_CHEAT 0x004bb610
 int C2_HOOK_FASTCALL PHILAddObject(tPhysics_object* pObject) {
     int i;
-    tPHIL_queued_header* object_info;
+    tPHIL_queued_header* free_header;
 
-    object_info = NULL;
+    free_header = NULL;
     if (gPHIL_disabled) {
         return 0;
     }
+    PHILVerify();
     if (gPHIL_munging_objects && !gPHIL_object_added) {
+#ifdef REC2_CHEAT
+        PDFatalError("Queued PHIL actions are not currently supported");
+#endif
         gPhil_queued_objects.objects[gPHIL_count_queued_objects].collision_info = pObject;
         gPhil_queued_objects.objects[gPHIL_count_queued_objects].field_0x8 = 1;
         gPhil_queued_objects.objects[gPHIL_count_queued_objects].flags = 0;
         pObject->field_0x240 = &gPhil_queued_objects.objects[gPHIL_count_queued_objects];
         pObject->field_0x239 = 2;
-        gPHIL_count_queued_objects += 1;
+        gPHIL_count_queued_objects++;
+        PHILVerify();
         return 0;
     }
     for (i = 0; i < (int)REC2_ASIZE(gPhil_queued_objects.headers); i++) {
-        tPHIL_queued_header* current_object_info = &gPhil_queued_objects.headers[i];
-
-        if (current_object_info->collision_info == NULL) {
-            if (object_info == NULL) {
-                object_info = current_object_info;
+        if (gPhil_queued_objects.headers[i].collision_info == NULL) {
+            if (free_header == NULL) {
+                free_header = &gPhil_queued_objects.headers[i];
             }
-        } else if (pObject == current_object_info->collision_info) {
+        } else if (pObject == gPhil_queued_objects.headers[i].collision_info) {
+            PHILVerify();
             return 2;
         }
     }
-    if (object_info != NULL) {
-        memset(object_info, 0, sizeof(*object_info));
-        object_info->collision_info = pObject;
-        object_info->field_0x8 = 1;
-        pObject->field_0x240 = object_info;
+    if (free_header != NULL) {
+        memset(free_header, 0, sizeof(*free_header));
+        free_header->collision_info = pObject;
+        free_header->field_0x8 = 1;
         pObject->flags |= 0x20;
+        pObject->field_0x240 = free_header;
         pObject->field_0x239 = 1;
-        gPHIL_count_list_collision_infos += 1;
+        gPHIL_count_list_collision_infos++;
         if (gPHIL_list_collision_infos != NULL) {
             pObject->next = gPHIL_list_collision_infos->next;
             gPHIL_list_collision_infos->next = pObject;
@@ -553,12 +559,12 @@ int C2_HOOK_FASTCALL PHILAddObject(tPhysics_object* pObject) {
         if (gCrush_deferred) {
             PrepareObject(pObject, &gPHIL_list_collision_infos);
         }
+        PHILVerify();
         return 0;
-    } else {
-        return 1;
     }
+    PHILVerify();
+    return 1;
 }
-
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
@@ -1485,6 +1491,9 @@ static void C2_HOOK_FASTCALL MakeObjectDoSomethingStatic(tPhysics_object* pObjec
     }
 }
 
+#ifdef REC2_MATCHING
+#pragma auto_inline(off)
+#endif
 // FUNCTION: CARMA2_HW 0x004b9770
 void C2_HOOK_FASTCALL PrepareObject(tPhysics_object* pObject, tPhysics_object** pList) {
     tPhysics_object** pReduced;
@@ -1501,6 +1510,9 @@ void C2_HOOK_FASTCALL PrepareObject(tPhysics_object* pObject, tPhysics_object** 
         *pReduced = pObject;
     }
 }
+#ifdef REC2_MATCHING
+#pragma auto_inline(on)
+#endif
 
 // GLOBAL: CARMA2_HW 0x00692dcc
 int gPrepared_objects;

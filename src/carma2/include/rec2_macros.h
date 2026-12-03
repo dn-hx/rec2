@@ -24,6 +24,7 @@
 #define V11MODEL(model) (((v11model*)model->prepared))
 
 #define WORLD_SCALE 6.9f
+#define WORLD_SCALE_D 6.9
 
 #define GROOVE_FUNK_MAX_PER_CAR 36
 #define REC2_PI 3.141592653589793
@@ -43,6 +44,11 @@
         (V)->v[0] = 0.5f * ((V1)->v[0] + (V2)->v[0]); \
         (V)->v[1] = 0.5f * ((V1)->v[1] + (V2)->v[1]); \
         (V)->v[2] = 0.5f * ((V1)->v[2] + (V2)->v[2]); \
+    } while (0)
+#define Vector3Div(V, V1, V2) do {             \
+        (V)->v[0] = (V1)->v[0] / (V2)->v[0];   \
+        (V)->v[1] = (V1)->v[1] / (V2)->v[1];   \
+        (V)->v[2] = (V1)->v[2] / (V2)->v[2];   \
     } while (0)
 #define Vector3DistanceSquared(V1, V2) \
     ((((V1)->v[0] - (V2)->v[0])) * (((V1)->v[0] - (V2)->v[0])) + (((V1)->v[1] - (V2)->v[1])) * (((V1)->v[1] - (V2)->v[1])) + (((V1)->v[2] - (V2)->v[2])) * (((V1)->v[2] - (V2)->v[2])))

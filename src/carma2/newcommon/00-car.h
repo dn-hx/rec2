@@ -108,7 +108,7 @@ extern void C2_HOOK_FASTCALL ControlCar5(tCar_spec* pCar, void* pUnused, br_scal
 
 extern void C2_HOOK_FASTCALL ControlCar1(tCar_spec* pCar, void* pUnused, br_scalar pDt);
 
-// SteeringSelfCentre
+extern int C2_HOOK_FASTCALL SteeringSelfCentre(tCar_spec* c, br_scalar dt, br_vector3* n);
 
 // NonCarSnapOff
 
@@ -122,12 +122,12 @@ extern void C2_HOOK_FASTCALL MakeLiftGoUp(tNon_car_spec* pNon_car);
 
 // NonCarCalcForce
 
-// DoBumpiness
+extern void C2_HOOK_FASTCALL DoBumpiness(tCar_spec* c, br_vector3* wheel_pos, br_vector3* norm, br_scalar* d, int n);
 
-// SmashFacesWithWheels
+extern void C2_HOOK_FASTCALL SmashFacesWithWheels(tCar_spec* c, tFace_ref** pFace_refs, br_scalar* pForces, br_vector3* pWheel_pos);
 
 extern void C2_HOOK_FASTCALL NewSkidding(tCar_spec* pCar, tFace_ref** faces, int pIndex);
-// NudgeObject
+extern void C2_HOOK_FASTCALL NudgeObject(tPhysics_object* pObject);
 
 extern void C2_HOOK_FASTCALL CalcForce(tCar_spec* pCar, br_scalar pDt);
 // DoRevs
@@ -135,7 +135,7 @@ extern void C2_HOOK_FASTCALL CalcForce(tCar_spec* pCar, br_scalar pDt);
 // ScrapeNoise
 
 extern void C2_HOOK_FASTCALL SkidNoise(tCar_spec* pCar, int pSide, br_scalar pV, int pMaterial_index);
-// StopSkid
+extern void C2_HOOK_FASTCALL StopSkid(tCar_spec* pC);
 
 typedef struct tCollision_contact {
     float impulse;
@@ -166,17 +166,17 @@ extern void C2_HOOK_FASTCALL CrushAndDamageCar(tCar_spec* pCar1, br_vector3* pPo
 
 // ProcessJointForcesCallBack
 
-// MultiFindFloorInBoxM
+extern void C2_HOOK_FASTCALL MultiFindFloorInBoxM(int pNum_rays, br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d, tCar_spec* c, tFace_ref** pFace_refs, tPhysics_object** pObjects);
 
-// MultiRayCastOnObjects
+extern void C2_HOOK_FASTCALL MultiRayCastOnObjects(int pNum_rays, br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d, tCar_spec* c, tFace_ref** pFace_refs, tPhysics_object** pObjects);
 
-// MultiFindFloorInBoxBU
+extern void C2_HOOK_FASTCALL MultiFindFloorInBoxBU(int pNum_rays, br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d, tCar_spec* c, tFace_ref** pFace_refs);
 
 extern int C2_HOOK_FASTCALL ProcessJointForcesCallback(undefined4 param_1, undefined4 param_2, undefined4 param_3);
 
 extern void C2_HOOK_FASTCALL FindFace(br_vector3* pPosition, br_vector3* pDir, br_vector3* nor, br_scalar* t, br_material** material);
 
-// findfloor
+extern void C2_HOOK_FASTCALL findfloor(br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d);
 
 // FindFloorInBoxBU
 

@@ -15,6 +15,7 @@
 #include "22-replay.h"
 #include "27-powerup.h"
 #include "28-world3.h"
+#include "49-physics.h"
 #include "30-opponent.h"
 #include "32-spark.h"
 #include "33-depth.h"
@@ -233,22 +234,18 @@ void C2_HOOK_FASTCALL LoadInRegisteeDir(const char *pRoot, const char *pSubDir, 
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x0042a280
+// FUNCTION: CARMA2_SW 0x0042a310
+// FUNCTION: CARMA2_CHEAT 0x0042a410
 int C2_HOOK_FASTCALL LoadCrushDataFile(tCar_crush_buffer* pCar_crush_buffer, const char* pPath, tBrender_storage* pBrender_storage, tCar_crush_spec** pCar_crush_spec) {
     int i;
     int j;
     int k;
     FILE* f;
     char s[256];
+    int count;
     int version;
-    tCar_crush_spec* car_crush;
     int version_le_100;
-    tCar_crush_limit* pLimit;
-    int* pCount;
-    float f1;
-    float f2;
-    float f3;
-
-    C2_HOOK_BUG_ON(sizeof(tCar_crush_buffer) != 260);
+    tCar_crush_spec* car_crush;
 
     *pCar_crush_spec = NULL;
     pCar_crush_buffer->count_entries = 0;
@@ -256,72 +253,61 @@ int C2_HOOK_FASTCALL LoadCrushDataFile(tCar_crush_buffer* pCar_crush_buffer, con
     if (f == NULL) {
         return 1;
     }
-    /* VERSION %d */
     GetALineAndDontArgue(f, s);
     if (sscanf(s, "VERSION %d", &version) != 1) {
         FatalError(kFatalError_WrongCrushDataFileVersion_SDD, pPath, 0, 4);
     }
     if (version > 100) {
-        version -= 100;
         version_le_100 = 0;
+        version -= 100;
     } else {
         version_le_100 = 1;
     }
     if (version != 4) {
         FatalError(kFatalError_WrongCrushDataFileVersion_SDD, pPath, version, 4);
     }
-
-    C2_HOOK_BUG_ON(sizeof(tCar_crush_spec) != 0x57c);
     car_crush = BrMemAllocate(sizeof(tCar_crush_spec), kMem_crush_data);
     *pCar_crush_spec = car_crush;
-
-    /* Sub member: Master-crush data */
-    pLimit = &car_crush->limits.limits[0][0];
-    pCount = &car_crush->count_limits.counts[0][0];
     for (i = 0; i < 3; i++) {
         for (j = 0; j < 2; j++) {
-            /* [0] Number of 'X/Y/Z mins' entries.
-             * [1] Number of 'X/Y/Z maxs' entries. */
-            *pCount = GetAnInt(f);
-            if (*pCount != 0) {
-                if (*pCount > 2) {
-                    FatalError(kFatalError_TooManyCrushLimits);
-                }
-                for (k = 0; k < *pCount; k++) {
-                    pLimit->values[k] = GetAScalar(f);
-                }
+            car_crush->count_limits.counts[i][j] = GetAnInt(f);
+            if (car_crush->count_limits.counts[i][j] == 0) {
+                continue;
             }
-            pLimit++;
-            pCount++;
+            if (car_crush->count_limits.counts[i][j] > 2) {
+                FatalError(kFatalError_TooManyCrushLimits);
+            }
+            for (k = 0; k < car_crush->count_limits.counts[i][j]; k++) {
+                car_crush->limits.limits[i][j].values[k] = GetAScalar(f);
+            }
         }
     }
     car_crush->field_0x134 = 0;
     car_crush->field_0x144 = 0;
-    /* Bendability factor */
     car_crush->bendability_factor = GetAScalar(f);
-    /* Bend point Z min */
     car_crush->bend_z_min = GetAScalar(f);
-    /* Bend point Z max */
     car_crush->bend_z_max = GetAScalar(f);
     car_crush->field_0x270 = 0;
     car_crush->field_0x2b0 = 0;
     car_crush->field_0x4b8 = 0;
-    /* Snappability factor */
     car_crush->snappability_factor = GetAScalar(f);
-    /* Y split position */
     car_crush->split_y_pos = GetAScalar(f);
-    /* Driver position */
-    GetThreeFloats(f, &f1, &f2, &f3);
-    car_crush->driver_position.v[0] = f1;
-    car_crush->driver_position.v[1] = f2;
-    car_crush->driver_position.v[2] = f3;
+    {
+        float x;
+        float y;
+        float z;
+
+        GetThreeFloats(f, &x, &y, &z);
+        BrVector3Set(&car_crush->driver_position, x, y, z);
+    }
     car_crush->model_actor = BrActorAllocate(BR_ACTOR_MODEL, NULL);
     car_crush->actor = BrActorAllocate(BR_ACTOR_NONE, NULL);
     BrActorAdd(car_crush->actor, car_crush->model_actor);
     car_crush->actor->identifier = BrResStrDup(car_crush->actor, "Sx?!");
     (*pCar_crush_spec)->version_le_100 = version_le_100;
-    /* Number of 'Crush data' entries. */
-    pCar_crush_buffer->count_entries = (*pCar_crush_spec)->nb_entries = GetAnInt(f);
+    count = GetAnInt(f);
+    pCar_crush_buffer->count_entries = count;
+    (*pCar_crush_spec)->nb_entries = count;
     if (pCar_crush_buffer->count_entries != 0) {
         if (pCar_crush_buffer->count_entries > kMax_crush_datas) {
             FatalError(kFatalError_TooManyCrushDatas);
@@ -335,7 +321,6 @@ int C2_HOOK_FASTCALL LoadCrushDataFile(tCar_crush_buffer* pCar_crush_buffer, con
     PFfclose(f);
     return 0;
 }
-
 
 // FUNCTION: CARMA2_HW 0x0042a550
 void C2_HOOK_FASTCALL ReadCrushData(FILE* pF, tCar_crush_buffer_entry* pCar_crush_buffer_entry, tBrender_storage* pBrender_storage) {
@@ -2045,7 +2030,98 @@ void C2_HOOK_FASTCALL GetDamageProgram(FILE* pF, tCar_spec* pCar_spec, tImpact_l
 
 // ReadPartHeader
 
-// ReadMechanicsShapes
+#define AllocateShapeBox AllocateBoxCollisionShape
+#define AllocateShapeWireFrame AllocateWireFrameCollisionShape
+// FUNCTION: CARMA2_HW 0x00488b00
+// FUNCTION: CARMA2_SW 0x00485d40
+// FUNCTION: CARMA2_CHEAT 0x00488ee0
+void C2_HOOK_FASTCALL ReadMechanicsShapes(tPhysics_shape** pShapes, FILE* pF) {
+    int i;
+    int j;
+    int count;
+    int count_points;
+    int count_lines;
+    int index1;
+    int index2;
+    tPhysics_shape* shape;
+    br_vector3* p;
+    tPolyhedron_edge_indexes* line;
+    float min_x;
+    float min_y;
+    float min_z;
+    float max_x;
+    float max_y;
+    float max_z;
+    float point_x;
+    float point_y;
+    float point_z;
+    float centre_x;
+    float centre_y;
+    float centre_z;
+    float wire_x;
+    float wire_y;
+    float wire_z;
+    char s[256];
+    br_vector3 points[64];
+
+    count = GetAnInt(pF);
+    for (i = 0; i < count; i++) {
+        GetAString(pF, s);
+        if (DRStricmp(s, "box") == 0) {
+            shape = (tPhysics_shape*)AllocateShapeBox(kMem_collision_shape);
+            GetThreeFloats(pF, &min_x, &min_y, &min_z);
+            BrVector3Set(&shape->box.common.bb.min, min_x, min_y, min_z);
+            GetThreeFloats(pF, &max_x, &max_y, &max_z);
+            BrVector3Set(&shape->box.common.bb.max, max_x, max_y, max_z);
+        } else if (DRStricmp(s, "polyhedron") == 0) {
+            count_points = GetAnInt(pF);
+            if (count_points > 32) {
+                sprintf(s, "Ow! Physics shape is mad (having %d points is silly)", count_points);
+                PDFatalError(s);
+            }
+            shape = (tPhysics_shape*)AllocateShapePolyhedron(count_points, kMem_collision_shape);
+            shape->polyhedron.polyhedron.count_points = count_points;
+            p = shape->polyhedron.polyhedron.points;
+            for (j = 0; j < count_points; j++) {
+                GetThreeFloats(pF, &point_x, &point_y, &point_z);
+                BrVector3Set(&p[j], point_x, point_y, point_z);
+            }
+        } else if (DRStricmp(s, "sphere") == 0) {
+            shape = (tPhysics_shape*)AllocateShapeSphere(kMem_collision_shape);
+            shape->sphere.sphere.radius = GetAScalar(pF);
+            GetThreeFloats(pF, &centre_x, &centre_y, &centre_z);
+            BrVector3Set(&shape->sphere.sphere.center, centre_x, centre_y, centre_z);
+        } else if (DRStricmp(s, "wire") == 0) {
+            count_points = GetAnInt(pF);
+            if (count_points > (int)REC2_ASIZE(points)) {
+                FatalError(kFatalError_TooManyExtraPointsForCarIndex_S, " Too many points in wire frame shape ");
+            }
+            for (j = 0; j < count_points; j++) {
+                GetThreeFloats(pF, &wire_x, &wire_y, &wire_z);
+                BrVector3Set(&points[j], wire_x, wire_y, wire_z);
+            }
+            count_lines = GetAnInt(pF);
+            shape = (tPhysics_shape*)AllocateShapeWireFrame(count_points, count_lines, kMem_collision_shape);
+            p = shape->wireframe.wireframe.points;
+            for (j = 0; j < count_points; j++) {
+                BrVector3Copy(&p[j], &points[j]);
+            }
+            line = shape->wireframe.wireframe.lines;
+            for (j = 0; j < count_lines; j++) {
+                GetPairOfInts(pF, &index1, &index2);
+                line[j].index1 = index1;
+                line[j].index2 = index2;
+            }
+        } else {
+            FatalError(kFatalError_ShapeDataIsWrong);
+        }
+        FillInShape(shape);
+        *pShapes = shape;
+        pShapes = &shape->common.next;
+    }
+}
+#undef AllocateShapeBox
+#undef AllocateShapeWireFrame
 
 // NewReadMechanicsData
 

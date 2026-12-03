@@ -61,6 +61,9 @@ extern void C2_HOOK_FASTCALL PHILDisable(void);
 
 extern int C2_HOOK_FASTCALL PHILAddObject(tPhysics_object* pObject);
 
+/* the original calls a verification routine here that does nothing in the retail builds */
+#define PHILVerify() do {} while (0)
+
 extern int C2_HOOK_FASTCALL PHILRemoveObject(tPhysics_object* pObject);
 
 extern tPhysics_object* C2_HOOK_FASTCALL PHILGetFirstObject(void);

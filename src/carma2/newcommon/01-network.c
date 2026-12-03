@@ -569,14 +569,14 @@ void C2_HOOK_FASTCALL NetPlayersChanged(int pPlayer_count, tNet_game_player_info
                         if (other_car->last_person_we_hit == car) {
                             other_car->last_person_we_hit = NULL;
                         }
-                        if (other_car->field_0xc8 == (undefined*)car) {
+                        if (other_car->field_0xc8 == car) {
                             other_car->field_0xc8 = NULL;
                         }
                         if (other_car->last_hit_by == car) {
                             other_car->last_hit_by = NULL;
                         }
-                        if (other_car->field_0x13f0 == (undefined*)car) {
-                            other_car->field_0x13f0 = NULL;
+                        if (other_car->last_culprit == car) {
+                            other_car->last_culprit = NULL;
                         }
                     }
                 }

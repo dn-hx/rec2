@@ -2309,6 +2309,7 @@ typedef enum tDriver {
     eDriver_detached_bit = 2,
     eDriver_split_car = 3,
     eDriver_4 = 4,
+    eDriver_5 = 5,
     eDriver_oppo = 6,
     eDriver_net_human = 7,
     eDriver_local_human = 8
@@ -2394,7 +2395,7 @@ typedef struct tCar_spec {
     undefined field_0x90[28];
     tU16 fire_vertex[12];
     float dt;
-    undefined* field_0xc8;
+    struct tCar_spec* field_0xc8; /* car that owns this detached bit/split half */
     char name[32];
     char driver_name[32];
     char grid_icon_names[3][14];
@@ -2550,7 +2551,7 @@ typedef struct tCar_spec {
     br_vector3 mu;
     float traction_multiplier;
     float downforce_to_weight;
-    int field_0x12a8;
+    int down_force_flag;
     float initial_brake;
     float brake_increase;
     float friction_slipping_reduction;
@@ -2571,7 +2572,7 @@ typedef struct tCar_spec {
     float damage_magnitude_accumulator;
     float revs;
     float target_revs;
-    undefined field_0x1348[12];
+    br_vector3 road_normal;
     float max_force_front;
     float max_force_rear;
     int gear;
@@ -2588,11 +2589,11 @@ typedef struct tCar_spec {
     br_vector3 vel;
     float field_0x13d8; /* impact direction x, set in DamageSystems */
     float field_0x13dc; /* impact direction y */
-    float field_0x13e0; /* impact direction z (read by DoCrashEarnings) */
+    float last_col_prop_z;
     int time_last_hit;
     int time_last_victim;
     tCar_spec* last_hit_by;
-    undefined* field_0x13f0;
+    struct tCar_spec* last_culprit;
     int no_of_processes_recording_my_trail;
     tPursuee_trail my_trail;
     unsigned int grudge_raised_recently : 1;   // @0x13c  // 0x1
@@ -2643,7 +2644,7 @@ typedef struct tCar_spec {
     tCarCockpitMaterial window_materials[5];
     tU16 old_material_count;
     tU16 new_material_count;
-    undefined4 field_0x195c;
+    tPhysics_object* field_0x195c; /* object under the car (a pointer: undefined4 truncates it on 64-bit) */
     br_pixelmap* field_0x1960;
 } tCar_spec;
 
@@ -3245,19 +3246,23 @@ typedef struct {
 } tSlick_spec;
 
 typedef struct {
+    float min_speed;
+    float max_speed;
+    float impactee_velocity_factor;
+    float random_velocity_max;
+    float random_up_velocity_max;
+    float random_normal_velocity_max;
+    float random_spin_rate_max;
+} tMovement_spec;
+
+typedef struct {
     tS16 field_0x0;
     tS16 field_0x2;
     int field_0x4;
     tS8 field_0x8;
     undefined field_0x9[3];
     br_bounds3 bounds;
-    float field_0x24;
-    float field_0x28;
-    float field_0x2c;
-    float field_0x30;
-    float field_0x34;
-    float field_0x38;
-    float field_0x3c;
+    tMovement_spec speed_info;
 } tNon_car_cuboid_activation;
 
 typedef struct {
@@ -3342,10 +3347,7 @@ typedef struct {
 } tSmashable_item_spec_shrapnel;
 
 typedef struct {
-    char undefined_0x0[4];
-    int count_sounds;
-    int sounds[3];
-    undefined field_0x18[44];
+    char name[64];
     undefined4 field_0x40;
     tSmashable_item_spec_trigger trigger;
     int count_levels;
@@ -3364,15 +3366,15 @@ typedef struct {
 } tSmashable_item_spec_texture_change;
 
 typedef struct {
-    int chance_fire;
-    int model_1_int;
-    int model_2_int;
-    int model_3_int;
-} tSmokeFireChance;
+    int probability_fire;
+    int count_fire_columns;
+    int min_smokiness;
+    int max_smokiness;
+} tSmoke_fire_chance;
 
 typedef struct {
     br_model* model;
-    tSmokeFireChance smoke_fire_chance;
+    tSmoke_fire_chance smoke_fire_chance;
 } tSmashReplace;
 
 typedef struct tSmashable_item_spec {
@@ -3715,24 +3717,7 @@ typedef struct tSmashable_level {
     br_pixelmap * pixelmaps[3];
     int count_pixelmaps;
     float trigger_threshold;
-    int count_sounds;
-    int sounds[3];
-    int count_shrapnels;
-    tShrapnel_spec shrapnels[6];
-    tExplosion_animation animation;
-    tSlick_spec slick;
-    int count_noncar_activations;
-    tNoncar_activation* noncar_activations;
-    tShrapnel_side_effects side_effects;
-    int field_0x280;
-    int extension_flags;
-    int room_turn_on_code;
-    tAward_info award;
-    undefined field_0x2a0[4];
-    tU8 count_runtime_variable_changes;
-    undefined field_0x2a5;
-    tSmash_run_time_variable_change runtime_variable_changes[1]; /* FIXME: unknown size */
-    undefined field_0x2aa[18];
+    tConnotations connotations;
     int flags;
     tSmashable_texture_level_collision_type collision_type;
 } tSmashable_level;
@@ -5189,6 +5174,7 @@ typedef struct {
 
 typedef enum {
     eNet_message_chunk_type_netsynch = 0xe,
+    eNet_message_chunk_type_wasted = 0x19,
     eNet_message_chunk_type_car_crush = 0x20,
     eNet_message_chunk_type_toggle_doors = 0x2c,
 } tNet_message_chunk_type;
@@ -5333,9 +5319,17 @@ typedef struct {
 /* tNet_message_chunk_non_car_position lives in 04-netgame.h (only that TU uses
    it; the TU-local REC2_NO_NET_MESSAGE_TYPEDEFS guards must not hide it). */
 
+typedef struct {
+    tNet_message_chunk_header header;
+    undefined field_0x2[2];
+    tPlayer_ID victim;
+    tPlayer_ID culprit;
+} tNet_message_chunk_wasted;
+
 typedef union {
     tNet_message_chunk_raw raw;
     tNet_message_chunk_scores scores; /* type = 0x18 */
+    tNet_message_chunk_wasted wasted; /* type = 0x19 */
     tNet_message_chunk_oil_spill oil_spill; /* type = 0x1f*/
     tNet_message_car_crush car_crush; /* type = 0x20 */
     tNet_message_chunk_toggle_doors toggle_doors; /* type = 0x2c */

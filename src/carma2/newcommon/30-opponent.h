@@ -165,7 +165,7 @@ extern void C2_HOOK_FASTCALL TwoCarsHitEachOther(tCar_spec* pA_car, tCar_spec* p
 
 extern void C2_HOOK_FASTCALL RecordOpponentTwattageOccurrence(tCar_spec* pTwatter, tCar_spec* pTwattee);
 
-// GetOpponentMood
+extern tOpponent_Status C2_HOOK_FASTCALL GetOpponentMood(tCar_spec* pCar_spec);
 
 
 extern void C2_HOOK_FASTCALL RebuildActiveCarList(void);

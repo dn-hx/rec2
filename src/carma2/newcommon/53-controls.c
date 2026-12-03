@@ -652,62 +652,78 @@ void C2_HOOK_FASTCALL SetRecovery(void) {
 
 // ExplodeCar
 
-/* based on the original disassembly (as reference) */
+static inline void C2_HOOK_FASTCALL RecoverCar(void) {
+
+    if (gNet_mode == eNet_mode_none || gPalette_fade_time == 0) {
+        gRecover_car = 1;
+    }
+    gProgram_state.current_car.time_to_recover = 0;
+}
+
+static inline void C2_HOOK_FASTCALL ExplodeCar(tCar_spec* pCar) {
+    br_vector3 tv;
+    br_vector3 v;
+    br_vector3 pos;
+
+    pCar->collision_info->field_0x49c = 0;
+    BrVector3Copy(&tv, &pCar->collision_info->cmpos);
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+#pragma warning(push)
+#pragma warning(disable : 4244) // '=' : conversion from 'double ' to 'br_scalar ', possible loss of data
+#endif
+    BrVector3Scale(&v, &pCar->collision_info->v, 6.9);
+    tv.v[2] = (pCar->collision_info->bb2.max.v[2] - pCar->collision_info->bb2.min.v[2]) * 0.3 + pCar->collision_info->bb2.min.v[2];
+    BrMatrix34ApplyP(&pos, &tv, &pCar->car_master_actor->t.t.mat);
+    CreatePuffOfSmoke(&pos, &v, 1.0f, 1.0f, 7);
+    tv.v[2] = (pCar->collision_info->bb2.max.v[2] - pCar->collision_info->bb2.min.v[2]) * 0.7 + pCar->collision_info->bb2.min.v[2];
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+#pragma warning(pop)
+#endif
+    BrMatrix34ApplyP(&pos, &tv, &pCar->car_master_actor->t.t.mat);
+    CreatePuffOfSmoke(&pos, &v, 1.0f, 1.0f, 7);
+    if (pCar->car_crush_spec->field_0x4b8) {
+        WeldCar(pCar);
+    }
+    DisableCar(pCar);
+}
+
 // FUNCTION: CARMA2_HW 0x00442500
+// FUNCTION: CARMA2_SW 0x004425e0
+// FUNCTION: CARMA2_CHEAT 0x00442620
 void C2_HOOK_FASTCALL CheckRecoveryOfCars(tU32 pEndFrameTime) {
     extern int gToo_late;
     extern int gCancel_recover;
+    int i;
+    int time;
+    int index;
+    char str[256];
 
     if (gProgram_state.current_car.time_to_recover != 0) {
         if (gProgram_state.current_car.knackered) {
             gProgram_state.current_car.time_to_recover = 0;
         } else {
-            int time;
-            char str[256];
-
             time = (gProgram_state.current_car.time_to_recover - pEndFrameTime + 1000) / 1000;
-            sprintf(str, "%s %d %s", GetMiscString(eMiscString_recovery_in), time, GetMiscString(time > 1 ? eMiscString_seconds : eMiscString_second));
+            index = eMiscString_seconds;
+            if (time <= 1) {
+                index = eMiscString_second;
+            }
+            sprintf(str, "%s %d %s", GetMiscString(eMiscString_recovery_in), time, GetMiscString(index));
             if (!gToo_late && gCancel_recover) {
                 NewTextHeadupSlot2(4, 0, 2000, -4, str, 0);
             }
             if (gProgram_state.current_car.time_to_recover <= pEndFrameTime) {
-                if (gNet_mode == eNet_mode_none || gPalette_fade_time == 0) {
-                    gRecover_car = 1;
-                }
-                gProgram_state.current_car.time_to_recover = 0;
+                RecoverCar();
             }
         }
     }
     if (gNet_mode != eNet_mode_none) {
-        int i;
-
         for (i = 0; i < gNumber_of_net_players; i++) {
-            tCar_spec* car;
-            br_vector3 pos;
-            br_vector3 vel;
-            br_vector3 coll_pos;
-
             if (i != gThis_net_player_index && gNet_players[i].car->time_to_recover != 0 && gNet_players[i].car->time_to_recover <= pEndFrameTime) {
                 gNet_players[i].player_status = ePlayer_status_recovering;
                 gNet_players[i].car->collision_info->field_0x261 = 0xff;
                 gNet_players[i].car->collision_info->message_time = pEndFrameTime;
-                gNet_players[i].car->collision_info->field_0x49c = 0;
-                car = gNet_players[i].car;
-                pos = car->collision_info->cmpos;
-                vel.v[0] = car->collision_info->v.v[0] * 6.9;
-                vel.v[1] = car->collision_info->v.v[1] * 6.9;
-                vel.v[2] = car->collision_info->v.v[2] * 6.9;
-                pos.v[2] = car->collision_info->bb2.min.v[2] - (car->collision_info->bb2.max.v[2] - car->collision_info->bb2.min.v[2]) * -0.3;
-                BrMatrix34ApplyP(&coll_pos, &pos, &car->car_master_actor->t.t.mat);
-                CreatePuffOfSmoke(&coll_pos, &vel, 1.f, 1.f, 7);
-                pos.v[2] = car->collision_info->bb2.min.v[2] - (car->collision_info->bb2.max.v[2] - car->collision_info->bb2.min.v[2]) * -0.7;
-                BrMatrix34ApplyP(&coll_pos, &pos, &car->car_master_actor->t.t.mat);
-                CreatePuffOfSmoke(&coll_pos, &vel, 1.f, 1.f, 7);
-                if (car->car_crush_spec->field_0x4b8 != 0) {
-                    WeldCar(car);
-                }
-                DisableCar(car);
-                car->time_to_recover = 0;
+                ExplodeCar(gNet_players[i].car);
+                gNet_players[i].car->time_to_recover = 0;
             }
         }
     }

@@ -153,7 +153,7 @@ extern void C2_HOOK_FASTCALL MoveJointedObject(tPhysics_object* pObject, float p
 // MatricesAreIdentical
 
 extern void C2_HOOK_FASTCALL InternalPrepareObject(tPhysics_object* pObject);
-// PrepareObject
+extern void C2_HOOK_FASTCALL PrepareObject(tPhysics_object* pObject, tPhysics_object** pList);
 
 // PrepareForCollisions
 

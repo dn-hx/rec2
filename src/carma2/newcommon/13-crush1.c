@@ -141,6 +141,9 @@ tPhysics_shape* gGonad_sphere_collision_shape;
 // GLOBAL: CARMA2_HW 0x00589a2c
 br_scalar gFLOAT_00589a2c = 0.5f;
 
+extern int gCount_net_crush_detach_list;
+extern int gCount_net_crush_semi_detach_bit_list;
+
 // GLOBAL: CARMA2_HW 0x00589a40
 br_scalar gCrushZero = 0.0f;
 
@@ -2607,98 +2610,86 @@ extern void C2_HOOK_FASTCALL SetCrush(tCar_crush* pCrush, int pCount_vectors, br
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
-// PARTIAL 49.06%: QueueCarCrush - body complete (crush force accumulation); remaining diff:
-// force components spilled through integer registers instead of fld, x87 scheduling.
 // FUNCTION: CARMA2_HW 0x0042d400
-void C2_HOOK_FASTCALL QueueCarCrush(tCar_spec* pCar, int pChain_count, br_vector3* pChain, br_vector3* pForce, tU32 pTick) {
-    int point_count;
-    int unique_count;
-    int point_i;
-    int list_i;
-    int crush_i;
+// FUNCTION: CARMA2_SW 0x0042d470
+// FUNCTION: CARMA2_CHEAT 0x0042d5a0
+void C2_HOOK_FASTCALL QueueCarCrush(tCar_spec* pCar_spec, int pCount_points, const br_vector3* pPoints, const br_vector3* pForce, tU32 pValue) {
+    br_vector3 points[4];
+    br_vector3 centre;
+    br_vector3 direction;
+    float force;
+    float magnitude;
+    float smallest_force;
+    int count;
     int i;
-    int is_unique;
-    float force_length;
-    float force_magnitude;
-    float scale;
-    br_vector3 unique_points[4];
-    br_vector3 average;
-    br_vector3 scaled_force;
+    int j;
+    int list_index;
+    int smallest_index;
 
-    if (pCar->car_crush_spec == NULL || pCar->invulnerable_no_crushage != 0 || pCar->car_crush_spec->field_0x4b8 != 0) {
+    if (pCar_spec->car_crush_spec == NULL || pCar_spec->invulnerable_no_crushage || pCar_spec->car_crush_spec->field_0x4b8) {
         return;
     }
-    force_length = (float)sqrt((double)(pForce->v[0] * pForce->v[0] + pForce->v[2] * pForce->v[2] + pForce->v[1] * pForce->v[1]));
-    force_magnitude = pCar->softness_factor * force_length;
-    if (!(force_magnitude > gMin_crush_force)) {
+    magnitude = (float)sqrt(BrVector3LengthSquared(pForce));
+    force = magnitude * pCar_spec->softness_factor;
+    if (force <= gMin_crush_force) {
         return;
     }
-    if (force_magnitude > 10.0f) {
-        force_magnitude = 10.0f;
+    if (force > 10.0f) {
+        force = 10.0f;
     }
-    scale = (float)(1.0 / force_length);
-    scaled_force.v[0] = pForce->v[0] * scale;
-    scaled_force.v[1] = pForce->v[1] * scale;
-    scaled_force.v[2] = pForce->v[2] * scale;
-    unique_count = 1;
-    unique_points[0] = pChain[0];
-    average = pChain[0];
-    point_count = pChain_count;
-    if (point_count > 4) {
-        point_count = 4;
+    magnitude = (br_scalar)(1.0 / magnitude);
+    BrVector3Scale(&direction, pForce, magnitude);
+    BrVector3Copy(&centre, &pPoints[0]);
+    BrVector3Copy(&points[0], &pPoints[0]);
+    count = 1;
+    if (pCount_points > (int)REC2_ASIZE(points)) {
+        pCount_points = REC2_ASIZE(points);
     }
-    for (point_i = 1; point_i < point_count; point_i++) {
-        is_unique = 1;
-        for (i = 0; i < unique_count; i++) {
-            if (fabs((double)pChain[point_i].v[0] - (double)unique_points[i].v[0]) < 0.005
-                    && fabs((double)pChain[point_i].v[1] - (double)unique_points[i].v[1]) < 0.005
-                    && fabs((double)pChain[point_i].v[2] - (double)unique_points[i].v[2]) < 0.005) {
-                is_unique = 0;
+    for (i = 1; i < pCount_points; i++) {
+        tU8 unique;
+
+        unique = 1;
+        for (j = 0; j < count; j++) {
+            if (fabs(pPoints[i].v[0] - points[j].v[0]) < 0.005
+                    && fabs(pPoints[i].v[1] - points[j].v[1]) < 0.005
+                    && fabs(pPoints[i].v[2] - points[j].v[2]) < 0.005) {
+                unique = 0;
                 break;
             }
         }
-        if (is_unique) {
-            unique_points[unique_count] = pChain[point_i];
-            average.v[0] += pChain[point_i].v[0];
-            average.v[1] += pChain[point_i].v[1];
-            average.v[2] += pChain[point_i].v[2];
-            unique_count++;
+        if (unique) {
+            BrVector3Copy(&points[count], &pPoints[i]);
+            count++;
+            BrVector3Accumulate(&centre, &pPoints[i]);
         }
     }
-    average.v[0] /= (float)unique_count;
-    average.v[1] /= (float)unique_count;
-    average.v[2] /= (float)unique_count;
-    for (list_i = 0; list_i < 8; list_i++) {
-        if (gCrush_lists[list_i].car_spec == pCar || gCrush_lists[list_i].car_spec == NULL) {
-            break;
-        }
+    BrVector3Set(&centre, centre.v[0] / (float)count, centre.v[1] / (float)count, centre.v[2] / (float)count);
+    for (list_index = 0; gCrush_lists[list_index].car_spec != NULL
+            && gCrush_lists[list_index].car_spec != pCar_spec
+            && list_index < (int)REC2_ASIZE(gCrush_lists); list_index++) {
     }
-    if (list_i >= 8) {
-        return;
-    }
-    if (gCrush_lists[list_i].car_spec == NULL) {
-        gCrush_lists[list_i].car_spec = pCar;
-        gCrush_lists[list_i].count = 1;
-        crush_i = 0;
-    } else if (gCrush_lists[list_i].count < 4) {
-        crush_i = gCrush_lists[list_i].count;
-        gCrush_lists[list_i].count++;
-    } else {
-        float weakest_force;
-
-        weakest_force = gCrush_lists[list_i].items[0].field_0x40;
-        crush_i = 0;
-        for (i = 1; i < gCrush_lists[list_i].count; i++) {
-            if (gCrush_lists[list_i].items[i].field_0x40 < weakest_force) {
-                weakest_force = gCrush_lists[list_i].items[i].field_0x40;
-                crush_i = i;
+    if (gCrush_lists[list_index].car_spec != NULL) {
+        if (gCrush_lists[list_index].count < (int)REC2_ASIZE(gCrush_lists[list_index].items)) {
+            SetCrush(&gCrush_lists[list_index].items[gCrush_lists[list_index].count], count, points, &centre, &direction, force, pValue);
+            gCrush_lists[list_index].count++;
+        } else {
+            smallest_force = gCrush_lists[list_index].items[0].field_0x40;
+            smallest_index = 0;
+            for (i = 1; i < gCrush_lists[list_index].count; i++) {
+                if (gCrush_lists[list_index].items[i].field_0x40 < smallest_force) {
+                    smallest_force = gCrush_lists[list_index].items[i].field_0x40;
+                    smallest_index = i;
+                }
+            }
+            if (smallest_force < force) {
+                SetCrush(&gCrush_lists[list_index].items[smallest_index], count, points, &centre, &direction, force, pValue);
             }
         }
-        if (!(weakest_force < force_magnitude)) {
-            return;
-        }
+    } else if (list_index < (int)REC2_ASIZE(gCrush_lists)) {
+        gCrush_lists[list_index].car_spec = pCar_spec;
+        gCrush_lists[list_index].count = 1;
+        SetCrush(&gCrush_lists[list_index].items[0], count, points, &centre, &direction, force, pValue);
     }
-    SetCrush(&gCrush_lists[list_i].items[crush_i], unique_count, unique_points, &average, &scaled_force, force_magnitude, pTick);
 }
 
 #ifdef REC2_MATCHING
@@ -7073,80 +7064,69 @@ void C2_HOOK_FASTCALL ExpandCrush(tCar_crush* pDest, const tCompressed_car_crush
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x00436ad0
+// FUNCTION: CARMA2_SW 0x00436b00
+// FUNCTION: CARMA2_CHEAT 0x00436cd0
 void C2_HOOK_FASTCALL DoDetaching(void) {
-    extern int gCount_net_crush_detach_list;
-    extern int gCount_net_crush_semi_detach_bit_list;
-    extern tCrush_net_detach_list_item gNet_crush_detach_list[8];
-    extern tCrush_net_semi_detach_bit_list_item gNet_crush_semi_detach_bit_list[8];
+    int i;
+    int j;
+    int new_count;
+    int keep;
+    int synced;
 
-    if (gNet_mode == eNet_mode_none || gNet_mode == eNet_mode_host) {
-        int new_count_crush_detach_list;
-        int i;
-        tCrush_detach_list_item* dest;
-
-        new_count_crush_detach_list = 0;
-        dest = gCrush_detach_list;
-        for (i = 0; i < gCount_crush_detach_list; i++) {
-            tCrush_detach_list_item* detach_list_item;
-            int keep;
-            int synced;
-
-            detach_list_item = &gCrush_detach_list[i];
-            keep = 1;
-            synced = 0;
-            if (detach_list_item->time <= gPHIL_last_physics_tick) {
-                keep = 0;
-
-                if (!((detach_list_item->car->car_crush_spec->field_0x144
-                            && BitIsInBentPartOfCar(detach_list_item->actor,
-                                   detach_list_item->car->car_crush_spec->field_0x174,
-                                   detach_list_item->car->car_crush_spec->field_0x180))
-                        || detach_list_item->car->car_crush_spec->field_0x4b8)) {
-
-                    if (gNet_mode == eNet_mode_none) {
-                        if (detach_list_item->field_0x10) {
-
-                            DetachBit(detach_list_item->car, detach_list_item->actor, NULL);
-                        } else {
-                            SemiDetachBit(detach_list_item->car, detach_list_item->actor, detach_list_item->field_0x8, &keep, NULL, NULL, NULL, NULL);
-                        }
-                    } else {
-                        if (detach_list_item->field_0x10) {
-                            int j;
-
-                            for (j = 0; j < gCount_net_crush_detach_list; j++) {
-                                if (gNet_crush_detach_list[j].actor == detach_list_item->actor) {
-                                    synced = 1;
-                                    break;
-                                }
-                            }
-                            if (!synced) {
-                                SendDetachBit(detach_list_item->car, detach_list_item->actor);
-                            }
-                        } else {
-                            int j;
-
-                            for (j = 0; j < gCount_net_crush_semi_detach_bit_list; j++) {
-                                if (gNet_crush_semi_detach_bit_list[j].actor == detach_list_item->actor) {
-                                    synced = 1;
-                                    break;
-                                }
-                            }
-                            if (!synced) {
-                                SendSemiDetachBit(detach_list_item->car, detach_list_item->actor, detach_list_item->field_0x8, NULL);
-                            }
+    if (gNet_mode != eNet_mode_none && gNet_mode != eNet_mode_host) {
+        return;
+    }
+    for (i = 0, new_count = 0; i < gCount_crush_detach_list; i++) {
+        keep = 1;
+        if (gCrush_detach_list[i].time <= gPHIL_last_physics_tick) {
+            keep = 0;
+            if (gCrush_detach_list[i].car->car_crush_spec->field_0x144
+                && BitIsInBentPartOfCar(gCrush_detach_list[i].actor,
+                    gCrush_detach_list[i].car->car_crush_spec->field_0x174,
+                    gCrush_detach_list[i].car->car_crush_spec->field_0x180)) {
+                continue;
+            }
+            if (gCrush_detach_list[i].car->car_crush_spec->field_0x4b8) {
+                continue;
+            }
+            if (gNet_mode != eNet_mode_none) {
+                if (gCrush_detach_list[i].field_0x10) {
+                    synced = 0;
+                    for (j = 0; j < gCount_net_crush_detach_list; j++) {
+                        if (gNet_crush_detach_list[j].actor == gCrush_detach_list[i].actor) {
+                            synced = 1;
+                            break;
                         }
                     }
+                    if (!synced) {
+                        SendDetachBit(gCrush_detach_list[i].car, gCrush_detach_list[i].actor);
+                    }
+                } else {
+                    synced = 0;
+                    for (j = 0; j < gCount_net_crush_semi_detach_bit_list; j++) {
+                        if (gNet_crush_semi_detach_bit_list[j].actor == gCrush_detach_list[i].actor) {
+                            synced = 1;
+                            break;
+                        }
+                    }
+                    if (!synced) {
+                        SendSemiDetachBit(gCrush_detach_list[i].car, gCrush_detach_list[i].actor, gCrush_detach_list[i].field_0x8, NULL);
+                    }
                 }
-            }
-            if (keep && i != new_count_crush_detach_list) {
-                *dest = *detach_list_item;
-                dest++;
-                new_count_crush_detach_list += 1;
+            } else if (gCrush_detach_list[i].field_0x10) {
+                DetachBit(gCrush_detach_list[i].car, gCrush_detach_list[i].actor, NULL);
+            } else {
+                SemiDetachBit(gCrush_detach_list[i].car, gCrush_detach_list[i].actor, gCrush_detach_list[i].field_0x8, &keep, NULL, NULL, NULL, NULL);
             }
         }
-        gCount_crush_detach_list = new_count_crush_detach_list;
+        if (keep) {
+            if (new_count != i) {
+                gCrush_detach_list[new_count] = gCrush_detach_list[i];
+            }
+            new_count++;
+        }
     }
+    gCount_crush_detach_list = new_count;
 }
 
 // FUNCTION: CARMA2_HW 0x00436d60
@@ -8197,34 +8177,24 @@ static int C2_HOOK_FASTCALL BendCarOneForce(tCar_spec* pCar, tCar_crush* pCar_cr
 extern tCrush_list_item gCrush_lists[8];
 
 // FUNCTION: CARMA2_HW 0x00438a90
+// FUNCTION: CARMA2_SW 0x00438ac0
+// FUNCTION: CARMA2_CHEAT 0x00438ca0
 void C2_HOOK_FASTCALL DoBending(void) {
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, car_crush_spec, 0x18d4);
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x4b8, 0x4b8);
-    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_crush_spec, field_0x144, 0x144);
+    int i;
+    int j;
 
-    if (gCrush_lists[0].car_spec != NULL) {
-        tCrush_list_item* list = gCrush_lists;
-        do {
-            tCar_crush_spec* ptVar2 = list->car_spec->car_crush_spec;
-            if (!ptVar2->field_0x4b8 && !ptVar2->field_0x144) {
-                int j = 0;
-                tCar_crush* item = list->items;
-                if (j < list->count) {
-                    do {
-                        if (item->field_0x40 < gCrushZero) {
-                            item->field_0x40 = -item->field_0x40;
-                            if (BendCarOneForce(list->car_spec, item)) {
-                                break;
-                            }
-                        }
-                        j++;
-                        item++;
-                    } while (j < list->count);
+    for (i = 0; gCrush_lists[i].car_spec != NULL; i++) {
+        if (!gCrush_lists[i].car_spec->car_crush_spec->field_0x4b8 && !gCrush_lists[i].car_spec->car_crush_spec->field_0x144) {
+            for (j = 0; j < gCrush_lists[i].count; j++) {
+                if (gCrush_lists[i].items[j].field_0x40 < 0.0f) {
+                    gCrush_lists[i].items[j].field_0x40 = -gCrush_lists[i].items[j].field_0x40;
+                    if (BendCarOneForce(gCrush_lists[i].car_spec, &gCrush_lists[i].items[j])) {
+                        break;
+                    }
                 }
             }
-            list->car_spec = NULL;
-            list++;
-        } while (list->car_spec != NULL);
+        }
+        gCrush_lists[i].car_spec = NULL;
     }
 }
 

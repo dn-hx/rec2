@@ -6914,98 +6914,60 @@ void C2_HOOK_FASTCALL CapOmega(tPhysics_object* pObject) {
 
 // (reference)
 // FUNCTION: CARMA2_HW 0x004c18d0
+// FUNCTION: CARMA2_SW 0x004be000
+// FUNCTION: CARMA2_CHEAT 0x004c73f0
 void C2_HOOK_FASTCALL DoJointFriction(tPhysics_object* pObject) {
-    tPhysics_joint* joint;
-    tPhysics_object* child;
-    br_vector3 axis;
-    br_vector3 tmp[3];
-    br_scalar imp[3];
-    br_scalar friction;
-    br_scalar friction_sq;
-    br_scalar sum_sq;
-    br_scalar num;
-    br_scalar denom;
-    br_scalar scale;
+    br_scalar total_sq;
+    br_vector3 impulse;
+    int j;
+    br_vector3 tv;
     int i;
+    br_scalar max_impulse_sq;
+    br_scalar s;
+    tPhysics_object* child;
+    br_vector3 rel[3];
 
-    joint = pObject->physics_joint1;
-    if (joint != NULL && joint->friction != 0.0f) {
-        if (pObject->field_0x230 != NULL) {
-            br_vector3* src = (br_vector3*)&pObject->transform_matrix.m[0][0];
-            float* impPtr = imp;
-            br_vector3* tmpPtr = tmp;
-            float* iPtr = &pObject->I.v[0];
-            float* oPtr = &pObject->omega.v[0];
-            int k = 3;
-            friction = joint->friction * 0.04f;
-            sum_sq = 0.0f;
-            friction_sq = friction * friction;
-            do {
-                float t;
-                float* tp = &tmpPtr->v[0];
-                float* ap = &axis.v[0];
-                float* ip = &pObject->field_0x230->I.v[0];
-                int n = 3;
-                BrMatrix34TApplyV(&axis, src, &pObject->field_0x230->transform_matrix);
-                num = pObject->field_0x230->omega.v[0] * axis.v[0] + pObject->field_0x230->omega.v[2] * axis.v[2] + pObject->field_0x230->omega.v[1] * axis.v[1] - *oPtr;
-                do {
-                    *tp = *ap / *ip;
-                    tp++;
-                    ap++;
-                    ip++;
-                    n--;
-                } while (n != 0);
-                denom = 1.0 / *iPtr + (tmpPtr->v[0] * axis.v[0] + tmpPtr->v[2] * axis.v[2] + tmpPtr->v[1] * axis.v[1]);
-                t = num / denom;
-                sum_sq += t * t;
-                *impPtr = t;
-                src++;
-                impPtr++;
-                tmpPtr++;
-                iPtr++;
-                oPtr++;
-                k--;
-            } while (k != 0);
-            if (friction_sq < sum_sq) {
-                scale = sqrt(friction_sq / sum_sq);
-                imp[0] *= scale;
-                imp[1] *= scale;
-                imp[2] *= scale;
-            }
-            for (i = 0; i < 3; i++) {
-                pObject->omega.v[i] += imp[i] / pObject->I.v[i];
-                pObject->field_0x230->omega.v[0] -= imp[i] * tmp[i].v[0];
-                pObject->field_0x230->omega.v[1] -= imp[i] * tmp[i].v[1];
-                pObject->field_0x230->omega.v[2] -= imp[i] * tmp[i].v[2];
-            }
-        }
-    }
-
-    joint = pObject->physics_joint2;
-    if (joint != NULL && joint->friction != 0.0f) {
-        float* b = &pObject->I.v[0];
-        friction = joint->friction * 0.04f;
-        friction_sq = friction * friction;
-        sum_sq = 0.0f;
+    if (pObject->physics_joint1 != NULL && pObject->physics_joint1->friction != 0.0f && pObject->field_0x230 != NULL) {
+        total_sq = 0.0f;
+        max_impulse_sq = pObject->physics_joint1->friction * 0.04f;
+        max_impulse_sq = max_impulse_sq * max_impulse_sq;
         for (i = 0; i < 3; i++) {
-            float u = b[0] * b[27];
-            sum_sq += u * u;
-            imp[i] = u;
-            b++;
+            BrMatrix34TApplyV(&tv, (br_vector3*)pObject->transform_matrix.m[i], &pObject->field_0x230->transform_matrix);
+            impulse.v[i] = BrVector3Dot(&tv, &pObject->field_0x230->omega) - pObject->omega.v[i];
+            for (j = 0; j < 3; j++) {
+                rel[i].v[j] = tv.v[j] / pObject->field_0x230->I.v[j];
+            }
+            impulse.v[i] /= (br_scalar)(1.0 / pObject->I.v[i] + BrVector3Dot(&rel[i], &tv));
+            total_sq += impulse.v[i] * impulse.v[i];
         }
-        if (sum_sq > friction_sq) {
-            scale = sqrt(friction_sq / sum_sq);
-            imp[0] *= scale;
-            imp[1] *= scale;
-            imp[2] *= scale;
+        if (total_sq > max_impulse_sq) {
+            s = (br_scalar)sqrt(max_impulse_sq / total_sq);
+            BrVector3Scale(&impulse, &impulse, s);
         }
         for (i = 0; i < 3; i++) {
-            pObject->omega.v[i] -= imp[i] / pObject->I.v[i];
+            pObject->omega.v[i] += impulse.v[i] / pObject->I.v[i];
+            BrVector3Scale(&rel[i], &rel[i], -impulse.v[i]);
+            BrVector3Accumulate(&pObject->field_0x230->omega, &rel[i]);
         }
     }
-
+    if (pObject->physics_joint2 != NULL && pObject->physics_joint2->friction != 0.0f) {
+        max_impulse_sq = pObject->physics_joint2->friction * 0.04f;
+        total_sq = 0.0f;
+        max_impulse_sq = max_impulse_sq * max_impulse_sq;
+        for (i = 0; i < 3; i++) {
+            impulse.v[i] = pObject->omega.v[i] * pObject->I.v[i];
+            total_sq += impulse.v[i] * impulse.v[i];
+        }
+        if (total_sq > max_impulse_sq) {
+            s = (br_scalar)sqrt(max_impulse_sq / total_sq);
+            BrVector3Scale(&impulse, &impulse, s);
+        }
+        for (i = 0; i < 3; i++) {
+            pObject->omega.v[i] -= impulse.v[i] / pObject->I.v[i];
+        }
+    }
     for (child = pObject->child; child != NULL; child = child->next) {
-        if (child->disable_move_rotate == 0) {
+        if (!child->disable_move_rotate) {
             DoJointFriction(child);
         }
     }

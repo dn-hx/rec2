@@ -618,473 +618,332 @@ void C2_HOOK_FASTCALL CrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
-/* The original reads tCar_spec fields by 32-bit byte offset. The offsets are mapped to their members here, since
- * the offsets are different once tCar_spec contains 64-bit pointers. */
-#define DCE_MEMBER_0x8(p) ((p)->collision_info)
-#define DCE_MEMBER_0xc(p) ((p)->driver)
-#define DCE_MEMBER_0xc8(p) ((p)->field_0xc8)
-#define DCE_MEMBER_0x1cc(p) ((p)->has_been_stolen)
-#define DCE_MEMBER_0x1d4(p) ((p)->knackered)
-#define DCE_MEMBER_0x1d8(p) ((p)->pre_car_col_knackered)
-#define DCE_MEMBER_0x6f4(p) ((p)->last_impact_location)
-#define DCE_MEMBER_0x12d0(p) ((p)->keys)
-#define DCE_MEMBER_0x12dc(p) ((p)->joystick.acc)
-#define DCE_MEMBER_0x12e8(p) ((p)->number_of_wheels_on_ground)
-#define DCE_MEMBER_0x133c(p) ((p)->damage_magnitude_accumulator)
-#define DCE_MEMBER_0x135c(p) ((p)->gear)
-#define DCE_MEMBER_0x13a4(p) ((p)->pre_car_col_speed)
-#define DCE_MEMBER_0x13a8(p) ((p)->pre_car_col_direction.v[0])
-#define DCE_MEMBER_0x13ac(p) ((p)->pre_car_col_direction.v[1])
-#define DCE_MEMBER_0x13b0(p) ((p)->pre_car_col_direction.v[2])
-#define DCE_MEMBER_0x13c0(p) ((p)->pre_car_col_velocity_car_space.v[0])
-#define DCE_MEMBER_0x13c4(p) ((p)->pre_car_col_velocity_car_space.v[1])
-#define DCE_MEMBER_0x13c8(p) ((p)->pre_car_col_velocity_car_space.v[2])
-#define DCE_MEMBER_0x13e0(p) ((p)->field_0x13e0)
-#define DCE_MEMBER_0x13e4(p) ((p)->time_last_hit)
-#define DCE_MEMBER_0x13e8(p) ((p)->time_last_victim)
-#define DCE_MEMBER_0x13ec(p) ((p)->last_hit_by)
-#define DCE_MEMBER_0x13f0(p) ((p)->field_0x13f0)
-#define DCE_I(p, o) (*(int*)&DCE_MEMBER_##o(p))
-#define DCE_U(p, o) (*(tU32*)&DCE_MEMBER_##o(p))
-#define DCE_F(p, o) (*(float*)&DCE_MEMBER_##o(p))
-#define DCE_P(p, o) (*(tCar_spec**)&DCE_MEMBER_##o(p))
+static inline tImpact_location C2_HOOK_FASTCALL CalcModifiedLocation(tCar_spec* pCar) {
+
+    if (pCar->last_impact_location == eImpact_left
+        || pCar->last_impact_location == eImpact_right
+        || pCar->last_impact_location == eImpact_top
+        || pCar->last_impact_location == eImpact_bottom) {
+        if (pCar->last_col_prop_z < 0.25) {
+            return eImpact_front;
+        }
+        if (pCar->last_col_prop_z > 0.75) {
+            return eImpact_back;
+        }
+    }
+    return pCar->last_impact_location;
+}
+
+static inline tImpact_location C2_HOOK_FASTCALL GetDirection(const br_vector3* pVelocity) {
+    br_scalar mx;
+    br_scalar my;
+    br_scalar mz;
+
+    mx = (br_scalar)fabs(pVelocity->v[0]);
+    my = (br_scalar)fabs(pVelocity->v[1]);
+    mz = (br_scalar)fabs(pVelocity->v[2]);
+    if (mx > my && mx > mz) {
+        if (pVelocity->v[0] < 0.0f) {
+            return eImpact_left;
+        } else {
+            return eImpact_right;
+        }
+    } else if (my > mx && my > mz) {
+        if (pVelocity->v[1] < 0.0f) {
+            return eImpact_bottom;
+        } else {
+            return eImpact_top;
+        }
+    } else {
+        if (pVelocity->v[2] < 0.0f) {
+            return eImpact_front;
+        } else {
+            return eImpact_back;
+        }
+    }
+}
 
 // FUNCTION: CARMA2_HW 0x00440660
-// STUB: CARMA2_SW 0x00440740
+// FUNCTION: CARMA2_SW 0x00440740
+// FUNCTION: CARMA2_CHEAT 0x00440910
 int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
-    tCar_spec* local_5c;
-    tCar_spec* local_58;
-    tCar_spec* local_54;
-    int local_4c;
-    int local_34;
-    float local_3c;
-    int cls3c;
-    int iVar11;
-    tU32 uVar12;
-    int iVar13;
-    int iVar15;
-    int iVar20;
-    int bVar5;
-    int bVar6;
-    int bVar7;
-    int bVar8;
-    int bVar9;
-    int bVar10;
-    int uVar18;
-    int iVar_k;
-    int damage_dealt;
-    int loop_n;
-    float fVar1;
-    float fVar2;
-    float fVar3;
-    float fVar4;
-    float fVar14;
-    br_vector3 local_18;
-    br_vector3 local_c;
-    tCar_spec* tmp_car;
-    tCar_spec* car_ref;
-    tPhysics_object* crash_object;
+    tCar_spec* culprit;
+    tCar_spec* victim;
+    int i;
+    int net_loop;
+    int head_on;
+    int bonus_level;
+    int credits;
+    int impact_in_moving_direction_1;
+    int impact_in_moving_direction_2;
+    int total_units_of_damage;
+    int inherited_damage;
+    int dam_acc_1;
+    int dam_acc_2;
+    int car_1_culpable;
+    int car_2_culpable;
+    int mutual_culpability;
+    int the_time;
+    int time;
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#endif
+    // GLOBAL: CARMA2_HW 0x0067c3b4
+    // GLOBAL: CARMA2_SW 0x00676b28
+    // GLOBAL: CARMA2_CHEAT 0x00683c64
+    static int last_earn_time;
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
+    tImpact_location modified_location_1;
+    tImpact_location modified_location_2;
+    tImpact_location car_direction_1;
+    tImpact_location car_direction_2;
+    br_scalar dp;
+    br_vector3 car_1_pos;
+    br_vector3 car_2_pos;
+    tNet_message* message;
 
-    local_5c = NULL;
-    local_58 = NULL;
-    bVar10 = 0;
-    local_4c = 1;
-    bVar8 = 0;
-    iVar11 = (int)PDGetTotalTime();
-    bVar9 = 0;
-    uVar12 = (tU32)(pCar1 != NULL && DCE_I(pCar1, 0xc) > 5 ? DCE_F(pCar1, 0x133c) : 0.0f);
-    bVar5 = 0;
-    if (pCar2 != NULL) {
-        if (DCE_I(pCar2, 0xc) < 6) {
-            fVar14 = 0.0f;
-        } else {
-            fVar14 = DCE_F(pCar2, 0x133c);
-        }
-        if (fVar14 != 0.0f) {
-            bVar5 = 1;
-        }
+#define CAR_IS_DRIVING_INTO_IMPACT(C) ((C) == NULL || (C)->driver < eDriver_net_human \
+    || ((C)->pre_car_col_velocity_car_space.v[2] != 0.0f                             \
+        && ((C)->pre_car_col_velocity_car_space.v[2] > 0.0f) ^ ((C)->gear > 0)      \
+        && ((C)->keys.acc || (C)->joystick.acc > 0x8000)))
+#define IS_DETACHED_PART(C) ((C)->driver != eDriver_non_car_unused_slot \
+    && ((C)->driver == eDriver_4 || (C)->driver == eDriver_detached_bit || (C)->driver == eDriver_split_car))
+
+    culprit = NULL;
+    victim = NULL;
+    head_on = 0;
+    bonus_level = 1;
+    car_1_culpable = 0;
+    car_2_culpable = 0;
+    mutual_culpability = 0;
+    the_time = PDGetTotalTime();
+    inherited_damage = 0;
+    dam_acc_1 = (int)(pCar1 != NULL && pCar1->driver > eDriver_5 ? pCar1->damage_magnitude_accumulator : 0.0f);
+    if (pCar2 != NULL && (pCar2->driver > eDriver_5 ? pCar2->damage_magnitude_accumulator : 0.0f) != 0.0f) {
+        dam_acc_2 = 1;
+    } else {
+        dam_acc_2 = 0;
     }
-    local_54 = NULL;
-    if (pCar1 != NULL) {
-        local_54 = pCar2;
-    }
-    if (pCar1 == NULL || DCE_I(pCar1, 0xc) < 6) {
-        if (pCar2 == NULL) {
+    if (pCar1 == NULL || pCar1->driver <= eDriver_5) {
+        if (pCar2 == NULL || pCar2->driver <= eDriver_5) {
             return 0;
         }
-        if (DCE_I(pCar2, 0xc) < 6) {
-            return 0;
+        if (pCar1 != NULL && IS_DETACHED_PART(pCar1)
+            && pCar1->field_0xc8 != NULL && pCar1->field_0xc8->driver > eDriver_5 && pCar1->field_0xc8 != pCar2) {
+            pCar2->time_last_hit = the_time;
+            pCar2->last_hit_by = pCar1->field_0xc8;
         }
-        if (pCar1 != NULL) {
-            iVar13 = DCE_I(pCar1, 0xc);
-            if (iVar13 != 0 && (iVar13 == 4 || iVar13 == 2 || iVar13 == 3)) {
-                tmp_car = DCE_P(pCar1, 0xc8);
-                if (tmp_car != NULL && DCE_I(tmp_car, 0xc) > 5 && tmp_car != pCar2) {
-                    DCE_I(pCar2, 0x13e4) = iVar11;
-                    DCE_P(pCar2, 0x13ec) = DCE_P(pCar1, 0xc8);
-                }
-            }
-        }
-        local_54 = NULL;
         pCar1 = pCar2;
+        pCar2 = NULL;
     }
-    if (local_54 != NULL && DCE_I(local_54, 0xc) < 6) {
-        iVar13 = DCE_I(local_54, 0xc);
-        if (iVar13 != 0 && (iVar13 == 4 || iVar13 == 2 || iVar13 == 3)) {
-            tmp_car = DCE_P(local_54, 0xc8);
-            if (tmp_car != NULL && pCar1 != NULL && DCE_I(pCar1, 0xc) > 5 && DCE_I(tmp_car, 0xc) > 5 && tmp_car != pCar1) {
-                DCE_I(pCar1, 0x13e4) = iVar11;
-                DCE_P(pCar1, 0x13ec) = DCE_P(local_54, 0xc8);
-            }
+    if (pCar2 != NULL && pCar2->driver <= eDriver_5) {
+        if (IS_DETACHED_PART(pCar2)
+            && pCar2->field_0xc8 != NULL && pCar1 != NULL && pCar1->driver > eDriver_5
+            && pCar2->field_0xc8->driver > eDriver_5 && pCar2->field_0xc8 != pCar1) {
+            pCar1->time_last_hit = the_time;
+            pCar1->last_hit_by = pCar2->field_0xc8;
         }
-        local_54 = NULL;
+        pCar2 = NULL;
     }
-    if (DCE_I(pCar1, 0x1d8) != 0
-        || (local_54 != NULL
-            && (DCE_I(local_54, 0x1d8) != 0
-                || (DCE_F(local_54, 0x133c) <= 5e-05f && DCE_F(pCar1, 0x133c) <= 5e-05f)))) {
-        goto LAB_00441239;
-    }
-    iVar13 = DCE_I(pCar1, 0x6f4);
-    if (iVar13 == 2 || iVar13 == 3 || iVar13 == 0 || iVar13 == 1) {
-        if (0.25f <= DCE_F(pCar1, 0x13e0)) {
-            iVar20 = 5;
-            if (DCE_F(pCar1, 0x13e0) <= 0.75f) {
-                iVar20 = iVar13;
-            }
-        } else {
-            iVar20 = 4;
-        }
-    } else {
-        iVar20 = iVar13;
-    }
-    fVar14 = (float)fabs(DCE_F(pCar1, 0x13c0));
-    local_3c = (float)fabs(DCE_F(pCar1, 0x13c4));
-    if (fVar14 <= local_3c || fVar14 <= (float)fabs(DCE_F(pCar1, 0x13c8))) {
-        if (local_3c <= fVar14 || local_3c <= (float)fabs(DCE_F(pCar1, 0x13c8))) {
-            iVar13 = 4;
-            if (0.0f <= DCE_F(pCar1, 0x13c8)) {
-                iVar13 = 5;
-            }
-        } else if (0.0f <= DCE_F(pCar1, 0x13c4)) {
-            iVar13 = 0;
-        } else {
-            iVar13 = 1;
-        }
-    } else if (0.0f <= DCE_F(pCar1, 0x13c0)) {
-        iVar13 = 3;
-    } else {
-        iVar13 = 2;
-    }
-    uVar18 = (int)uVar12;
-    if (local_54 != NULL) {
-        cls3c = DCE_I(local_54, 0x6f4);
-        if (cls3c == 2 || cls3c == 3 || cls3c == 0 || cls3c == 1) {
-            if (0.25f <= DCE_F(local_54, 0x13e0)) {
-                if (DCE_F(local_54, 0x13e0) > 0.75f) {
-                    cls3c = 5;
-                }
-            } else {
-                cls3c = 4;
-            }
-        }
-        fVar1 = (float)fabs(DCE_F(local_54, 0x13c0));
-        fVar14 = (float)fabs(DCE_F(local_54, 0x13c4));
-        if (fVar1 <= fVar14 || fVar1 <= (float)fabs(DCE_F(local_54, 0x13c8))) {
-            if (fVar14 <= fVar1 || fVar14 <= (float)fabs(DCE_F(local_54, 0x13c8))) {
-                iVar_k = 4;
-                if (0.0f <= DCE_F(local_54, 0x13c8)) {
-                    iVar_k = 5;
-                }
-                uVar18 = (cls3c == iVar_k);
-            } else if (0.0f <= DCE_F(local_54, 0x13c4)) {
-                uVar18 = (cls3c == 0);
-            } else {
-                uVar18 = (cls3c == 1);
-            }
-        } else if (0.0f <= DCE_F(local_54, 0x13c0)) {
-            uVar18 = (cls3c == 3);
-        } else {
-            uVar18 = (cls3c == 2);
-        }
-        local_3c = (float)cls3c;
-    }
-    if (pCar1 == NULL || DCE_I(pCar1, 0xc) < 7) {
-        if (local_54 != NULL) {
-            if (DCE_I(local_54, 0xc) > 6 && uVar18 != 0 && DCE_F(local_54, 0x13c8) != 0.0f
-                && (((0 < DCE_I(local_54, 0x135c)) != (0.0f < DCE_F(local_54, 0x13c8)))
-                && ((DCE_U(local_54, 0x12d0) & 0x40000) != 0 || DCE_I(local_54, 0x12dc) > 0x8000))) {
-                DCE_P(pCar1, 0x13ec) = local_54;
-                DCE_I(pCar1, 0x13e4) = iVar11;
-            }
-            goto LAB_00440b7b;
-        }
-LAB_00440b7f:
-        if (iVar11 - DCE_I(pCar1, 0x13e4) > 4999) {
-            return 1;
-        }
-        local_5c = DCE_P(pCar1, 0x13ec);
-        local_4c = 1;
-        bVar9 = 1;
-        local_58 = pCar1;
-    } else {
-        if (local_54 == NULL) {
-            goto LAB_00440b7f;
-        }
-        if (iVar20 == iVar13 && DCE_F(pCar1, 0x13c8) != 0.0f
-            && (((0 < DCE_I(pCar1, 0x135c)) != (0.0f < DCE_F(pCar1, 0x13c8)))
-            && ((DCE_U(pCar1, 0x12d0) & 0x40000) != 0 || DCE_I(pCar1, 0x12dc) > 0x8000))) {
-            DCE_P(local_54, 0x13ec) = pCar1;
-            DCE_I(local_54, 0x13e4) = iVar11;
-        }
-LAB_00440b7b:
-        if (local_54 == NULL) {
-            goto LAB_00440b7f;
-        }
-        if (iVar20 != iVar13
-            || DCE_F(pCar1, 0x13a4) * 5.0f <= DCE_F(local_54, 0x13a4)
-            || DCE_F(pCar1, 0x13a4) <= 0.0005f
-            || (pCar1 != NULL && DCE_I(pCar1, 0xc) > 6
-                && (DCE_F(pCar1, 0x13c8) == 0.0f
-                    || ((0 < DCE_I(pCar1, 0x135c)) == (0.0f < DCE_F(pCar1, 0x13c8)))
-                    || ((DCE_U(pCar1, 0x12d0) & 0x40000) == 0 && DCE_I(pCar1, 0x12dc) < 0x8001)))) {
-            bVar6 = 0;
-        } else {
-            bVar6 = 1;
-        }
-        if (uVar18 == 0
-            || DCE_F(local_54, 0x13a4) * 5.0f <= DCE_F(pCar1, 0x13a4)
-            || DCE_F(local_54, 0x13a4) <= 0.0005f
-            || (DCE_I(local_54, 0xc) > 6
-                && (DCE_F(local_54, 0x13c8) == 0.0f
-                    || ((0 < DCE_I(local_54, 0x135c)) == (0.0f < DCE_F(local_54, 0x13c8)))
-                    || ((DCE_U(local_54, 0x12d0) & 0x40000) == 0 && DCE_I(local_54, 0x12dc) < 0x8001)))) {
-            bVar7 = 0;
-        } else {
-            bVar7 = 1;
-        }
-        if (gNet_mode == 0 || !bVar6) {
-            if (bVar7 && DCE_I(local_54, 0xc) == 8) {
-                bVar6 = 0;
-            }
-LAB_00441274:
-            if (bVar6) {
-                fVar14 = DCE_F(local_54, 0x13a8);
-                fVar1 = DCE_F(pCar1, 0x13a8);
-                fVar2 = DCE_F(local_54, 0x13ac);
-                fVar3 = DCE_F(pCar1, 0x13ac);
-                fVar4 = DCE_F(local_54, 0x13b0);
-                local_58 = local_54;
-                local_5c = pCar1;
-            } else {
-                if (!bVar7) {
-                    goto LAB_00440d1a;
-                }
-                fVar14 = DCE_F(local_54, 0x13a8);
-                fVar1 = DCE_F(pCar1, 0x13a8);
-                fVar2 = DCE_F(local_54, 0x13ac);
-                fVar3 = DCE_F(pCar1, 0x13ac);
-                fVar4 = DCE_F(local_54, 0x13b0);
-                local_5c = local_54;
-                local_58 = pCar1;
-            }
-            if (iVar20 != 4 || cls3c != 4 || DCE_F(pCar1, 0x13a4) <= 0.001f
-                || DCE_F(local_54, 0x13a4) <= 0.001f
-                || -0.7f <= fVar4 * DCE_F(pCar1, 0x13b0) + fVar3 * fVar2 + fVar1 * fVar14) {
-                local_4c = 1;
-            } else {
-                bVar10 = 1;
-                local_4c = 2;
-            }
-        } else {
-            if (!bVar7) {
-                goto LAB_00441274;
-            }
-            bVar8 = 1;
-        }
-    }
-LAB_00440d1a:
-    if (!bVar8 && (local_58 == NULL || local_5c == NULL || DCE_I(local_5c, 0xc) < 7)) {
-        if (local_54 == NULL || DCE_P(local_54, 0x13f0) != pCar1 || iVar11 - DCE_I(local_54, 0x13e8) > 0x2ed) {
-            if (local_54 == NULL) {
-                if (iVar11 - DCE_I(pCar1, 0x13e8) > 0x2ed) {
-                    goto LAB_00440db7;
-                }
-                car_ref = DCE_P(pCar1, 0x13f0);
-            } else if (DCE_P(pCar1, 0x13f0) != local_54 || iVar11 - DCE_I(pCar1, 0x13e8) > 0x2ed) {
-                if (local_54 != NULL) {
-                    goto LAB_00440db7;
-                }
-                if (iVar11 - DCE_I(pCar1, 0x13e8) > 0x2ed) {
-                    goto LAB_00440db7;
-                }
-                car_ref = DCE_P(pCar1, 0x13f0);
-            } else {
-                car_ref = local_54;
-            }
-            bVar9 = 1;
-            local_5c = car_ref;
-            local_58 = pCar1;
-        } else {
-            bVar9 = 1;
-            local_58 = local_54;
-            local_5c = pCar1;
-        }
-    }
-LAB_00440db7:
-#ifndef REC2_MATCHING
-    /* Native builds: a collision object with flags_0x238 == 1 can also be a non-car record (detached part), and last_hit_by can then point at one.
-     * Its damage_units lie far past the end of a tNon_car_spec, so the damage loop below would read and write unrelated heap memory.
-     * Real cars have a driver kind of 6 (opponent), 7 (net human) or 8 (local human). */
-    if (local_5c != NULL && local_58 != NULL && (DCE_I(local_5c, 0xc) < 6 || DCE_I(local_58, 0xc) < 6)) {
-        local_5c = NULL;
-        local_58 = NULL;
-    }
-#endif
-    if (local_5c != NULL && local_58 != NULL) {
-        RecordOpponentTwattageOccurrence(local_5c, local_58);
-        /* orig 0x440de0..0x440e78: the victim's new damage is doubled (max 99) and summed, the attacker's cut to 10% */
-        damage_dealt = 0;
-        for (loop_n = 0; loop_n < 0xc; loop_n++) {
-            iVar15 = local_58->damage_units[loop_n].last_level;
-            if (iVar15 < local_58->damage_units[loop_n].damage_level) {
-                local_58->damage_units[loop_n].damage_level = (int)(iVar15 - (local_58->damage_units[loop_n].damage_level - iVar15) * -2.0);
-                if (local_58->damage_units[loop_n].damage_level > 0x62) {
-                    local_58->damage_units[loop_n].damage_level = 99;
-                }
-                damage_dealt += local_58->damage_units[loop_n].damage_level - local_58->damage_units[loop_n].last_level;
-            }
-            iVar15 = local_5c->damage_units[loop_n].last_level;
-            if (iVar15 < local_5c->damage_units[loop_n].damage_level) {
-                local_5c->damage_units[loop_n].damage_level = (int)(iVar15 - (local_5c->damage_units[loop_n].damage_level - iVar15) * -0.1);
-                if (local_5c->damage_units[loop_n].damage_level < 0) {
-                    local_5c->damage_units[loop_n].damage_level = 0;
-                }
-            }
-        }
-    }
-    local_34 = 0;
-    do {
-        if (bVar8) {
-            if (local_34 == 0) {
-                local_5c = local_54;
-                local_58 = pCar1;
-            } else {
-                local_58 = local_54;
-                local_5c = pCar1;
-            }
-        }
-#ifndef REC2_MATCHING
-        if (local_5c != NULL && local_58 != NULL && (DCE_I(local_5c, 0xc) < 6 || DCE_I(local_58, 0xc) < 6)) {
-            local_5c = NULL;
-            local_58 = NULL;
-        }
-#endif
-        if (local_5c != NULL && (DCE_I(local_5c, 0xc) == 8 || gNet_mode != 0) && local_58 != NULL) {
-            SetKnackeredFlag(local_58);
-            if (DCE_I(local_58, 0x1d4) != 0 && DCE_I(local_58, 0x1d8) == 0) {
-                DCE_I(local_58, 0x1d8) = 1;
-                if (gNet_mode == 0) {
-                    /* orig 0x440f95: wasting a car */
-                    PratcamEvent(0x20);
-                    DoFancyHeadup(0x14);
-                    EarnCredits(100 * (int)((sqr(0.7 / local_58->softness_factor) * gCredits_wasting_car[gProgram_state.skill_level] - 50.0) * 0.01));
-                    AwardTime(gTime_wasting_car[gProgram_state.skill_level]);
-                } else {
-                    tNet_message* message;
+    if (!pCar1->pre_car_col_knackered
+        && !(pCar2 != NULL && pCar2->pre_car_col_knackered)
+        && !(pCar2 != NULL && pCar2->damage_magnitude_accumulator <= 0.00005f && pCar1->damage_magnitude_accumulator <= 0.00005f)) {
 
-                    message = NetBuildGuaranteedMessage(0x19, 0);
-                    *(tPlayer_ID*)((tU8*)message + 0x1c) = NetPlayerFromCar(local_58)->ID;
-                    if (NetPlayerFromCar(local_5c) == NULL) {
-                        *(tPlayer_ID*)((tU8*)message + 0x20) = -2;
+        modified_location_1 = CalcModifiedLocation(pCar1);
+        car_direction_1 = GetDirection(&pCar1->pre_car_col_velocity_car_space);
+        impact_in_moving_direction_1 = modified_location_1 == car_direction_1;
+        if (pCar2 != NULL) {
+            modified_location_2 = CalcModifiedLocation(pCar2);
+            car_direction_2 = GetDirection(&pCar2->pre_car_col_velocity_car_space);
+            impact_in_moving_direction_2 = modified_location_2 == car_direction_2;
+        }
+        if (pCar1 != NULL && pCar1->driver >= eDriver_net_human) {
+            if (pCar2 != NULL && impact_in_moving_direction_1 && CAR_IS_DRIVING_INTO_IMPACT(pCar1)) {
+                pCar2->time_last_hit = the_time;
+                pCar2->last_hit_by = pCar1;
+            }
+        } else if (pCar2 != NULL && pCar2->driver >= eDriver_net_human && impact_in_moving_direction_2 && CAR_IS_DRIVING_INTO_IMPACT(pCar2)) {
+            pCar1->time_last_hit = the_time;
+            pCar1->last_hit_by = pCar2;
+        }
+        if (pCar2 == NULL) {
+            if (the_time - pCar1->time_last_hit < 5000) {
+                culprit = pCar1->last_hit_by;
+                victim = pCar1;
+                bonus_level = 1;
+                inherited_damage = 1;
+            } else {
+                return 1;
+            }
+        } else {
+            if (impact_in_moving_direction_1
+                && pCar1->pre_car_col_speed * 5.0f > pCar2->pre_car_col_speed
+                && pCar1->pre_car_col_speed > 0.0005f
+                && CAR_IS_DRIVING_INTO_IMPACT(pCar1)) {
+                car_1_culpable = 1;
+            }
+            if (impact_in_moving_direction_2
+                && pCar2->pre_car_col_speed * 5.0f > pCar1->pre_car_col_speed
+                && pCar2->pre_car_col_speed > 0.0005f
+                && CAR_IS_DRIVING_INTO_IMPACT(pCar2)) {
+                car_2_culpable = 1;
+            }
+            if (gNet_mode != eNet_mode_none && car_1_culpable && car_2_culpable) {
+                mutual_culpability = 1;
+            } else {
+                if (car_2_culpable && pCar2->driver == eDriver_local_human) {
+                    car_1_culpable = 0;
+                }
+                if (car_1_culpable) {
+                    culprit = pCar1;
+                    victim = pCar2;
+                    dp = BrVector3Dot(&pCar2->pre_car_col_direction, &pCar1->pre_car_col_direction);
+                    if (modified_location_1 == eImpact_front && modified_location_2 == eImpact_front
+                        && pCar1->pre_car_col_speed > 0.001f && pCar2->pre_car_col_speed > 0.001f && dp < -0.7f) {
+                        head_on = 1;
+                        bonus_level = 2;
                     } else {
-                        *(tPlayer_ID*)((tU8*)message + 0x20) = NetPlayerFromCar(local_5c)->ID;
+                        bonus_level = 1;
                     }
-                    NetGuaranteedSendMessageToEverybody(gCurrent_net_game, message, 0);
+                } else if (car_2_culpable) {
+                    culprit = pCar2;
+                    victim = pCar1;
+                    dp = BrVector3Dot(&pCar2->pre_car_col_direction, &pCar1->pre_car_col_direction);
+                    if (modified_location_1 == eImpact_front && modified_location_2 == eImpact_front
+                        && pCar1->pre_car_col_speed > 0.001f && pCar2->pre_car_col_speed > 0.001f && dp < -0.7f) {
+                        head_on = 1;
+                        bonus_level = 2;
+                    } else {
+                        bonus_level = 1;
+                    }
                 }
             }
-            DCE_I(local_58, 0x13e4) = iVar11;
-            DCE_P(local_58, 0x13ec) = local_5c;
-            if (!bVar9) {
-                DCE_I(local_58, 0x13e8) = iVar11;
-                DCE_P(local_58, 0x13f0) = local_5c;
+        }
+        if (!mutual_culpability && (victim == NULL || culprit == NULL || culprit->driver < eDriver_net_human)) {
+            if (pCar2 != NULL && pCar2->last_culprit == pCar1 && the_time - pCar2->time_last_victim < 750) {
+                inherited_damage = 1;
+                culprit = pCar1;
+                victim = pCar2;
+            } else if (pCar2 != NULL && pCar1->last_culprit == pCar2 && the_time - pCar1->time_last_victim < 750) {
+                inherited_damage = 1;
+                culprit = pCar2;
+                victim = pCar1;
+            } else if (pCar2 == NULL && the_time - pCar1->time_last_victim < 750) {
+                inherited_damage = 1;
+                culprit = pCar1->last_culprit;
+                victim = pCar1;
             }
-            crash_object = local_58->collision_info;
-            if (4.0f < (float)fabs(crash_object->omega.v[0]) || 6.0f < (float)fabs(crash_object->omega.v[1])
-                || 4.0f < (float)fabs(crash_object->omega.v[2])) {
-                local_4c = local_4c * 2;
-            }
-            if (DCE_I(pCar1, 0x12e8) == 0) {
-                BrMatrix34ApplyP(&local_18, &pCar1->collision_info->cmpos,
-                                 &pCar1->collision_info->transform_matrix);
-                local_18.v[1] = local_18.v[1] + 0.15f;
-            }
-            if (local_54 != NULL && DCE_I(local_54, 0x12e8) == 0) {
-                BrMatrix34ApplyP(&local_c, &local_54->collision_info->cmpos,
-                                 &local_54->collision_info->transform_matrix);
-                local_c.v[1] = local_c.v[1] + 0.15f;
-            }
-            /* orig 0x4410e2..0x4411ef: credits and time for the damage dealt */
-            damage_dealt = (int)(0.7 / local_58->softness_factor * damage_dealt);
-            if (DCE_I(local_58, 0x1cc) == 0 && gNet_mode == 0) {
-                int multiplier;
-                float damage_f;
-
-                multiplier = local_4c;
-                if (multiplier > 8) {
-                    multiplier = 8;
+        }
+        if (culprit != NULL && victim != NULL) {
+            RecordOpponentTwattageOccurrence(culprit, victim);
+            total_units_of_damage = 0;
+            for (i = 0; i < (int)REC2_ASIZE(victim->damage_units); i++) {
+                if (victim->damage_units[i].last_level < victim->damage_units[i].damage_level) {
+                    victim->damage_units[i].damage_level = (int)((victim->damage_units[i].damage_level - victim->damage_units[i].last_level) * 2.0 + victim->damage_units[i].last_level);
+                    if (victim->damage_units[i].damage_level >= 99) {
+                        victim->damage_units[i].damage_level = 99;
+                    }
+                    total_units_of_damage += victim->damage_units[i].damage_level - victim->damage_units[i].last_level;
                 }
-                damage_f = (float)damage_dealt;
-                iVar13 = 100 * (int)((gCredits_per_unit_car_damage[gProgram_state.skill_level] * damage_f * multiplier - 50.f) * 0.01f);
-                if (iVar13 != 0 || DCE_I(local_58, 0x1d4) != 0) {
-                    if (DCE_I(local_58, 0x1d4) == 0) {
-                        if (iVar13 >= 2000) {
-                            iVar13 = 2000;
+                if (culprit->damage_units[i].last_level < culprit->damage_units[i].damage_level) {
+                    culprit->damage_units[i].damage_level = (int)((culprit->damage_units[i].damage_level - culprit->damage_units[i].last_level) * 0.1 + culprit->damage_units[i].last_level);
+                    if (culprit->damage_units[i].damage_level < 0) {
+                        culprit->damage_units[i].damage_level = 0;
+                    }
+                }
+            }
+        }
+        for (net_loop = 0; net_loop < (mutual_culpability ? 2 : 1); net_loop++) {
+            if (mutual_culpability) {
+                if (net_loop) {
+                    culprit = pCar1;
+                    victim = pCar2;
+                } else {
+                    culprit = pCar2;
+                    victim = pCar1;
+                }
+            }
+            if (culprit != NULL && (culprit->driver == eDriver_local_human || gNet_mode != eNet_mode_none) && victim != NULL) {
+                SetKnackeredFlag(victim);
+                if (victim->knackered && !victim->pre_car_col_knackered) {
+                    victim->pre_car_col_knackered = 1;
+                    if (gNet_mode != eNet_mode_none) {
+                        message = NetBuildGuaranteedMessage(eNet_message_chunk_type_wasted, 0);
+                        message->contents.wasted.victim = NetPlayerFromCar(victim)->ID;
+                        if (NetPlayerFromCar(culprit) != NULL) {
+                            message->contents.wasted.culprit = NetPlayerFromCar(culprit)->ID;
+                        } else {
+                            message->contents.wasted.culprit = (tPlayer_ID)-2;
                         }
-                        EarnCredits(iVar13);
-                        gLast_credit_award_time = iVar11;
-                        iVar13 = 5 * (int)((gSeconds_per_unit_car_damage[gProgram_state.skill_level] * damage_f - 2.5) * 0.2);
-                        if (iVar13 >= 90) {
-                            iVar13 = 90;
-                        }
-                        AwardTime(iVar13);
-                        if (local_54 != NULL) {
-                            if (bVar10) {
-                                DoFancyHeadup(0x13);
-                            } else if (local_4c > 2) {
-                                DoFancyHeadup(3);
-                            } else if (local_4c > 1) {
-                                DoFancyHeadup(2);
+                        NetGuaranteedSendMessageToEverybody(gCurrent_net_game, message, NULL);
+                    } else {
+                        PratcamEvent(32);
+                        DoFancyHeadup(20);
+                        credits = 100 * (int)((sqr(0.7 / victim->softness_factor) * gCredits_wasting_car[gProgram_state.skill_level] + 50.0) / 100.0);
+                        EarnCredits(credits);
+                        AwardTime(gTime_wasting_car[gProgram_state.skill_level]);
+                    }
+                }
+                victim->time_last_hit = the_time;
+                victim->last_hit_by = culprit;
+                if (!inherited_damage) {
+                    victim->time_last_victim = the_time;
+                    victim->last_culprit = culprit;
+                }
+                if ((float)fabs(victim->collision_info->omega.v[0]) > 4.0f
+                    || (float)fabs(victim->collision_info->omega.v[1]) > 6.0f
+                    || (float)fabs(victim->collision_info->omega.v[2]) > 4.0f) {
+                    bonus_level *= 2;
+                }
+                if (pCar1->number_of_wheels_on_ground == 0) {
+                    BrMatrix34ApplyP(&car_1_pos, &pCar1->collision_info->cmpos, &pCar1->collision_info->transform_matrix);
+                    car_1_pos.v[1] += 0.15f;
+                }
+                if (pCar2 != NULL && pCar2->number_of_wheels_on_ground == 0) {
+                    BrMatrix34ApplyP(&car_2_pos, &pCar2->collision_info->cmpos, &pCar2->collision_info->transform_matrix);
+                    car_2_pos.v[1] += 0.15f;
+                }
+                total_units_of_damage = (int)(0.7 / victim->softness_factor * total_units_of_damage);
+                if (!victim->has_been_stolen && gNet_mode == eNet_mode_none) {
+                    credits = 100 * (int)((gCredits_per_unit_car_damage[gProgram_state.skill_level] * (float)total_units_of_damage * MIN(bonus_level, 8) + 50.0f) / 100.0f);
+                    if (credits != 0 || victim->knackered) {
+                        if (!victim->knackered) {
+                            EarnCredits(MIN(credits, 2000));
+                            last_earn_time = the_time;
+                            time = 5 * (int)((gSeconds_per_unit_car_damage[gProgram_state.skill_level] * (float)total_units_of_damage + 2.5) / 5.0);
+                            AwardTime(MIN(time, 90));
+                            if (pCar2 != NULL) {
+                                if (head_on) {
+                                    DoFancyHeadup(19);
+                                } else if (bonus_level > 2) {
+                                    DoFancyHeadup(3);
+                                } else if (bonus_level > 1) {
+                                    DoFancyHeadup(2);
+                                }
                             }
                         }
-                    }
-                    for (loop_n = 0; loop_n < 0xc; loop_n++) {
-                        local_58->damage_units[loop_n].last_level = local_58->damage_units[loop_n].damage_level;
+                        for (i = 0; i < (int)REC2_ASIZE(victim->damage_units); i++) {
+                            victim->damage_units[i].last_level = victim->damage_units[i].damage_level;
+                        }
                     }
                 }
             }
         }
-        local_34 = local_34 + 1;
-    } while (local_34 < bVar8 + 1);
-#ifndef REC2_MATCHING
-    /* the damage accumulator only exists in real cars; a non-car record is much smaller than the offset */
-    if (pCar1 != NULL && DCE_I(pCar1, 0xc) >= 6) {
-        DCE_I(pCar1, 0x133c) = 0;
+        pCar1->damage_magnitude_accumulator = 0.0f;
+        if (pCar2 != NULL) {
+            pCar2->damage_magnitude_accumulator = 0.0f;
+        }
     }
-    if (local_54 != NULL && DCE_I(local_54, 0xc) >= 6) {
-        DCE_I(local_54, 0x133c) = 0;
-    }
-#else
-    DCE_I(pCar1, 0x133c) = 0;
-    if (local_54 != NULL) {
-        DCE_I(local_54, 0x133c) = 0;
-    }
-#endif
-LAB_00441239:
-    if (uVar12 == 0 && (local_54 == NULL || !bVar5)) {
+#undef CAR_IS_DRIVING_INTO_IMPACT
+#undef IS_DETACHED_PART
+    if (dam_acc_1 || (pCar2 != NULL && dam_acc_2)) {
+        return 1;
+    } else {
         return 0;
     }
-    return 1;
 }
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)

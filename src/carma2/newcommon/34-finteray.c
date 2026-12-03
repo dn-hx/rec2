@@ -388,65 +388,50 @@ void C2_HOOK_FASTCALL DisablePlingMaterials(void) {
 }
 
 // FUNCTION: CARMA2_HW 0x0045d5e0
-void C2_HOOK_FASTCALL SphereSphereCollide(tCollision_shape_sphere_data* pSphere1, tCollision_shape_sphere_data* pSphere2, br_vector3* pStart, br_vector3* pEnd, br_vector3* pNormal, float* pFactor) {
-    float fVar1;
-    float fVar2;
-    float fVar3;
-    float fVar4;
-    float fVar5;
-    float fVar6;
-    float fVar7;
-    float fVar8;
-    float fVar9;
-    float fVar10;
-    const float* in_ECX;
-    const float* in_EDX;
+// FUNCTION: CARMA2_SW 0x0045d020
+// FUNCTION: CARMA2_CHEAT 0x0045da50
+void C2_HOOK_FASTCALL SphereSphereCollide(const tCollision_shape_sphere_data* pSphere_1, const tCollision_shape_sphere_data* pSphere_2, const br_vector3* pStart, const br_vector3* pEnd, br_vector3* pNormal, br_scalar* pCollision_t) {
+    br_vector3 dir;
+    br_vector3 offset;
+    br_scalar dir_length_squared;
+    br_scalar radius;
+    br_scalar t;
+    br_scalar distance_squared;
+    br_scalar length;
 
-    in_ECX = (const float*)pSphere1;
-    in_EDX = (const float*)pSphere2;
-    *pFactor = 100.0f;
-    fVar3 = pEnd->v[0] - pStart->v[0];
-    fVar1 = pEnd->v[1] - pStart->v[1];
-    fVar4 = pEnd->v[2] - pStart->v[2];
-    fVar2 = fVar4 * fVar4 + fVar1 * fVar1 + fVar3 * fVar3;
-    fVar6 = pStart->v[1] - in_ECX[2];
-    fVar7 = pStart->v[2] - in_ECX[3];
-    fVar8 = in_ECX[0] + in_EDX[0];
-    fVar5 = pStart->v[0] - in_ECX[1];
-    if (1e-06f <= fVar2) {
-        fVar9 = -((fVar7 * fVar4 + fVar6 * fVar1 + fVar5 * fVar3) / fVar2);
-        fVar10 = (fVar7 * fVar7 + fVar6 * fVar6 + fVar5 * fVar5) - fVar9 * fVar9 * fVar2;
-        if ((fVar8 - -0.002f) * (fVar8 - -0.002f) < fVar10) {
-            return;
-        }
-        if ((fVar10 <= fVar8 * fVar8) &&
-            (fVar9 = fVar9 - (float)sqrt((fVar8 * fVar8 - fVar10) / fVar2), 0.0f <= fVar9) && (fVar9 <= 1.0f)) {
-            fVar2 = -fVar9;
-            fVar6 = fVar1 * fVar2 - fVar6;
-            fVar7 = fVar4 * fVar2 - fVar7;
-            fVar5 = fVar3 * fVar2 - fVar5;
-            fVar1 = (float)sqrt(fVar5 * fVar5 + fVar7 * fVar7 + fVar6 * fVar6);
-            *pFactor = fVar9;
-            pNormal->v[0] = fVar5;
-            pNormal->v[1] = fVar6;
-            pNormal->v[2] = fVar7;
-            if (2.3841858e-07f < fVar1) {
-                fVar1 = 1.0f / fVar1;
-                pNormal->v[0] = fVar1 * fVar5;
-                pNormal->v[1] = fVar1 * fVar6;
-                pNormal->v[2] = fVar1 * fVar7;
-                return;
-            }
-            pNormal->v[0] = 1.0f;
-            pNormal->v[1] = 0.0f;
-            pNormal->v[2] = 0.0f;
-            return;
-        }
+    *pCollision_t = 100.0f;
+    BrVector3Sub(&dir, pEnd, pStart);
+    BrVector3Sub(&offset, pStart, &pSphere_1->center);
+    dir_length_squared = BrVector3LengthSquared(&dir);
+    radius = pSphere_1->radius + pSphere_2->radius;
+    if (dir_length_squared < 1e-6) {
+        StationarySphereSphereCollide(&pSphere_1->center, pEnd, radius, pNormal, pCollision_t);
+        return;
     }
-    StationarySphereSphereCollide((br_vector3*)(in_ECX + 1), pEnd, fVar8, pNormal, pFactor);
-    return;
+    t = -BrVector3Dot(&dir, &offset) / dir_length_squared;
+    distance_squared = BrVector3LengthSquared(&offset) - dir_length_squared * t * t;
+    if (distance_squared > (radius + 0.002) * (radius + 0.002)) {
+        return;
+    }
+    if (distance_squared > radius * radius) {
+        StationarySphereSphereCollide(&pSphere_1->center, pEnd, radius, pNormal, pCollision_t);
+        return;
+    }
+    t -= (br_scalar)sqrt((radius * radius - distance_squared) / dir_length_squared);
+    if (t < 0.0f || t > 1.0f) {
+        StationarySphereSphereCollide(&pSphere_1->center, pEnd, radius, pNormal, pCollision_t);
+        return;
+    }
+    *pCollision_t = t;
+    BrVector3Scale(pNormal, &dir, -t);
+    BrVector3Sub(pNormal, pNormal, &offset);
+    length = BrVector3Length(pNormal);
+    if (length > 2.3841858e-07f) {
+        BrVector3Scale(pNormal, pNormal, (br_scalar)(1.0 / length));
+    } else {
+        BrVector3Set(pNormal, 1.0f, 0.0f, 0.0f);
+    }
 }
-
 
 // FUNCTION: CARMA2_HW 0x0045d860
 void C2_HOOK_FASTCALL StationarySphereSphereCollide(br_vector3* pPoint, br_vector3* pSphere_center, br_scalar pRadius, br_vector3* pNormal, br_scalar* pCollision_t) {
@@ -592,42 +577,36 @@ do_stationary:
 #undef along
 
 // FUNCTION: CARMA2_HW 0x0045dea0
+// FUNCTION: CARMA2_SW 0x0045d8e0
+// FUNCTION: CARMA2_CHEAT 0x0045e310
 void C2_HOOK_FASTCALL StationarySphereEdgeCollide(br_vector3* pEdge_start, br_vector3* pEdge_end, br_vector3* pEdge_direction, br_scalar pEdge_length_squared, br_vector3* pSphere_end, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
-    br_scalar fVar1;
-    br_scalar t;
+    br_vector3 tv;
+    br_scalar ratio;
+    br_scalar length_squared;
+    br_scalar length;
 
-    t = ((pSphere_end->v[2] - pEdge_start->v[2]) * pEdge_direction->v[2] + pEdge_direction->v[1] * (pSphere_end->v[1] - pEdge_start->v[1]) + (pSphere_end->v[0] - pEdge_start->v[0]) * pEdge_direction->v[0]) / pEdge_length_squared;
-    if (0.0f < t) {
-        if (t < 1.0f) {
-            pPoint->v[0] = pEdge_direction->v[0] * t;
-            pPoint->v[1] = pEdge_direction->v[1] * t;
-            pPoint->v[2] = pEdge_direction->v[2] * t;
-            pPoint->v[0] = pPoint->v[0] + pEdge_start->v[0];
-            pPoint->v[1] = pEdge_start->v[1] + pPoint->v[1];
-            pPoint->v[2] = pEdge_start->v[2] + pPoint->v[2];
-        } else {
-            pPoint->v[0] = pEdge_end->v[0];
-            pPoint->v[1] = pEdge_end->v[1];
-            pPoint->v[2] = pEdge_end->v[2];
-        }
+    BrVector3Sub(&tv, pSphere_end, pEdge_start);
+    ratio = BrVector3Dot(&tv, pEdge_direction) / pEdge_length_squared;
+    if (ratio <= 0.0f) {
+        BrVector3Copy(pPoint, pEdge_start);
+    } else if (ratio >= 1.0f) {
+        BrVector3Copy(pPoint, pEdge_end);
     } else {
-        pPoint->v[0] = pEdge_start->v[0];
-        pPoint->v[1] = pEdge_start->v[1];
-        pPoint->v[2] = pEdge_start->v[2];
+        BrVector3Scale(pPoint, pEdge_direction, ratio);
+        BrVector3Accumulate(pPoint, pEdge_start);
     }
-    pNormal->v[0] = pPoint->v[0] - pSphere_end->v[0];
-    pNormal->v[1] = pPoint->v[1] - pSphere_end->v[1];
-    fVar1 = pPoint->v[2] - pSphere_end->v[2];
-    pNormal->v[2] = fVar1;
-    fVar1 = pNormal->v[0] * pNormal->v[0] + fVar1 * fVar1 + pNormal->v[1] * pNormal->v[1];
-    if ((pSphere->radius_squared < fVar1) && (fVar1 < pSphere->radius_squared - pSphere->radius * 0.002 * -2.0)) {
-        fVar1 = sqrt(fVar1);
+    BrVector3Sub(pNormal, pPoint, pSphere_end);
+    length_squared = BrVector3LengthSquared(pNormal);
+    if (length_squared > pSphere->radius_squared
+            && length_squared < pSphere->radius_squared + (pSphere->radius * 0.002f) * 2.0f) {
+        length = (br_scalar)sqrt(length_squared);
         *pT = 1.0f;
-        pNormal->v[0] = pNormal->v[0] / fVar1;
-        pNormal->v[1] = pNormal->v[1] / fVar1;
-        pNormal->v[2] = pNormal->v[2] / fVar1;
+        pNormal->v[0] /= length;
+        pNormal->v[1] /= length;
+        pNormal->v[2] /= length;
     }
 }
+
 // PARTIAL 45.58%: SpherePolyFaceCollide 0x45e020 [fastcall] - x87 schedule/frame size (orig 0x10 frame, delta spilled)
 // FUNCTION: CARMA2_HW 0x0045e020
 void C2_HOOK_FASTCALL SpherePolyFaceCollide(br_vector3* pEnd, br_vector3* pStart, int pUnused, br_vector3* pDirection, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
@@ -1455,6 +1434,8 @@ int C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* mode
 
 
 // FUNCTION: CARMA2_HW 0x00460bd0
+// FUNCTION: CARMA2_SW 0x00460640
+// FUNCTION: CARMA2_CHEAT 0x00461040
 int C2_HOOK_FASTCALL LineBoxColl(br_vector3* pStart, br_vector3* pEnd, br_bounds* pBounds, br_vector3* pPoint, br_scalar* pT) {
     br_vector3 dir;
     int inside;
@@ -1465,10 +1446,8 @@ int C2_HOOK_FASTCALL LineBoxColl(br_vector3* pStart, br_vector3* pEnd, br_bounds
     br_scalar cp[3];
 
     inside = 1;
-    dir.v[0] = pEnd->v[0] - pStart->v[0];
-    dir.v[1] = pEnd->v[1] - pStart->v[1];
-    dir.v[2] = pEnd->v[2] - pStart->v[2];
-    for (i = 0; i < 3; ++i) {
+    BrVector3Sub(&dir, pEnd, pStart);
+    for (i = 0; i < 3; i++) {
         if (pStart->v[i] < pBounds->min.v[i]) {
             quad[i] = 1;
             cp[i] = pBounds->min.v[i];
@@ -1482,12 +1461,10 @@ int C2_HOOK_FASTCALL LineBoxColl(br_vector3* pStart, br_vector3* pEnd, br_bounds
         }
     }
     if (inside) {
-        pPoint->v[0] = pStart->v[0];
-        pPoint->v[1] = pStart->v[1];
-        pPoint->v[2] = pStart->v[2];
+        BrVector3Copy(pPoint, pStart);
         return -1;
     }
-    for (i = 0; i < 3; ++i) {
+    for (i = 0; i < 3; i++) {
         if (quad[i] != 2 && dir.v[i] != 0.0f) {
             max_t[i] = (cp[i] - pStart->v[i]) / dir.v[i];
         } else {
@@ -1495,7 +1472,7 @@ int C2_HOOK_FASTCALL LineBoxColl(br_vector3* pStart, br_vector3* pEnd, br_bounds
         }
     }
     which_plane = 0;
-    for (i = 1; i < 3; ++i) {
+    for (i = 1; i < 3; i++) {
         if (max_t[i] > max_t[which_plane]) {
             which_plane = i;
         }
@@ -1503,10 +1480,10 @@ int C2_HOOK_FASTCALL LineBoxColl(br_vector3* pStart, br_vector3* pEnd, br_bounds
     if (max_t[which_plane] < 0.0f || max_t[which_plane] > 1.0f) {
         return 0;
     }
-    for (i = 0; i < 3; ++i) {
+    for (i = 0; i < 3; i++) {
         if (which_plane != i) {
             pPoint->v[i] = dir.v[i] * max_t[which_plane] + pStart->v[i];
-            if (pPoint->v[i] < pBounds->min.v[i] || pBounds->max.v[i] < pPoint->v[i]) {
+            if (pPoint->v[i] < pBounds->min.v[i] || pPoint->v[i] > pBounds->max.v[i]) {
                 return 0;
             }
         } else {
@@ -1516,7 +1493,6 @@ int C2_HOOK_FASTCALL LineBoxColl(br_vector3* pStart, br_vector3* pEnd, br_bounds
     *pT = max_t[which_plane];
     return which_plane + 4 * quad[which_plane] + 1;
 }
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
@@ -1592,60 +1568,54 @@ int C2_HOOK_FASTCALL LineBoxCollWithSphere(br_vector3* pStart, br_vector3* pEnd,
 }
 
 // FUNCTION: CARMA2_HW 0x00460f60
+// FUNCTION: CARMA2_SW 0x004609e0
+// FUNCTION: CARMA2_CHEAT 0x004613d0
 int C2_HOOK_FASTCALL LineSphereColl(br_vector3* pStart, br_vector3* pEnd, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
-    br_scalar fVar6;
-    br_scalar fVar4;
-    br_scalar fVar3;
-    br_scalar fVar1;
-    br_scalar fVar8;
-    br_scalar fVar5;
-    br_scalar fVar7;
-    br_scalar fVar2;
+    br_scalar dist_squared;
+    br_vector3 dir;
+    br_vector3 to_center;
+    double s;
+    br_scalar dir_length_squared;
+    br_scalar t;
+    br_scalar d;
+    br_scalar len;
 
-    fVar1 = pSphere->center.v[0] - pStart->v[0];
-    fVar3 = pSphere->center.v[1] - pStart->v[1];
-    fVar4 = pSphere->center.v[2] - pStart->v[2];
-    fVar2 = fVar1 * fVar1 + fVar3 * fVar3 + fVar4 * fVar4;
-    if (fVar2 < pSphere->radius_squared) {
+    BrVector3Sub(&to_center, &pSphere->center, pStart);
+    dist_squared = BrVector3Dot(&to_center, &to_center);
+    if (dist_squared < pSphere->radius_squared) {
         return -1;
     }
-    fVar7 = pEnd->v[0] - pStart->v[0];
-    fVar5 = pEnd->v[1] - pStart->v[1];
-    fVar8 = pEnd->v[2] - pStart->v[2];
-    fVar6 = fVar7 * fVar7 + fVar5 * fVar5 + fVar8 * fVar8;
-    if (fVar6 >= 1e-06) {
-        fVar1 = (fVar4 * fVar8 + fVar3 * fVar5 + fVar1 * fVar7) / fVar6;
-        fVar2 = fVar2 - fVar1 * fVar1 * fVar6;
-        if (pSphere->radius_squared < fVar2) {
-            return 0;
-        }
-        fVar1 = fVar1 - sqrt((pSphere->radius_squared - fVar2) / fVar6);
-        *pT = fVar1;
-        if ((0.0f <= fVar1) && (fVar1 <= 1.0f)) {
-            pPoint->v[0] = fVar7 * fVar1 + pStart->v[0];
-            pPoint->v[1] = fVar5 * fVar1 + pStart->v[1];
-            pPoint->v[2] = fVar8 * fVar1 + pStart->v[2];
-            if (pNormal != 0) {
-                pNormal->v[0] = pSphere->center.v[0] - pPoint->v[0];
-                pNormal->v[1] = pSphere->center.v[1] - pPoint->v[1];
-                fVar1 = pSphere->center.v[2] - pPoint->v[2];
-                pNormal->v[2] = fVar1;
-                fVar1 = sqrt(pNormal->v[0] * pNormal->v[0] + fVar1 * fVar1 + pNormal->v[1] * pNormal->v[1]);
-                if (fVar1 > 2.3841858e-07f) {
-                    fVar1 = 1.0 / fVar1;
-                    pNormal->v[0] = fVar1 * pNormal->v[0];
-                    pNormal->v[1] = pNormal->v[1] * fVar1;
-                    pNormal->v[2] = pNormal->v[2] * fVar1;
-                    return 1;
-                }
-                pNormal->v[0] = 1.0f;
-                pNormal->v[1] = 0.0f;
-                pNormal->v[2] = 0.0f;
-            }
-            return 1;
+    BrVector3Sub(&dir, pEnd, pStart);
+    dir_length_squared = BrVector3Dot(&dir, &dir);
+    if (dir_length_squared < 1e-6) {
+        return 0;
+    }
+    t = BrVector3Dot(&to_center, &dir) / dir_length_squared;
+    d = dist_squared - t * t * dir_length_squared;
+    if (d > pSphere->radius_squared) {
+        return 0;
+    }
+    d = (br_scalar)sqrt((pSphere->radius_squared - d) / dir_length_squared);
+    *pT = t - d;
+    if (*pT < 0.0f || *pT > 1.0f) {
+        return 0;
+    }
+    BrVector3Scale(&dir, &dir, *pT);
+    BrVector3Add(pPoint, pStart, &dir);
+    if (pNormal != NULL) {
+        BrVector3Sub(pNormal, &pSphere->center, pPoint);
+        len = BrVector3Length(pNormal);
+        if (len > 2 * BR_SCALAR_EPSILON) {
+            s = 1.0 / len;
+            // FIXME: BrVector3Scale(pNormal, pNormal, s) (s is a double here)
+            pNormal->v[0] = (br_scalar)(pNormal->v[0] * s);
+            pNormal->v[1] = (br_scalar)(pNormal->v[1] * s);
+            pNormal->v[2] = (br_scalar)(pNormal->v[2] * s);
+        } else {
+            BrVector3Set(pNormal, 1.0f, 0.0f, 0.0f);
         }
     }
-    return 0;
+    return 1;
 }
 
 #ifdef REC2_MATCHING
@@ -1712,76 +1682,59 @@ int C2_HOOK_FASTCALL LineSphereCollWithSphere(br_vector3* pStart, br_vector3* pE
 }
 // PARTIAL 59.26%: stack slot layout of locals and x87 schedule differ
 // FUNCTION: CARMA2_HW 0x00461310
+// FUNCTION: CARMA2_SW 0x00460db0
+// FUNCTION: CARMA2_CHEAT 0x00461780
 int C2_HOOK_FASTCALL LinePolyColl(br_vector3* pStart, br_vector3* pEnd, tCollision_shape_polyhedron_data* pPoly, br_vector3* pPoint, br_scalar pRadius, br_scalar* pT) {
-    br_scalar denominators[64];
-    br_scalar candidate[64];
-    br_scalar dot;
-    int selected;
-    br_vector3 direction;
-    int count;
-    int plane;
+    br_vector3 dir;
     int inside;
-    br_vector4* eq;
-    br_scalar best_t;
-    br_scalar den, dist;
+    int i;
+    int which_plane;
+    br_scalar max_t;
+    br_scalar n;
+    br_scalar t[64];
+    br_scalar d[64];
 
-    *pT = 2.0f;
-    direction.v[0] = pEnd->v[0] - pStart->v[0];
-    direction.v[1] = pEnd->v[1] - pStart->v[1];
-    direction.v[2] = pEnd->v[2] - pStart->v[2];
-    count = pPoly->count_planes;
-    plane = 0;
     inside = 1;
-    selected = -1;
-    best_t = 0.0f;
-    if (count > 0) {
-        eq = pPoly->planes;
-        do {
-            den = eq->v[2] * direction.v[2] + eq->v[1] * direction.v[1] + eq->v[0] * direction.v[0];
-            denominators[plane] = den;
-            dot = eq->v[0] * pStart->v[0] + pStart->v[1] * eq->v[1] + eq->v[2] * pStart->v[2] + pRadius;
-            dist = eq->v[3] + dot;
-            if (dist < 0.0f) {
-                inside = 0;
+    which_plane = -1;
+    max_t = 0.0f;
+    *pT = 2.0f;
+    BrVector3Sub(&dir, pEnd, pStart);
+    for (i = 0; i < pPoly->count_planes; i++) {
+        d[i] = BrVector3Dot(&pPoly->planes[i], &dir);
+        n = pPoly->planes[i].v[3] + (BrVector3Dot(&pPoly->planes[i], pStart) + pRadius);
+        if (n < 0.0f) {
+            inside = 0;
+        }
+        if (d[i] != 0.0f) {
+            t[i] = -(n / d[i]);
+        } else if (n < 0.0f) {
+            return 0;
+        }
+        if (d[i] > 0.0f && t[i] >= max_t) {
+            if (t[i] > 1.0f) {
+                return 0;
             }
-            if (den == 0.0f) {
-                if (dist < 0.0f) {
-                    return 0;
-                }
-            } else {
-                candidate[plane] = -(dist / den);
-            }
-            if (den > 0.0f && best_t <= candidate[plane]) {
-                if (candidate[plane] > 1.0f) {
-                    return 0;
-                }
-                best_t = candidate[plane];
-                selected = plane;
-            }
-            plane++;
-            eq++;
-        } while (plane < count);
+            max_t = t[i];
+            which_plane = i;
+        }
     }
     if (inside) {
         return -1;
     }
-    if (selected < 0) {
+    if (which_plane < 0) {
         return 0;
     }
-    for (plane = 0; plane < count; plane++) {
-        if (denominators[plane] < 0.0f && candidate[plane] < best_t) {
+    for (i = 0; i < pPoly->count_planes; i++) {
+        if (d[i] < 0.0f && t[i] < max_t) {
             return 0;
         }
     }
-    pPoint->v[0] = best_t * direction.v[0];
-    pPoint->v[1] = best_t * direction.v[1];
-    pPoint->v[2] = best_t * direction.v[2];
-    pPoint->v[0] = pStart->v[0] + pPoint->v[0];
-    pPoint->v[1] = pPoint->v[1] + pStart->v[1];
-    pPoint->v[2] = pPoint->v[2] + pStart->v[2];
-    *pT = best_t;
-    return selected + 1;
+    BrVector3Scale(pPoint, &dir, max_t);
+    BrVector3Accumulate(pPoint, pStart);
+    *pT = max_t;
+    return which_plane + 1;
 }
+
 #undef LSWS_LOAD
 #undef LSWS_SC
 // PARTIAL 81.89%: LinePolyCollWithSphere 0x461520 [sonnet] - x87 schedule of plane dot product, normal copy via int moves, normalize branch layout

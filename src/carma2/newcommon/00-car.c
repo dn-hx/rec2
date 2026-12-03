@@ -52,6 +52,17 @@
 #include "51-smash.h"
 #include "58-crush2.h"
 
+/* upstream names used by the ported CalcForce */
+extern int gUNK_0074cf98;
+extern int gUNK_006793d0;
+#define PDSetJoystickForceFFB SetJoystickFFBSteeringForce
+#define gJoystick_self_centre gUNK_0074cf98
+#define gEliminate_faces gUNK_006793d0
+#define TumbleObject(o, f, t) TumbleObjectWithV((o), &(o)->v, (f), (t))
+#define ConditionallyNoteSkid NewSkidding
+#define PDSetJoystickFrictionFFB SetJoystickFFBForce
+#define SetGroupDoingNothingFlag SetCollisionInfoDoNothingChain
+
 /* ApplyTorque lives in 49-physics.c; local extern, not a shared-header declaration */
 extern void C2_HOOK_FASTCALL ApplyTorque(tPhysics_object* pObject, const br_vector3* pTorque);
 
@@ -179,8 +190,6 @@ tPhysics_object* gUnknown_car_collision_info;
 // GLOBAL: CARMA2_HW 0x0067939c
 int gTesting_car_for_sensible_place;
 
-
-
 // FUNCTION: CARMA2_HW 0x00413d30
 // FUNCTION: CARMA2_SW 0x00413d60
 void C2_HOOK_FASTCALL DamageTrans(int pAmount) {
@@ -268,8 +277,6 @@ void C2_HOOK_FASTCALL SwitchCarModels(tCar_spec* pCar, int pIndex) {
     DRActorEnumRecurse(pCar->car_model_actor, SwitchCarModel, &pIndex);
     pCar->field_0xe18 = pIndex;
 }
-
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
@@ -721,7 +728,6 @@ int gControl__car = 3;
 // GLOBAL: CARMA2_HW 0x006793ec
 tU32 gSafe_position_time_count = 0;
 
-
 static void C2_HOOK_FASTCALL RememberSafePosition(tCar_spec* car, tU32 pTime_difference) {
     int i;
     br_vector3 r;
@@ -970,7 +976,6 @@ void C2_HOOK_FASTCALL CalcEngineForce(tCar_spec* pCar, br_scalar pDt) {
             ((lt + (float)CAR_GEAR(pCar) * (gZero / (pCar->force_torque_ratio * 0.0002))) * pDt);
     }
 }
-
 
 // FUNCTION: CARMA2_HW 0x004157e0
 void C2_HOOK_FASTCALL CalcGraphicalWheelStuff(tCar_spec* pCar) {
@@ -1283,7 +1288,6 @@ void C2_HOOK_FASTCALL GetNetPos(tCar_spec* pCar) {
 
 // MungeCarsMass
 
-
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -1392,7 +1396,6 @@ void C2_HOOK_FASTCALL APTCPostCollision(void) {
     }
     SetCollisionFlagsAndStuff(gPHIL_list_collision_infos);
 }
-
 
 // FUNCTION: CARMA2_HW 0x004161a0
 void C2_HOOK_FASTCALL SetCollisionFlagsAndStuff(tPhysics_object* pObject) {
@@ -1590,7 +1593,6 @@ void C2_HOOK_FASTCALL ApplyPhysicsToCars(tU32 pLast_tick_time, tU32 pFrame_perio
 
 // CalcGraphicalWheelStuff
 
-
 // FUNCTION: CARMA2_HW 0x00416500
 void C2_HOOK_FASTCALL FinishCars(tU32 pLast_frame_time, tU32 pTime) {
     int i;
@@ -1646,7 +1648,6 @@ void C2_HOOK_FASTCALL FinishCars(tU32 pLast_frame_time, tU32 pTime) {
         BrVector3Normalise(&gCar_to_view->direction, &tv);
     }
 }
-
 
 // PARTIAL 96.64%: the original shares one *FMUL QWORD (1/6.9) at the if-merge and hoists fld v1/fxch into
 // each arm; MSVC duplicates the fmul per arm here, adding 6 bytes and shifting every later branch. Hoisting the
@@ -2185,6 +2186,39 @@ void C2_HOOK_FASTCALL ControlCar1(tCar_spec* pCar, void* pUnused, br_scalar pDt)
     }
 }
 
+inline int C2_HOOK_FASTCALL SteeringSelfCentre(tCar_spec* c, br_scalar dt, br_vector3* n) {
+    br_scalar ts;
+    br_scalar ts2;
+
+    if (c->curvature > c->maxcurve) {
+        c->curvature = c->maxcurve;
+    }
+    if (c->curvature < -c->maxcurve) {
+        c->curvature = -c->maxcurve;
+    }
+    if (c->keys.left || c->keys.right || c->keys.holdw) {
+        return 0;
+    }
+    if (!gJoystick_self_centre && (c->joystick.left > 0 || c->joystick.right > 0)) {
+        return 0;
+    }
+    if (c->susp_height[1] <= c->oldd[2] && c->susp_height[1] <= c->oldd[3]) {
+        return 0;
+    }
+    ts = -((dt / (c->wpos[0].v[2] - c->wpos[2].v[2])) * BrVector3Dot(&c->collision_info->omega, n));
+    ts2 = -(dt * c->curvature);
+    if (fabs(ts) < fabs(ts2) || ts * ts2 < 0.0f) {
+        ts = ts2;
+    }
+    if (gKey_mapping[47] < 143 || gKey_mapping[48] < 143) {
+        c->curvature += ts;
+        if (ts * c->curvature > 0.0f) {
+            c->curvature = 0.0f;
+        }
+    }
+    return (int)(240000.0 * ts);
+}
+
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -2284,22 +2318,22 @@ void C2_HOOK_FASTCALL MakeLiftGoUp(tNon_car_spec* pNon_car) {
 #endif
 extern br_vector3 gVector3_00661678;
 
-// (GPL-3.0) and the original at 0x00418250
 // FUNCTION: CARMA2_HW 0x00418250
+// FUNCTION: CARMA2_SW 0x00418280
+// FUNCTION: CARMA2_CHEAT 0x004184b0
 void C2_HOOK_FASTCALL NonCarCalcForce(tNon_car_spec* pNon_car, br_scalar pDt) {
-    tSpecial_volume* last_special_volume;
-    tJoint_translation_params* translation_parameters;
-    br_vector3 drag_vector;
-    br_vector3 projected_axis;
-    br_scalar drag;
-    br_scalar k;
+    tSpecial_volume* vol;
+    tPhysics_object* other;
+    tJoint_translation_params* params;
+    br_scalar ts;
     br_scalar speed;
-    br_scalar along;
-    br_scalar acceleration;
-    br_scalar scale;
-    br_scalar gravity;
+    br_scalar relative_speed;
+    br_scalar acc;
+    br_scalar resistance;
+    br_vector3 tv;
+    br_vector3 axis;
 
-    last_special_volume = pNon_car->collision_info->last_special_volume;
+    vol = pNon_car->collision_info->last_special_volume;
     pNon_car->flags |= 0x100000;
     if (gCar_flying && gCar_to_view == (tCar_spec*)pNon_car) {
         return;
@@ -2308,146 +2342,100 @@ void C2_HOOK_FASTCALL NonCarCalcForce(tNon_car_spec* pNon_car, br_scalar pDt) {
         pNon_car->actor->identifier[3] = '&';
         if (pNon_car->collision_info->physics_joint2 == NULL) {
             pNon_car->collision_info->actor->identifier[3] = '!';
-            pNon_car->collision_info->omega.v[0] = 0.f;
-            pNon_car->collision_info->omega.v[1] = 0.f;
-            pNon_car->collision_info->omega.v[2] = 0.f;
-            pNon_car->collision_info->v.v[0] = 0.f;
-            pNon_car->collision_info->v.v[1] = 0.f;
-            pNon_car->collision_info->v.v[2] = 0.f;
+            BrVector3Set(&pNon_car->collision_info->omega, 0.0f, 0.0f, 0.0f);
+            BrVector3Set(&pNon_car->collision_info->v, 0.0f, 0.0f, 0.0f);
             pNon_car->collision_info->M = pNon_car->free_mass;
             pNon_car->collision_info->field_0xed = 1;
-            pNon_car->collision_info->I.v[0] = pNon_car->I_over_M.v[0] * pNon_car->collision_info->M;
-            pNon_car->collision_info->I.v[1] = pNon_car->I_over_M.v[1] * pNon_car->collision_info->M;
-            pNon_car->collision_info->I.v[2] = pNon_car->I_over_M.v[2] * pNon_car->collision_info->M;
-            if (pNon_car->collision_info->field183_0x1d8 != 0
-                    && ((tPhysics_object*)pNon_car->collision_info->field183_0x1d8)->owner != NULL
-                    && ((tPhysics_object*)pNon_car->collision_info->field183_0x1d8)->flags_0x238 == 1
-                    && ((tPhysics_object*)pNon_car->collision_info->field183_0x1d8)->owner != (void*)pNon_car) {
+            BrVector3Scale(&pNon_car->collision_info->I, &pNon_car->I_over_M, pNon_car->collision_info->M);
+            other = pNon_car->collision_info->field183_0x1d8;
+            if (other != NULL && other->owner != NULL && other->flags_0x238 == 1 && other->owner != pNon_car) {
                 NonCarSnapSmashCallback(pNon_car->collision_info, &((tCar_spec*)pNon_car)->pos, &pNon_car->collision_info->v, &gVector3_00661678);
             }
         } else {
-            BrVector3SetFloat(&pNon_car->collision_info->v, 0.f, 0.f, 0.f);
-            BrVector3SetFloat(&pNon_car->collision_info->omega, 0.f, 0.f, 0.f);
-            BrVector3SetFloat(&pNon_car->collision_info->rotate_omega, 0.f, 0.f, 0.f);
+            BrVector3SetFloat(&pNon_car->collision_info->v, 0.0f, 0.0f, 0.0f);
+            BrVector3SetFloat(&pNon_car->collision_info->omega, 0.0f, 0.0f, 0.0f);
+            BrVector3SetFloat(&pNon_car->collision_info->rotate_omega, 0.0f, 0.0f, 0.0f);
             pNon_car->collision_info->disable_move_rotate = 1;
         }
     }
     if (pNon_car->actor->identifier[3] != '!') {
         return;
     }
-    if (last_special_volume != NULL) {
-        gravity = pDt * 10.f;
-        gravity *= last_special_volume->gravity_multiplier;
-        gravity *= 0.14492753623188406;
+    if (vol == NULL) {
+        ts = 10.0f / WORLD_SCALE * pDt;
     } else {
-        gravity = pDt * 1.4492753623188406;
+        ts = pDt * 10.0f * vol->gravity_multiplier / WORLD_SCALE;
     }
-    pNon_car->collision_info->field_0x54.v[0] = 0.f;
-    pNon_car->collision_info->field_0x54.v[1] = -gravity;
-    pNon_car->collision_info->field_0x54.v[2] = 0.f;
-    pNon_car->collision_info->v.v[1] -= gravity;
-    speed = BrVector3Length(&pNon_car->collision_info->v) * 6.9;
-    if (last_special_volume != NULL) {
-        speed *= last_special_volume->viscosity_multiplier;
+    BrVector3Set(&pNon_car->collision_info->field_0x54, 0.0f, -ts, 0.0f);
+    pNon_car->collision_info->v.v[1] -= ts;
+    ts = BrVector3Length(&pNon_car->collision_info->v) * WORLD_SCALE;
+    if (vol != NULL) {
+        ts *= vol->viscosity_multiplier;
     }
-    drag = pDt * 0.0005f;
-    speed *= drag;
-    k = speed / pNon_car->collision_info->M;
-    drag_vector.v[0] = pNon_car->collision_info->v.v[0] * k;
-    drag_vector.v[1] = pNon_car->collision_info->v.v[1] * k;
-    drag_vector.v[2] = pNon_car->collision_info->v.v[2] * k;
-    DRVector3Diminish(&pNon_car->collision_info->v, &drag_vector);
-    speed = BrVector3Length(&pNon_car->collision_info->omega);
-    if (last_special_volume != NULL) {
-        speed *= last_special_volume->viscosity_multiplier;
+    ts = ts * pDt * 0.0005f / pNon_car->collision_info->M;
+    BrVector3Scale(&tv, &pNon_car->collision_info->v, ts);
+    DRVector3Diminish(&pNon_car->collision_info->v, &tv);
+    ts = BrVector3Length(&pNon_car->collision_info->omega);
+    if (vol != NULL) {
+        ts *= vol->viscosity_multiplier;
     }
-    speed *= drag;
-    k = speed;
-    drag_vector.v[0] = pNon_car->collision_info->omega.v[0] * k;
-    drag_vector.v[1] = pNon_car->collision_info->omega.v[1] * k;
-    drag_vector.v[2] = pNon_car->collision_info->omega.v[2] * k;
-    ApplyDiminishingTorque(pNon_car->collision_info, &drag_vector);
-    if (pNon_car->tumble_factor != 0.f) {
-        TumbleObjectWithV(pNon_car->collision_info, &pNon_car->collision_info->v, pNon_car->tumble_factor, pNon_car->tumble_threshold);
+    ts = ts * pDt * 0.0005f;
+    BrVector3Scale(&tv, &pNon_car->collision_info->omega, ts);
+    ApplyDiminishingTorque(pNon_car->collision_info, &tv);
+    if (pNon_car->tumble_factor != 0.0f) {
+        TumbleObject(pNon_car->collision_info, pNon_car->tumble_factor, pNon_car->tumble_threshold);
     }
-    if ((pNon_car->flags & 0x10000) == 0) {
+    if (!(pNon_car->flags & 0x10000)) {
         return;
     }
-    BrMatrix34ApplyV(&projected_axis, &pNon_car->field_0xf0->hinge_axis, &pNon_car->collision_info->transform_matrix);
-    translation_parameters = pNon_car->translation_parameters;
-    along = BrVector3Dot(&pNon_car->collision_info->velocity_car_space, &pNon_car->field_0xf0->hinge_axis);
-    scale = translation_parameters->forward_resistance;
-    acceleration = 0.f;
-    speed = along - BrVector3Dot((br_vector3*)pNon_car->collision_info->field_0x1b4, &projected_axis);
-    if ((pNon_car->flags & 0x20000) != 0
-            && (pNon_car->collision_info->collision_flag & 2) != 0
-            && (pNon_car->flags & 0xff) == 0
-            && (pNon_car->flags & 0xff00) == 0
-            && *(int*)&pNon_car->field_0xf8 == 0
-            && gNet_mode != eNet_mode_client) {
-        pNon_car->flags = (pNon_car->flags & 1) | 1;
+    BrMatrix34ApplyV(&axis, &pNon_car->field_0xf0->hinge_axis, &pNon_car->collision_info->transform_matrix);
+    speed = BrVector3Dot(&pNon_car->field_0xf0->hinge_axis, &pNon_car->collision_info->velocity_car_space);
+    params = pNon_car->translation_parameters;
+    resistance = params->forward_resistance;
+    acc = 0.0f;
+    relative_speed = speed - BrVector3Dot((br_vector3*)pNon_car->collision_info->field_0x1b4, &axis);
+    if ((pNon_car->flags & 0x20000) && (pNon_car->collision_info->collision_flag & 0x2)
+            && (pNon_car->flags & 0xff) == 0 && (pNon_car->flags & 0xff00) == 0 && pNon_car->field_0xf8 == 0) {
+        MakeLiftGoUp(pNon_car);
     }
-    if ((pNon_car->flags & 0xff) != 0) {
-        goto forward;
-    }
-    if (pNon_car->collision_info->disable_move_rotate == 0 && *(int*)&pNon_car->field_0xf8 != 0) {
-        goto forward;
-    }
-    if ((pNon_car->flags & 0xff00) != 0) {
-        goto reverse;
-    }
-    if (pNon_car->collision_info->disable_move_rotate != 0 || *(int*)&pNon_car->field_0xf8 != 0) {
-        goto apply;
-    }
-reverse:
-    acceleration = -translation_parameters->reverse_acceleration * 0.057971014492753624;
-    scale = translation_parameters->reverse_resistance;
-    if (speed <= 0.05) {
-        goto apply;
-    }
-    if (along <= -0.005) {
-        goto apply;
-    }
-    if (((pNon_car->flags >> 8) & 0xff) < pNon_car->number_of_pushes && (pNon_car->collision_info->collision_flag & 2) != 0) {
-        pNon_car->flags = (pNon_car->flags & ~0xff00) | 0x100;
-        goto apply;
-    }
-    pNon_car->flags = pNon_car->flags & ~0xff00;
-    pNon_car->collision_info->disable_move_rotate = 1;
-    BrVector3SetFloat(&pNon_car->collision_info->v, 0.f, 0.f, 0.f);
-    BrVector3SetFloat(&pNon_car->collision_info->omega, 0.f, 0.f, 0.f);
-    acceleration = 0.f;
-    goto apply;
-forward:
-    acceleration = translation_parameters->forward_acceleration * 0.057971014492753624;
-    if (speed >= -0.05) {
-        goto apply;
-    }
-    if (along >= 0.005) {
-        goto apply;
-    }
-    if (*(int*)&pNon_car->field_0xf8 == 0 || (pNon_car->flags & 0xff) == 1) {
-        *(int*)&pNon_car->field_0xf8 = GetRaceTime() + translation_parameters->pause_at_top;
-    }
-    if ((pNon_car->flags & 0xff) < pNon_car->number_of_pushes && (pNon_car->collision_info->collision_flag & 2) != 0) {
-        if ((pNon_car->flags & 0xff) == 0) {
-            goto apply;
+    if ((pNon_car->flags & 0xff) == 0 && (pNon_car->collision_info->disable_move_rotate || pNon_car->field_0xf8 == 0)) {
+        if ((pNon_car->flags & 0xff00) != 0 || (!pNon_car->collision_info->disable_move_rotate && pNon_car->field_0xf8 == 0)) {
+            resistance = params->reverse_resistance;
+            acc -= (br_scalar)(0.4 / WORLD_SCALE_D * params->reverse_acceleration);
+            if (relative_speed > 0.05 && speed > -0.005) {
+                if (((pNon_car->flags >> 8) & 0xff) < pNon_car->number_of_pushes && (pNon_car->collision_info->collision_flag & 0x2)) {
+                    pNon_car->flags = (pNon_car->flags & ~0xff00) | ((pNon_car->flags + 0x100) & 0xff00);
+                } else {
+                    pNon_car->flags &= ~0xff00;
+                    pNon_car->collision_info->disable_move_rotate = 1;
+                    BrVector3SetFloat(&pNon_car->collision_info->v, 0.0f, 0.0f, 0.0f);
+                    BrVector3SetFloat(&pNon_car->collision_info->omega, 0.0f, 0.0f, 0.0f);
+                    acc = 0.0f;
+                }
+            }
         }
-        pNon_car->flags = (pNon_car->flags & ~0xff) | ((pNon_car->flags + 1) & 0xff);
-        goto apply;
+    } else {
+        acc += (br_scalar)(0.4 / WORLD_SCALE_D * params->forward_acceleration);
+        if (relative_speed < -0.05 && speed < 0.005) {
+            if (pNon_car->field_0xf8 == 0 || (pNon_car->flags & 0xff) == 1) {
+                pNon_car->field_0xf8 = GetRaceTime() + pNon_car->translation_parameters->pause_at_top;
+            }
+            if ((pNon_car->flags & 0xff) < pNon_car->number_of_pushes && (pNon_car->collision_info->collision_flag & 0x2)) {
+                if ((pNon_car->flags & 0xff) != 0) {
+                    pNon_car->flags = (pNon_car->flags & ~0xff) | ((pNon_car->flags + 1) & 0xff);
+                }
+            } else {
+                pNon_car->flags &= ~0xff;
+                pNon_car->collision_info->disable_move_rotate = 1;
+                BrVector3SetFloat(&pNon_car->collision_info->v, 0.0f, 0.0f, 0.0f);
+                BrVector3SetFloat(&pNon_car->collision_info->omega, 0.0f, 0.0f, 0.0f);
+                acc = 0.0f;
+            }
+        }
     }
-    pNon_car->flags = pNon_car->flags & ~0xff;
-    pNon_car->collision_info->disable_move_rotate = 1;
-    BrVector3SetFloat(&pNon_car->collision_info->v, 0.f, 0.f, 0.f);
-    BrVector3SetFloat(&pNon_car->collision_info->omega, 0.f, 0.f, 0.f);
-    acceleration = 0.f;
-apply:
-    pNon_car->collision_info->v.v[0] = pNon_car->field_0xf0->hinge_axis.v[0] * acceleration + pNon_car->collision_info->v.v[0];
-    pNon_car->collision_info->v.v[1] = pNon_car->field_0xf0->hinge_axis.v[1] * acceleration + pNon_car->collision_info->v.v[1];
-    pNon_car->collision_info->v.v[2] = pNon_car->field_0xf0->hinge_axis.v[2] * acceleration + pNon_car->collision_info->v.v[2];
-    pNon_car->collision_info->v.v[0] = pNon_car->collision_info->v.v[0] * scale;
-    pNon_car->collision_info->v.v[1] = pNon_car->collision_info->v.v[1] * scale;
-    pNon_car->collision_info->v.v[2] = pNon_car->collision_info->v.v[2] * scale;
+    BrVector3Scale(&tv, &pNon_car->field_0xf0->hinge_axis, acc);
+    BrVector3Accumulate(&pNon_car->collision_info->v, &tv);
+    BrVector3Scale(&pNon_car->collision_info->v, &pNon_car->collision_info->v, resistance);
 }
 
 #ifdef REC2_MATCHING
@@ -2471,912 +2459,721 @@ tU32 gDrivable_on_count;
 
 #define gFriction_materials gCurrent_race.material_modifiers
 // PARTIAL 39.47%: block 0x419338..0x41948e implemented (ts = force[i]*0.14492753623188406*pDt, tmp = ts/objs[i]->M*b, net-mode store gPHIL_last_physics_tick+40, and the block-scoped `rt` angular-impulse block with BrMatrix34ApplyP/BrMatrix34TApplyV). Frame is 0x1ec vs the original 0x1e4 (+8); removing the dead out-parameter `nor2` (its only writer fed no reader, so ActorFindFace now writes `normal`, which is dead past the rescale block) took the old 0x1f8 down by 12 bytes. The remaining 8 are not a liveness question: a runtime slot oracle measured peak simultaneously-live slots at 53 of 83 touched, and VC5 statically allocates with no interval steering. The rescale block 0x41aaaa-0x41ab97 is still missing (partials/CalcForce.rescale-block.c). k is the shared scalar temp (orig esp+0x1c); local offsets/x87 order differ. See state/findings/CalcForce.md.
-// FUNCTION: CARMA2_HW 0x00418850
-void C2_HOOK_FASTCALL CalcForce(tCar_spec* pCar, br_scalar pDt) {
+
+#ifdef REC2_MATCHING
+#pragma auto_inline(on)
+#endif
+
+inline void C2_HOOK_FASTCALL DoBumpiness(tCar_spec* c, br_vector3* wheel_pos, br_vector3* norm, br_scalar* d, int n) {
+    br_vector3 tv;
+    int delta;
+    int x;
+    int y;
+    tMaterial_modifiers* mat_list;
+
+    mat_list = gCurrent_race.material_modifiers;
+    BrVector3Scale(&tv, &c->nor[n], d[n]);
+    BrVector3Accumulate(&tv, &wheel_pos[n]);
+    x = abs((int)(512.0f * tv.v[0])) % 2048;
+    y = abs((int)(512.0f * tv.v[2])) % 2048;
+    if (x > 1024) {
+        x = 2048 - x;
+    }
+    if (y > 1024) {
+        y = 2048 - y;
+    }
+    if (x + y > 1024) {
+        delta = 2048 - x - y;
+    } else {
+        delta = x + y;
+    }
+    delta -= 400;
+    if (delta < 0) {
+        delta = 0;
+    }
+    d[n] = delta * mat_list[c->material_index[n]].bumpiness / 42400.0f * norm[n].v[1] + d[n];
+}
+
+inline void C2_HOOK_FASTCALL SmashFacesWithWheels(tCar_spec* c, tFace_ref** pFace_refs, br_scalar* pForces, br_vector3* pWheel_pos) {
     int i;
     int j;
-    int normnum;
-    int vol_mod;
     int count;
-    int best_index;
-    int ffb_force;
-    br_scalar ts2;
-    br_scalar d[4];
-    tFace_ref* collected[4];
-    br_scalar dd[4];
-    br_scalar friction_number;
-    br_scalar val[4];
-    br_vector3 norm[4];
-    br_scalar best;
-    br_scalar wheelratio;
-    br_scalar fr_oil_factor;
-    br_scalar ts;
-    br_scalar force[4];
-    int ts3;
-    br_scalar ts4;
-    br_scalar maxfl;
-    br_scalar v135;
-    br_vector3 v;
-    br_scalar v98;
-    br_vector3 wheel_pos[4];
-    br_scalar v87;
-    br_scalar v106;
-    br_scalar v108;
-    br_vector3 v103;
-    br_scalar v109;
-    br_scalar v128;
-    br_scalar v129;
-    br_scalar v134;
-    br_scalar vdot;
-    br_scalar maxfr;
-    br_scalar pV;
-    br_scalar fl_oil_factor;
-    br_scalar k;
-    br_scalar rl_oil_factor;
-    br_matrix34* mat;
-    int delta;
-    br_vector3 b;
-    br_vector3 f;
-    br_vector3 B;
-    br_scalar deltaomega;
-    br_vector3 tmp;
-    br_vector3 ray_dir;
-    br_vector3 normal;
-    br_vector3 rightplane;
-    br_scalar rr_oil_factor;
-    br_vector3 a;
-    br_vector3 v136;
-    br_vector3 v123;
-    br_vector3 ray_pos[4];
-    br_scalar v99;
-    br_bounds bounds;
-    br_vector3 tv;
-    tFace_ref* faces[4];
-    tPhysics_object* objs[4];
-    tPhysics_shape* shape;
-    br_vector3 end;
-    br_vector3 hit;
-    br_material* material;
-    tPhysics_object* pObj;
-    tPhysics_object** pList;
-    tFace_ref* pFace;
-    tSpecial_volume* vol;
-    br_scalar* pd;
+    int best;
+    br_scalar max_magnitude;
+    tFace_ref* smashed_faces[4];
+    br_scalar magnitudes[4];
+    br_vector3 positions[4];
+    br_vector3 force;
 
-#define road_normal (*(br_vector3*)(pCar->field_0x1348))
-    B.v[0] = 0.f;
-    B.v[1] = 0.f;
-    B.v[2] = 0.f;
-    pCar->curvature = pCar->curvature + pCar->field_0x1260;
-    pCar->field_0x195c = 0;
-    wheelratio = (pCar->wpos[2].v[2] - pCar->centre_of_mass_world_scale.v[2])
-        / (pCar->wpos[0].v[2] - pCar->centre_of_mass_world_scale.v[2]);
-    faces[0] = NULL;
-    faces[1] = NULL;
-    faces[2] = NULL;
-    faces[3] = NULL;
-    normnum = 0;
-    vol = pCar->collision_info->last_special_volume;
-    mat = &pCar->car_master_actor->t.t.mat;
-    objs[0] = NULL;
-    objs[1] = NULL;
-    objs[2] = NULL;
-    objs[3] = NULL;
-    vol_mod = 0;
-    f.v[0] = 0.f;
-    f.v[1] = 0.f;
-    f.v[2] = 0.f;
-    b.v[0] = -mat->m[1][0];
-    b.v[1] = -mat->m[1][1];
-    b.v[2] = -mat->m[1][2];
-    v.v[0] = pCar->collision_info->v.v[0] * 6.9;
-    v.v[1] = pCar->collision_info->v.v[1] * 6.9;
-    v.v[2] = pCar->collision_info->v.v[2] * 6.9;
-    road_normal.v[0] = 0.f;
-    road_normal.v[1] = 0.f;
-    road_normal.v[2] = 0.f;
+    count = 0;
+    best = -1;
+    max_magnitude = 0.0f;
     for (i = 0; i < 4; i++) {
-        BrMatrix34ApplyP(&wheel_pos[i], &pCar->wpos[i], mat);
-    }
-    k = (pCar->susp_height[0] < pCar->susp_height[1] ? pCar->susp_height[0] : pCar->susp_height[1]) - (-0.5);
-    d[0] = 2.f;
-    d[1] = 2.f;
-    BrVector3Scale(&tmp, &b, k);
-    d[2] = 2.f;
-    d[3] = 2.f;
-    for (i = 0; i < 4; i++) {
-        BrVector3InvScale(&ray_pos[i], &wheel_pos[i], WORLD_SCALE);
-    }
-    BrVector3InvScale(&ray_dir, &tmp, WORLD_SCALE);
-    {
-    br_scalar rt[4];
-    for (i = pCar->collision_info->box_face_start, pFace = &gFace_list__car[i];
-            i < pCar->collision_info->box_face_end;
-            i++, pFace++) {
-        if (gUNK_006793d0 != 0 && (pFace->flags & 0x80) != 0) {
-            continue;
-        }
-        MultiRayCheckSingleFace(4, pFace, ray_pos, &ray_dir, &normal, rt);
-        for (j = 0; j < 4; j++) {
-            if (rt[j] < d[j]) {
-                faces[j] = pFace;
-                d[j] = rt[j];
-                BrVector3Copy(&pCar->nor[j], &normal);
-            }
-        }
-    }
-    }
-    bounds.max = ray_pos[0];
-    bounds.min = ray_pos[0];
-    for (i = 1; i < 4; i++) {
-        for (j = 0; j < 3; j++) {
-            bounds.min.v[j] = bounds.min.v[j] < ray_pos[i].v[j] ? bounds.min.v[j] : ray_pos[i].v[j];
-            bounds.max.v[j] = bounds.max.v[j] > ray_pos[i].v[j] ? bounds.max.v[j] : ray_pos[i].v[j];
-        }
-    }
-    for (j = 0; j < 3; j++) {
-        if (ray_dir.v[j] > 0.f) {
-            bounds.max.v[j] = bounds.max.v[j] + ray_dir.v[j];
-        } else {
-            bounds.min.v[j] = bounds.min.v[j] + ray_dir.v[j];
-        }
-    }
-    for (i = 0, pList = gDrivable_on_list; i < gDrivable_on_count; i++, pList++) {
-        pObj = *pList;
-        if (!BoundsOverlapTest(&bounds, &pObj->field_0xf4)) {
-            continue;
-        }
-        shape = pObj->shape;
-        BrMatrix34TApplyV(&tv, &ray_dir, &pObj->transform_matrix);
-        if (shape == NULL) {
-            continue;
-        }
-        do {
-            for (j = 0; j < 4; j++) {
-                DrMatrix34ApplyLPInverse(&tmp, &ray_pos[j], &pObj->transform_matrix);
-                BrVector3Add(&end, &tmp, &tv);
-                ShapeRayCast(&tmp, &end, shape, &hit, &ts, &normal);
-                if (ts < d[j]) {
-                    normal.v[0] = -normal.v[0];
-                    normal.v[1] = -normal.v[1];
-                    normal.v[2] = -normal.v[2];
-                    BrMatrix34ApplyV(&pCar->nor[j], &normal, &pObj->transform_matrix);
-                    d[j] = ts;
-                    faces[j] = NULL;
-                    objs[j] = pObj;
-                }
-            }
-            shape = shape->common.next;
-        } while (shape != NULL);
-    }
-    if (pCar->collision_info->last_special_volume != NULL
-        && pCar->collision_info->last_special_volume->material_modifier_index != 0) {
-        vol_mod = pCar->collision_info->last_special_volume->material_modifier_index;
-    }
-    for (i = 0, j = 0; j < 0x30; i++, j += 0xc) {
-        pd = &d[i];
-        *pd = *pd * k;
-        ts = *pd;
-        if (faces[i] != NULL
-                && faces[i]->material != NULL
-                && faces[i]->material->identifier != NULL) {
-            pCar->material_index[i] = vol_mod != 0
-                ? vol_mod
-                : (signed char)faces[i]->material->identifier[0] - '/';
-            if (pCar->material_index[i] < 0 || pCar->material_index[i] > 0xb) {
-                pCar->material_index[i] = 0;
-            }
-            if (strlen(faces[i]->material->identifier) == 0xb
-                    && faces[i]->material->identifier[5] == '|') {
-                pCar->oil_remaining[i] = 0.f;
-            }
-        } else {
-            pCar->material_index[i] = 0;
-        }
-        BrMatrix34TApplyV(&norm[i], &pCar->nor[i], mat);
-        if (gFriction_materials[pCar->material_index[i]].bumpiness != 0.f) {
-            br_scalar tv0 = pCar->nor[i].v[0] * *pd;
-            br_scalar tv2 = pCar->nor[i].v[2] * *pd;
-            {
-                int x = abs((int)(512.f * (tv0 + wheel_pos[i].v[0])));
-                int y = abs((int)(512.f * (wheel_pos[i].v[2] + tv2)));
-                x = x % 2048;
-                y = y % 2048;
-                if (x > 1024) {
-                    x = 2048 - x;
-                }
-                if (y > 1024) {
-                    y = 2048 - y;
-                }
-                if (x + y > 1024) {
-                    delta = 2048 - x - y;
-                } else {
-                    delta = x + y;
-                }
-                delta = delta - 400;
-                if (delta < 0) {
-                    delta = 0;
-                }
-            }
-            d[i] = delta * gFriction_materials[pCar->material_index[i]].bumpiness / 42400.f
-                * norm[i].v[1] + *pd;
-        }
-        if (*pd < -0.5f
-                || pCar->wheel_dam_offset[i ^ 2] * 6.9 + pCar->susp_height[i / 2] < *pd) {
-            force[i] = 0.f;
-            d[i] = pCar->susp_height[i / 2];
-        } else {
-            BrVector3Accumulate(&road_normal, &norm[i]);
-            normnum++;
-            d[i] = d[i] - pCar->wheel_dam_offset[i ^ 2] * 6.9;
-            force[i] = (pCar->susp_height[i / 2] - d[i]) * pCar->sk[i / 2];
-            force[i] = force[i] - (d[i] - pCar->oldd[i]) / pDt * pCar->sb[i / 2];
-            if (pCar->susp_height[i / 2] == pCar->oldd[i]
-                && pCar->nor[i].v[0] * v.v[0] + pCar->nor[i].v[1] * v.v[1] + pCar->nor[i].v[2] * v.v[2] > -0.01f
-                && pCar->collision_info->M * 5.f < force[i]) {
-                d[i] = pCar->susp_height[i / 2];
-                force[i] = pCar->collision_info->M * 5.f;
-            }
-            if (force[i] < 0.f) {
-                force[i] = 0.f;
-            }
-            B.v[1] = force[i] + B.v[1];
-            f.v[0] = f.v[0] - (pCar->wpos[i].v[2] - pCar->centre_of_mass_world_scale.v[2]) * force[i];
-            f.v[2] = (pCar->wpos[i].v[0] - pCar->centre_of_mass_world_scale.v[0]) * force[i] + f.v[2];
-        }
-        dd[i] = pCar->oldd[i] - d[i];
-        pCar->oldd[i] = d[i];
-        if (objs[i] == NULL || force[i] == 0.f) {
-            continue;
-        }
-        pCar->field_0x195c = (unsigned int)(uintptr_t)objs[i]; /* only ever tested for non-zero */
-        if (objs[i]->disable_move_rotate != 0
-                && objs[i]->owner != NULL
-                && objs[i]->flags_0x238 == 1
-                && ((tNon_car_spec*)objs[i]->owner)->driver <= 5
-                && (((tNon_car_spec*)objs[i]->owner)->flags & 0x10000) != 0) {
-            continue;
-        }
-        objs[i]->disable_move_rotate = 0;
-        ts = force[i] * 0.14492753623188406 * pDt;
-        tmp.v[0] = ts / objs[i]->M * b.v[0];
-        tmp.v[1] = ts / objs[i]->M * b.v[1];
-        tmp.v[2] = ts / objs[i]->M * b.v[2];
-        objs[i]->v.v[0] = tmp.v[0] + objs[i]->v.v[0];
-        objs[i]->v.v[1] = tmp.v[1] + objs[i]->v.v[1];
-        objs[i]->v.v[2] = tmp.v[2] + objs[i]->v.v[2];
-        if (gNet_mode == eNet_mode_host) {
-            pCar->collision_info->field_0x49c = gPHIL_last_physics_tick + 40;
-        }
-        if ((objs[i]->flags & 0x800) == 0) {
-            br_vector3 rt;
-            BrMatrix34ApplyP(&rt, &objs[i]->cmpos, &objs[i]->transform_matrix);
-            tv.v[0] = wheel_pos[i].v[0] * 0.14492753623188406;
-            tv.v[1] = wheel_pos[i].v[1] * 0.14492753623188406;
-            tv.v[2] = wheel_pos[i].v[2] * 0.14492753623188406;
-            rt.v[0] = tv.v[0] - rt.v[0];
-            rt.v[1] = tv.v[1] - rt.v[1];
-            rt.v[2] = tv.v[2] - rt.v[2];
-            tmp.v[0] = (rt.v[1] * b.v[2] - rt.v[2] * b.v[1]) * ts;
-            tmp.v[1] = (rt.v[2] * b.v[0] - rt.v[0] * b.v[2]) * ts;
-            tmp.v[2] = (rt.v[0] * b.v[1] - rt.v[1] * b.v[0]) * ts;
-            BrMatrix34TApplyV(&rt, &tmp, &objs[i]->transform_matrix);
-            for (j = 0; j < 3; j++) {
-                objs[i]->omega.v[j] = rt.v[j] / objs[i]->I.v[j] + objs[i]->omega.v[j];
-            }
-        }
-    }
-    if (objs[0] != NULL
-            && objs[0] == objs[1]
-            && objs[0] == objs[2]
-            && objs[0] == objs[3]
-            && objs[0]->owner != NULL
-            && objs[0]->flags_0x238 == 1
-            && ((tNon_car_spec*)objs[0]->owner)->driver <= 5
-            && (((tNon_car_spec*)objs[0]->owner)->flags & 0x10000) != 0
-            && (((tNon_car_spec*)objs[0]->owner)->flags & 0x40000) != 0
-            && (((tNon_car_spec*)objs[0]->owner)->flags & 0xff) == 0
-            && (((tNon_car_spec*)objs[0]->owner)->flags & 0xff00) == 0
-            && *(int*)&((tNon_car_spec*)objs[0]->owner)->field_0xf8 == 0
-            && gUNK_006793d0 != 3) {
-        ((tNon_car_spec*)objs[0]->owner)->flags = (((tNon_car_spec*)objs[0]->owner)->flags & ~0xfe) | 1;
-    }
-    if (pCar->collision_info->disable_move_rotate != 0 && normnum == 0) {
-        goto steer_centre;
-    }
-    if (pCar->collision_info->disable_move_rotate != 0) {
-        SetCollisionInfoDoNothingChain(pCar->collision_info, 0);
-    }
-    if (pCar == NULL || pCar->driver <= 5 || pCar->wall_climber_mode == 0
-            || (road_normal.v[0] == 0.f && road_normal.v[1] == 0.f && road_normal.v[2] == 0.f)) {
-        friction_number = 1.f;
-        if (vol != NULL) {
-            friction_number = (friction_number - vol->gravity_multiplier) * pCar->collision_info->water_depth_factor;
-            if (pCar->underwater_ability != 0) {
-                friction_number = friction_number * 0.6;
-            }
-            friction_number = 1.f - friction_number;
-        }
-        friction_number = friction_number * gGravity_multiplier * 10.f;
-        /* orig 0x41bb2x: the per-step gravity velocity of the physics object */
-        pCar->collision_info->field_0x54.v[0] = 0.f;
-        pCar->collision_info->field_0x54.v[1] = -(friction_number * pDt) * (1.0 / 6.9);
-        pCar->collision_info->field_0x54.v[2] = 0.f;
-        friction_number = pCar->collision_info->M * friction_number;
-        B.v[0] = B.v[0] - mat->m[0][1] * friction_number;
-        B.v[1] = B.v[1] - mat->m[1][1] * friction_number;
-        B.v[2] = B.v[2] - mat->m[2][1] * friction_number;
-    } else {
-        br_scalar nx;
-        br_scalar ny;
-        br_scalar nz;
-        br_scalar len;
-
-        len = BR_LENGTH3(road_normal.v[0], road_normal.v[1], road_normal.v[2]);
-        if (len > BR_SCALAR_EPSILON * 2) {
-            len = 1.0 / len;
-            nx = road_normal.v[0] * len;
-            ny = road_normal.v[1] * len;
-            nz = road_normal.v[2] * len;
-        } else {
-            nx = 1.f;
-            ny = 0.f;
-            nz = 0.f;
-        }
-        k = -(pCar->collision_info->M * 10.0f);
-        tmp.v[0] = nx * k;
-        tmp.v[1] = ny * k;
-        tmp.v[2] = nz * k;
-        BrVector3Accumulate(&B, &tmp);
-    }
-steer_centre:
-    if (pCar != NULL && pCar->driver >= 7) {
-        if (pCar->curvature > pCar->maxcurve) {
-            pCar->curvature = pCar->maxcurve;
-        }
-        if (pCar->curvature < -pCar->maxcurve) {
-            pCar->curvature = -pCar->maxcurve;
-        }
-        if (!(pCar->keys.left || pCar->keys.right || pCar->keys.holdw)
-            && (gUNK_0074cf98 != 0
-                || (pCar->joystick.left <= 0 && pCar->joystick.right <= 0))
-            && (pCar->oldd[2] < pCar->susp_height[1] || pCar->oldd[3] < pCar->susp_height[1])) {
-            ts = -((pCar->collision_info->omega.v[2] * road_normal.v[2]
-                        + pCar->collision_info->omega.v[1] * road_normal.v[1]
-                        + pCar->collision_info->omega.v[0] * road_normal.v[0])
-                * (pDt / (pCar->wpos[0].v[2] - pCar->wpos[2].v[2])));
-            k = -(pCar->curvature * pDt);
-            if (fabs(ts) < fabs(k) || ts * k < 0.f) {
-                ts = k;
-            }
-            if (KEYMAP_IS_DIGITAL(gKey_mapping[47]) && KEYMAP_IS_DIGITAL(gKey_mapping[48])) {
-                pCar->curvature += ts;
-                if (pCar->curvature * ts > 0.f) {
-                    pCar->curvature = 0.f;
-                }
-            }
-            ffb_force = (int)(ts * 240000.f);
-        } else {
-            ffb_force = 0;
-        }
-        if (pCar->driver == eDriver_local_human) {
-            SetJoystickFFBSteeringForce(ffb_force - (int)((dd[2] - dd[3]) * -30000.f));
-        }
-    }
-    if (normnum != 0) {
-        count = 0;
-        best_index = -1;
-        best = 0.f;
-        for (i = 0; i < 4; i++) {
-            pFace = faces[i];
-            if (pFace == NULL || pFace->material == NULL
-                    || pFace->material->identifier == NULL) {
-                continue;
-            }
-            if (strlen(pFace->material->identifier) != 0xb
-                    || pFace->material->identifier[5] != '|') {
-                continue;
-            }
+        if (pFace_refs[i] != NULL && pFace_refs[i]->material != NULL && pFace_refs[i]->material->identifier != NULL
+                && strlen(pFace_refs[i]->material->identifier) == 11 && pFace_refs[i]->material->identifier[5] == '|') {
             for (j = 0; j < count; j++) {
-                if (collected[j] == pFace) {
+                if (pFace_refs[i] == smashed_faces[j]) {
                     break;
                 }
             }
-            if (j != count) {
-                continue;
-            }
-            ray_pos[count].v[0] = -pCar->oldd[i] * pCar->car_master_actor->t.t.mat.m[1][0];
-            ray_pos[count].v[1] = -pCar->oldd[i] * pCar->car_master_actor->t.t.mat.m[1][1];
-            ray_pos[count].v[2] = -pCar->oldd[i] * pCar->car_master_actor->t.t.mat.m[1][2];
-            val[count] = force[i] * 0.04f;
-            ray_pos[count].v[0] += wheel_pos[i].v[0];
-            ray_pos[count].v[1] += wheel_pos[i].v[1];
-            ray_pos[count].v[2] += wheel_pos[i].v[2];
-            if (val[count] > best) {
-                best = val[count];
-                best_index = count;
-            }
-            collected[count] = pFace;
-            count++;
-        }
-        if (best_index >= 0) {
-            BrVector3InvScale(&ray_pos[best_index], &ray_pos[best_index], WORLD_SCALE);
-            tv.v[0] = -val[best_index] * pCar->car_master_actor->t.t.mat.m[1][0];
-            tv.v[1] = -val[best_index] * pCar->car_master_actor->t.t.mat.m[1][1];
-            tv.v[2] = -val[best_index] * pCar->car_master_actor->t.t.mat.m[1][2];
-            SmashEnvironment(pCar->collision_info,
-                (undefined4*)collected[best_index],
-                val[best_index], &ray_pos[best_index],
-                &pCar->collision_info->v, &tv, 0, 0);
-        }
-        FlushSmashQueue(1);
-        k = 1.0 / BR_LENGTH3(road_normal.v[0], road_normal.v[1], road_normal.v[2]);
-        BrVector3Scale(&road_normal, &road_normal, k);
-        BrVector3Scale(&ray_dir, &pCar->collision_info->velocity_car_space, WORLD_SCALE);
-        friction_number = road_normal.v[0] * mat->m[0][1]
-            + road_normal.v[2] * mat->m[2][1]
-            + road_normal.v[1] * mat->m[1][1];
-        if (pCar != NULL && pCar->driver > 5 && pCar->wall_climber_mode != 0) {
-            friction_number = 1.f;
-        }
-        friction_number = gFriction_materials[pCar->material_index[0]].down_force * friction_number;
-        if (friction_number > 0.f) {
-            friction_number = (br_scalar)fabs(ray_dir.v[2])
-                * pCar->collision_info->M * 10.f * friction_number / pCar->downforce_to_weight;
-            if (friction_number > pCar->collision_info->M * 10.f) {
-                friction_number = pCar->collision_info->M * 10.f;
-            }
-            if (pCar->number_of_wheels_on_ground == 4
-                && pCar->oldd[2] == pCar->susp_height[1]
-                && pCar->oldd[3] == pCar->susp_height[1]) {
-                br_vector3 pos;
-                br_vector3 delta;
-
-                pos.v[0] = (mat->m[3][0] + mat->m[2][0] * pCar->wpos[2].v[2]) * (1.f / WORLD_SCALE);
-                pos.v[1] = (mat->m[3][1] + mat->m[2][1] * pCar->wpos[2].v[2]) * (1.f / WORLD_SCALE);
-                pos.v[2] = (mat->m[3][2] + mat->m[2][2] * pCar->wpos[2].v[2]) * (1.f / WORLD_SCALE);
-                delta.v[0] = b.v[0] * (pCar->wpos[0].v[2] - pCar->wpos[2].v[2]) * (1.f / WORLD_SCALE);
-                delta.v[1] = b.v[1] * (pCar->wpos[0].v[2] - pCar->wpos[2].v[2]) * (1.f / WORLD_SCALE);
-                delta.v[2] = b.v[2] * (pCar->wpos[0].v[2] - pCar->wpos[2].v[2]) * (1.f / WORLD_SCALE);
-                ActorFindFace(&pos, &delta, gTrack_actor, &normal, &ts, &material, NULL);
-                if (ts > 1.f) {
-                    pCar->field_0x12a8 = 1;
+            if (j == count) {
+                BrVector3Scale(&positions[count], (br_vector3*)c->car_master_actor->t.t.mat.m[1], -c->oldd[i]);
+                BrVector3Accumulate(&positions[count], &pWheel_pos[i]);
+                magnitudes[count] = pForces[i] * 0.04f;
+                if (magnitudes[count] > max_magnitude) {
+                    best = count;
+                    max_magnitude = magnitudes[count];
                 }
-            }
-            if (pCar->field_0x12a8 != 0
-                && (pCar->oldd[2] < pCar->susp_height[1] || pCar->oldd[3] < pCar->susp_height[1])) {
-                pCar->field_0x12a8 = 0;
-            }
-            if (pCar->field_0x12a8 != 0) {
-                friction_number = friction_number
-                    * ((pCar->wpos[2].v[2] - pCar->centre_of_mass_world_scale.v[2])
-                        / (pCar->wpos[2].v[2] - pCar->wpos[0].v[2]));
-                f.v[0] = f.v[0]
-                    + (pCar->wpos[0].v[2] - pCar->centre_of_mass_world_scale.v[2]) * friction_number;
-            }
-            B.v[1] = B.v[1] - friction_number;
-        }
-        k = BrVector3Dot(&road_normal, &ray_dir);
-        v.v[0] = ray_dir.v[0] - k * road_normal.v[0];
-        v.v[1] = ray_dir.v[1] - k * road_normal.v[1];
-        v.v[2] = ray_dir.v[2] - k * road_normal.v[2];
-        if (v.v[2] < 0.f) {
-            ts = 1.f;
-        } else {
-            ts = -1.f;
-        }
-        ts2 = BrVector3Length(&v) * pCar->curvature;
-        deltaomega = ts * ts2;
-        deltaomega = deltaomega - BrVector3Dot(&pCar->collision_info->omega, &road_normal);
-        BrVector3Set(&v103, road_normal.v[1], -road_normal.v[0], 0.f);
-        BrVector3Normalise(&v103, &v103);
-        friction_number = pCar->collision_info->I.v[1] * 47.61f / pDt * deltaomega;
-        v108 = friction_number / (pCar->wpos[2].v[2] - pCar->wpos[0].v[2]);
-        v109 = -v108;
-        BrVector3Set(&rightplane, 0.f, road_normal.v[2], -road_normal.v[1]);
-        BrVector3Normalise(&rightplane, &rightplane);
-        v99 = pCar->acc_force;
-        friction_number = BrVector3Dot(&rightplane, &v);
-        vdot = BrVector3Dot(&v103, &v);
-        ts2 = fabs(vdot);
-        friction_number = (pCar->wpos[0].v[2] - pCar->centre_of_mass_world_scale.v[2]) * friction_number * fabs(pCar->curvature);
-        if (pCar->curvature <= 0.f) {
-            friction_number = vdot - friction_number;
-        } else {
-            friction_number = vdot + friction_number;
-        }
-        friction_number = -(pCar->collision_info->M / pDt * friction_number);
-        friction_number = friction_number - BrVector3Dot(&B, &v103);
-        friction_number = friction_number / (1.0 - wheelratio);
-        v108 = friction_number + v108;
-        v109 = -wheelratio * friction_number + v109;
-        friction_number = (pCar->wpos[0].v[2] - pCar->wpos[2].v[2]) * v108;
-        v98 = friction_number * pCar->curvature;
-        friction_number = BrVector3Dot(&ray_dir, &rightplane) * pCar->collision_info->M / pDt;
-        v129 = BrVector3Dot(&rightplane, &B) + friction_number;
-        v128 = pCar->mu.v[0] * pCar->brake_force / (pCar->mu.v[1] / pCar->traction_multiplier + pCar->mu.v[0]);
-        k = pCar->brake_force - v128;
-        ts3 = (pCar->damage_units[7].damage_level + pCar->damage_units[6].damage_level) / 2;
-        if (ts3 > 20) {
-            v128 = (1.f - (ts3 - 20) / 80.f) * (1.f - (ts3 - 20) / 80.f) * v128;
-        }
-        ts3 = (pCar->damage_units[5].damage_level + pCar->damage_units[4].damage_level) / 2;
-        if (ts3 > 20) {
-            k = (1.f - (ts3 - 20) / 80.f) * (1.f - (ts3 - 20) / 80.f) * k;
-        }
-        ts2 = (force[1] + force[0]) * pCar->rolling_resistance + v128;
-        v106 = (force[2] + force[3]) * pCar->steerable_rolling_resistance + k;
-        v128 = pCar->wpos[0].v[2] - pCar->wpos[2].v[2];
-        v128 = sqrt(v128 * v128 * pCar->curvature * pCar->curvature + 1.0);
-        v106 = v106 / v128;
-        v134 = v106 + ts2;
-        if (fabs(v129) < fabs(v134)) {
-            ts2 = v129 / v134 * ts2;
-            v106 = v129 / v134 * v106;
-        }
-        if ((v106 + ts2) * v129 < 0.f) {
-            ts2 = -ts2;
-            v106 = -v106;
-        }
-        v129 = v129 - (ts2 + v106);
-        v99 = v99 - ts2;
-        if (pCar->keys.brake
-                && pCar->damage_units[7].damage_level < 60
-                && pCar->damage_units[6].damage_level < 60) {
-            v99 = v99 - v129;
-            pCar->gear = 0;
-        }
-        v99 = v99 / pCar->traction_multiplier;
-        v135 = (float)sqrt(v99 * v99 + v109 * v109) * 0.5f;
-        GetOilFrictionFactors(pCar, &fl_oil_factor, &fr_oil_factor, &rl_oil_factor, &rr_oil_factor);
-        for (i = 0; i < 4; i++) {
-            if (pCar->oil_remaining[i] != 0.f) {
-                NewSkidding(pCar, faces, i);
+                smashed_faces[count] = pFace_refs[i];
+                count++;
             }
         }
-        if (pCar->driver <= 5) {
-            k = 1.f;
-        } else {
-            k = pCar->grip_multiplier;
-        }
-        BrVector3Sub(&a, &pCar->wpos[0], &pCar->centre_of_mass_world_scale);
-        BrVector3Cross(&tmp, &pCar->collision_info->omega, &a);
-        BrVector3Add(&tmp, &ray_dir, &tmp);
-        if (pCar != NULL && pCar->driver >= eDriver_net_human
-            && (((pCar->keys.left || pCar->joystick.left > 0x8000) && pCar->curvature > 0.f && deltaomega > 0.1 && tmp.v[0] > 0.f)
-                || ((pCar->keys.right || pCar->joystick.right > 0x8000) && pCar->curvature < 0.f && deltaomega < 0.1 && tmp.v[0] < 0.f))
-            && ts > 0.f) {
-            friction_number = pCar->mu.v[0];
-        } else {
-            friction_number = pCar->mu.v[2];
-            ts2 = fabs(tmp.v[0]) / 10.f;
-            if (ts2 > 1.f) {
-                ts2 = 1.f;
-            }
-            friction_number = (pCar->mu.v[2] - pCar->mu.v[0]) * ts2 + friction_number;
-        }
-        maxfl = sqrt(force[0]) * friction_number * (rl_oil_factor * k) * gFriction_materials[pCar->material_index[0]].tyre_road_friction;
-        maxfr = sqrt(force[1]) * friction_number * (rr_oil_factor * k) * gFriction_materials[pCar->material_index[1]].tyre_road_friction;
-        pCar->max_force_rear = maxfr + maxfl;
-        if (rl_oil_factor == 1.f && rr_oil_factor == 1.f && pCar->traction_control
-                && v135 * 2.f > pCar->max_force_rear && pCar->acc_force > 0.f
-                && (pCar == NULL || pCar->driver < eDriver_net_human
-                    || (pCar->target_revs > 1000.f && pCar->gear > 0))) {
-            ts2 = v99;
-            if (v99 * v99 <= v135 * v135 * 4.f) {
-                v87 = sqrt(v135 * v135 * 4.f - v99 * v99);
-            } else {
-                v87 = 0.f;
-            }
-            if (pCar->max_force_rear <= v87) {
-                pCar->torque = -(pCar->revs * pCar->revs / 100000000.f) - 0.1;
-            } else {
-                /* orig 0x41a8a8: the 0.99 margin scales the grip limit inside the root, so the rear demand
-                   ends at exactly 0.99 * max_force_rear */
-                float v177 = sqrt(pCar->max_force_rear * 0.99f * (pCar->max_force_rear * 0.99f) - v87 * v87);
-                ts3 = ts2 < 0.f ? -1 : 1;
-                ts4 = ts2 - ts3 * v177;
-                if (fabs(ts2) > fabs(ts4)) {
-                    ts2 = ts4;
-                }
-            }
-            v99 = v99 - ts2;
-            v135 = (float)sqrt(v99 * v99 + v109 * v109) * 0.5f;
-        } else if (pCar != NULL && pCar->driver >= eDriver_net_human && pCar->gear > 0
-                && pCar->revs > pCar->target_revs && !pCar->traction_control) {
-            if (!pCar->keys.change_down) {
-                pCar->traction_control = 1;
-            }
-            friction_number = 1.f - (pCar->revs - pCar->target_revs) / (float)(400 * pCar->gear);
-            if (friction_number < 0.4f) {
-                friction_number = 0.4f;
-            }
-            maxfl = friction_number * maxfl;
-            maxfr = friction_number * maxfr;
-        }
-        /* original 0x41aaaa..0x41ab97: when the lateral demand exceeds the grip limit the front-axle
-           forces v108 / v98 are rescaled; v109 / v99 are round-tripped through the ratio as in the original */
-        if (fabs(v109) > maxfr + maxfl && maxfr + maxfl > 0.1) {
-            br_scalar rs_ratio = (maxfr + maxfl) / fabs(v109) * pDt;
-            br_scalar rs_lat = v109 * rs_ratio;
-            br_scalar rs_z = pCar->wpos[2].v[2] - pCar->centre_of_mass_world_scale.v[2];
-            br_scalar rs_ff = v108 * rs_z;
-            br_scalar rs_inertia = pCar->collision_info->I.v[1] * 47.61f;
-            br_scalar rs_den = -((rs_ff * rs_ff) / rs_inertia
-                    + (v98 * v98 + v108 * v108) / pCar->collision_info->M);
-            br_scalar rs_num = (a.v[2] * rs_z * rs_lat / rs_inertia) * v108
-                    + BrVector3Dot(&pCar->collision_info->omega, &road_normal) * rs_z * v108
-                    + (rs_lat / pCar->collision_info->M + BrVector3Dot(&v103, &v)) * v108
-                    + BrVector3Dot(&rightplane, &v) * v98;
-            if (fabs(rs_den) > 0.1) {
-                br_scalar rs_scale = rs_num / (rs_den * pDt);
-                v108 = v108 * rs_scale;
-                v98 = v98 * rs_scale;
-            }
-            v109 = rs_lat / rs_ratio;
-            v99 = (v99 * rs_ratio * pCar->traction_multiplier) / (rs_ratio * pCar->traction_multiplier);
-        }
-        v98 = v98 - v106;
-        v108 = (pCar->wpos[0].v[2] - pCar->wpos[2].v[2]) * pCar->curvature * v106 + v108;
-        if (v135 > 0.0001f) {
-            v109 = v109 / (v135 * 2.f);
-            v99 = v99 / (v135 * 2.0);
-        }
-        v99 = pCar->traction_multiplier * v99;
-        force[0] = v135;
-        force[1] = v135;
-        pCar->wheel_slip = 0;
-#ifndef REC2_MATCHING
-        if (&gProgram_state.current_car == pCar && getenv("REC2_SKIDLOG") != NULL) {
-            static int skidlog_n;
+    }
+    if (best >= 0) {
+        BrVector3InvScale(&positions[best], &positions[best], WORLD_SCALE);
+        BrVector3Scale(&force, (br_vector3*)c->car_master_actor->t.t.mat.m[1], -magnitudes[best]);
+        SmashEnvironment(c->collision_info, smashed_faces[best], magnitudes[best], &positions[best], &c->collision_info->v, &force, 0, 0);
+    }
+    FlushSmashQueue(1);
+}
 
-            if ((skidlog_n++ % 8) == 0) {
-                fprintf(stderr, "SKIDLOG bf=%g ib=%g bi=%g M=%g dt=%g rear brake=%d acc=%d v99=%g v109=%g v135x2=%g maxfl=%g maxfr=%g mu0=%g mu2=%g tm=%g fr=%g gear=%d spd=%g vz=%g revs=%g srr=%g\n", (double)pCar->brake_force, (double)pCar->initial_brake, (double)pCar->brake_increase, (double)pCar->collision_info->M, (double)pDt, (int)pCar->keys.brake, (int)pCar->keys.acc, v99, v109,
-                    v135 * 2.f, maxfl, maxfr, pCar->mu.v[0], pCar->mu.v[2], pCar->traction_multiplier, pCar->friction_slipping_reduction, (int)pCar->gear, pCar->speed, -pCar->collision_info->velocity_car_space.v[2] * 6.9, pCar->revs, pCar->speed_revs_ratio);
-            }
-        }
+inline void C2_HOOK_FASTCALL NudgeObject(tPhysics_object* pObject) {
+    tNon_car_spec* non_car;
+
+    if (pObject == NULL || pObject->owner == NULL || pObject->flags_0x238 != 1) {
+        return;
+    }
+    non_car = pObject->owner;
+    if (non_car != NULL && non_car->driver > eDriver_5) {
+        return;
+    }
+    if ((non_car->flags & 0x10000) && (non_car->flags & 0x40000)
+            && (non_car->flags & 0xff) == 0 && (non_car->flags & 0xff00) == 0 && non_car->field_0xf8 == 0) {
+        MakeLiftGoUp(non_car);
+    }
+}
+
+// FUNCTION: CARMA2_HW 0x00418850
+// FUNCTION: CARMA2_SW 0x00418880
+// FUNCTION: CARMA2_CHEAT 0x00418ab0
+void C2_HOOK_FASTCALL CalcForce(tCar_spec* c, br_scalar dt) {
+    int n;
+    int normnum;
+    int i;
+    int sign;
+    int ffb_force;
+    int material_override;
+    br_scalar force[4];
+    br_scalar d[4];
+    br_scalar d_change[4];
+    br_scalar ts;
+    br_scalar ts2;
+    br_scalar ts3;
+    br_scalar ts4;
+    br_scalar ts5;
+    br_scalar ts6;
+    br_scalar max_d;
+    br_scalar deltaomega;
+    br_scalar wheelratio;
+    br_scalar modf;
+    br_scalar maxfl;
+    br_scalar maxfr;
+    br_scalar max_retardation;
+    br_scalar front_retardation;
+    br_scalar friction_number;
+    br_scalar inertia;
+    br_scalar direction;
+    br_scalar v;
+    br_scalar ffi;
+    br_scalar ffk;
+    br_scalar fbi;
+    br_scalar fbk;
+    br_scalar fl_oil_factor;
+    br_scalar fr_oil_factor;
+    br_scalar rl_oil_factor;
+    br_scalar rr_oil_factor;
+    br_vector3 a;
+    br_vector3 b;
+    br_vector3 tv;
+    br_vector3 tv2;
+    br_vector3 norm[4];
+    br_vector3 vel;
+    br_vector3 vcs;
+    br_vector3 vplane;
+    br_vector3 rightplane;
+    br_vector3 t;
+    br_vector3 f;
+    br_vector3 ff;
+    br_vector3 fb;
+    br_vector3 wheel_pos[4];
+    br_matrix34* mat;
+    tMaterial_modifiers* mat_list;
+    tSpecial_volume* vol;
+    tFace_ref* face_refs[4];
+    tPhysics_object* objects[4];
+    tNon_car_spec* non_car;
+    // GLOBAL: CARMA2_HW 0x006793f8
+    // GLOBAL: CARMA2_SW 0x00673b68
+    // GLOBAL: CARMA2_CHEAT 0x00680ca8
+    static br_scalar slide_dist;
+    // GLOBAL: CARMA2_HW 0x006793fc
+    // GLOBAL: CARMA2_SW 0x00673b6c
+    // GLOBAL: CARMA2_CHEAT 0x00680cac
+    static br_scalar stop_timer;
+
+    (void)stop_timer;
+
+    c->curvature += c->field_0x1260;
+    c->field_0x195c = NULL;
+    normnum = 0;
+    BrVector3Set(&t, 0.0f, 0.0f, 0.0f);
+    BrVector3Set(&f, 0.0f, 0.0f, 0.0f);
+#ifdef REC2_FIX_BUGS
+    BrVector3Set(&fb, 0.0f, 0.0f, 0.0f);
 #endif
-        switch ((force[0] > maxfl) + 2 * (force[1] > maxfr)) {
-        case 3:
-            force[0] = pCar->friction_slipping_reduction * maxfl;
-            force[1] = pCar->friction_slipping_reduction * maxfr;
-            pCar->wheel_slip |= 2;
-            pV = (v135 * 2.0 - maxfl - maxfr) / (maxfr + maxfl);
-            if (&gProgram_state.current_car == pCar) {
-                ts2 = 20.f;
-            } else {
-                ts2 = 60.f;
+    mat = &c->car_master_actor->t.t.mat;
+    mat_list = gCurrent_race.material_modifiers;
+    vol = c->collision_info->last_special_volume;
+    for (n = 0; n < 4; n++) {
+        face_refs[n] = NULL;
+        objects[n] = NULL;
+    }
+    BrVector3Negate(&b, (br_vector3*)mat->m[1]);
+    wheelratio = (c->wpos[2].v[2] - c->centre_of_mass_world_scale.v[2]) / (c->wpos[0].v[2] - c->centre_of_mass_world_scale.v[2]);
+    BrVector3Scale(&vel, &c->collision_info->v, WORLD_SCALE);
+    BrVector3Set(&c->road_normal, 0.0f, 0.0f, 0.0f);
+    for (n = 0; n < 4; n++) {
+        BrMatrix34ApplyP(&wheel_pos[n], &c->wpos[n], mat);
+    }
+    max_d = MAX(c->susp_height[0], c->susp_height[1]) + 0.5f;
+    BrVector3Scale(&tv, &b, max_d);
+    MultiFindFloorInBoxM(4, wheel_pos, &tv, c->nor, d, c, face_refs, objects);
+    material_override = 0;
+    if (c->collision_info->last_special_volume != NULL && c->collision_info->last_special_volume->material_modifier_index != 0) {
+        material_override = c->collision_info->last_special_volume->material_modifier_index;
+    }
+    for (n = 0; n < 4; n++) {
+        d[n] *= max_d;
+        if (face_refs[n] == NULL || face_refs[n]->material == NULL || face_refs[n]->material->identifier == NULL) {
+            c->material_index[n] = 0;
+        } else {
+            i = material_override;
+            if (i == 0) {
+                i = face_refs[n]->material->identifier[0] - ('0' - 1);
             }
-            if (ts2 <= pV) {
+            c->material_index[n] = i;
+            if (c->material_index[n] < 0 || c->material_index[n] > 11) {
+                c->material_index[n] = 0;
+            }
+            if (face_refs[n]->material != NULL && face_refs[n]->material->identifier != NULL
+                    && strlen(face_refs[n]->material->identifier) == 11 && face_refs[n]->material->identifier[5] == '|') {
+                c->oil_remaining[n] = 0.0f;
+            }
+        }
+        BrMatrix34TApplyV(&norm[n], &c->nor[n], mat);
+        if (mat_list[c->material_index[n]].bumpiness != 0.0f) {
+            DoBumpiness(c, wheel_pos, norm, d, n);
+        }
+        if (d[n] < -0.5f || d[n] > c->susp_height[n >> 1] + c->wheel_dam_offset[n ^ 2] * WORLD_SCALE) {
+            force[n] = 0.0f;
+            d[n] = c->susp_height[n >> 1];
+        } else {
+            BrVector3Accumulate(&c->road_normal, &norm[n]);
+            normnum++;
+            d[n] -= c->wheel_dam_offset[n ^ 2] * WORLD_SCALE;
+            force[n] = (c->susp_height[n >> 1] - d[n]) * c->sk[n >> 1] - c->sb[n >> 1] * ((d[n] - c->oldd[n]) / dt);
+            if (c->oldd[n] == c->susp_height[n >> 1] && BrVector3Dot(&c->nor[n], &vel) > -0.01f
+                    && force[n] > 10.0f * 2.0f / 4.0f * c->collision_info->M) {
+                force[n] = 10.0f * 2.0f / 4.0f * c->collision_info->M;
+                d[n] = c->susp_height[n >> 1];
+            }
+            if (force[n] < 0.0f) {
+                force[n] = 0.0f;
+            }
+            f.v[1] += force[n];
+            t.v[0] -= (c->wpos[n].v[2] - c->centre_of_mass_world_scale.v[2]) * force[n];
+            t.v[2] += (c->wpos[n].v[0] - c->centre_of_mass_world_scale.v[0]) * force[n];
+        }
+        d_change[n] = c->oldd[n] - d[n];
+        c->oldd[n] = d[n];
+        if (objects[n] != NULL) {
+            c->field_0x195c = objects[n];
+            non_car = objects[n]->owner;
+            if (force[n] != 0.0f
+                    && (!objects[n]->disable_move_rotate || non_car == NULL || objects[n]->flags_0x238 != 1
+                        || non_car->driver > eDriver_5 || !(non_car->flags & 0x10000))) {
+                objects[n]->disable_move_rotate = 0;
+                ts = dt * force[n] / WORLD_SCALE;
+                BrVector3Scale(&tv, &b, ts / objects[n]->M);
+                BrVector3Accumulate(&objects[n]->v, &tv);
+                if (gNet_mode == eNet_mode_host) {
+                    c->collision_info->field_0x49c = gPHIL_last_physics_tick + 40;
+                }
+                if (!(objects[n]->flags & 0x800)) {
+                    BrMatrix34ApplyP(&tv, &objects[n]->cmpos, &objects[n]->transform_matrix);
+                    BrVector3InvScale(&tv2, &wheel_pos[n], WORLD_SCALE);
+                    BrVector3Sub(&tv, &tv2, &tv);
+                    BrVector3Cross(&tv2, &tv, &b);
+                    BrVector3Scale(&tv2, &tv2, ts);
+                    BrMatrix34TApplyV(&tv, &tv2, &objects[n]->transform_matrix);
+                    Vector3Div(&tv, &tv, &objects[n]->I);
+                    BrVector3Accumulate(&objects[n]->omega, &tv);
+                }
+            }
+        }
+    }
+    if (objects[0] != NULL && objects[0] == objects[1] && objects[0] == objects[2] && objects[0] == objects[3]) {
+        NudgeObject(objects[0]);
+    }
+    if (!c->collision_info->disable_move_rotate || normnum != 0) {
+        if (c->collision_info->disable_move_rotate) {
+            SetGroupDoingNothingFlag(c->collision_info, 0);
+        }
+        if (c == NULL || c->driver <= eDriver_5 || !c->wall_climber_mode || Vector3IsZero(&c->road_normal)) {
+            ts = 1.0f;
+            if (vol != NULL) {
+                ts = c->collision_info->water_depth_factor * (1.0f - vol->gravity_multiplier);
+                if (c->underwater_ability) {
+                    ts = (br_scalar)(ts * 0.6);
+                }
+                ts = 1.0f - ts;
+            }
+            ts = 10.0f * ts * gGravity_multiplier;
+            BrVector3Set(&c->collision_info->field_0x54, 0.0f, -ts * dt / WORLD_SCALE, 0.0f);
+            ts = c->collision_info->M * ts;
+            f.v[0] -= mat->m[0][1] * ts;
+            f.v[1] -= mat->m[1][1] * ts;
+            f.v[2] -= mat->m[2][1] * ts;
+        } else {
+            BrVector3Normalise(&tv, &c->road_normal);
+            BrVector3Scale(&tv, &tv, -(10.0f * c->collision_info->M));
+            BrVector3Accumulate(&f, &tv);
+        }
+    }
+    if (c != NULL && c->driver >= eDriver_net_human) {
+        ffb_force = SteeringSelfCentre(c, dt, &c->road_normal);
+        if (c->driver == eDriver_local_human) {
+            PDSetJoystickForceFFB(ffb_force - (int)((d_change[2] - d_change[3]) * -30000.0f));
+        }
+    }
+    if (normnum != 0) {
+        SmashFacesWithWheels(c, face_refs, force, wheel_pos);
+        BrVector3Scale(&vcs, &c->collision_info->velocity_car_space, WORLD_SCALE);
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+#pragma warning(push)
+#pragma warning(disable : 4244) // '=' : conversion from 'double ' to 'br_scalar ', possible loss of data
+#endif
+        BrVector3NormaliseQuick(&c->road_normal, &c->road_normal);
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+#pragma warning(pop)
+#endif
+        ts = c->road_normal.v[0] * mat->m[0][1] + c->road_normal.v[1] * mat->m[1][1] + c->road_normal.v[2] * mat->m[2][1];
+        if (c != NULL && c->driver > eDriver_5 && c->wall_climber_mode) {
+            ts = 1.0f;
+        }
+        ts = ts * mat_list[c->material_index[0]].down_force;
+        if (ts > 0.0f) {
+            ts = (br_scalar)fabs(vcs.v[2]) * c->collision_info->M * 10.0f * ts / c->downforce_to_weight;
+            if (ts > 10.0f * c->collision_info->M) {
+                ts = 10.0f * c->collision_info->M;
+            }
+            if (c->number_of_wheels_on_ground == 4 && c->oldd[2] == c->susp_height[1] && c->oldd[3] == c->susp_height[1]) {
+                BrVector3Scale(&tv, (br_vector3*)mat->m[2], c->wpos[2].v[2]);
+                BrVector3Accumulate(&tv, (br_vector3*)mat->m[3]);
+                BrVector3Scale(&b, &b, c->wpos[0].v[2] - c->wpos[2].v[2]);
+                findfloor(&tv, &b, norm, &ts2);
+                if (ts2 > 1.0f) {
+                    c->down_force_flag = 1;
+                }
+            } else if (c->down_force_flag && (c->oldd[2] < c->susp_height[1] || c->oldd[3] < c->susp_height[1])) {
+                c->down_force_flag = 0;
+            }
+            if (c->down_force_flag) {
+                ts = ts * ((c->wpos[2].v[2] - c->centre_of_mass_world_scale.v[2]) / (c->wpos[2].v[2] - c->wpos[0].v[2]));
+                t.v[0] += (c->wpos[0].v[2] - c->centre_of_mass_world_scale.v[2]) * ts;
+            }
+            f.v[1] -= ts;
+        }
+        BrVector3Scale(&vplane, &c->road_normal, BrVector3Dot(&vcs, &c->road_normal));
+        BrVector3Sub(&vplane, &vcs, &vplane);
+        if (vplane.v[2] < 0.0f) {
+            direction = 1.0f;
+        } else {
+            direction = -1.0f;
+        }
+        deltaomega = direction * c->curvature * BrVector3Length(&vplane) - BrVector3Dot(&c->collision_info->omega, &c->road_normal);
+        rightplane.v[0] = c->road_normal.v[1];
+        rightplane.v[1] = -c->road_normal.v[0];
+        rightplane.v[2] = 0.0f;
+        BrVector3Normalise(&rightplane, &rightplane);
+        inertia = WORLD_SCALE * WORLD_SCALE * c->collision_info->I.v[1];
+        ts = inertia / dt * deltaomega;
+        ffi = ts / (c->wpos[2].v[2] - c->wpos[0].v[2]);
+        fbi = -ffi;
+        a.v[0] = 0.0f;
+        a.v[1] = c->road_normal.v[2];
+        a.v[2] = -c->road_normal.v[1];
+        BrVector3Normalise(&a, &a);
+        ts3 = BrVector3Dot(&vplane, &rightplane);
+        ts = (c->wpos[0].v[2] - c->centre_of_mass_world_scale.v[2]) * BrVector3Dot(&vplane, &a) * (br_scalar)fabs(c->curvature);
+        if (c->curvature > 0.0f) {
+            ts = ts3 + ts;
+        } else {
+            ts = ts3 - ts;
+        }
+        ts *= -(c->collision_info->M / dt);
+        ts -= BrVector3Dot(&f, &rightplane);
+        ts = ts / (1.0f - wheelratio);
+        ffi += ts;
+        fbi += ts * -wheelratio;
+        ffk = ffi * (c->wpos[0].v[2] - c->wpos[2].v[2]) * c->curvature;
+        max_retardation = c->collision_info->M * BrVector3Dot(&vcs, &a) / dt + BrVector3Dot(&f, &a);
+        ts5 = c->brake_force * c->mu.v[0] / (c->mu.v[0] + c->mu.v[1] / c->traction_multiplier);
+        ts6 = c->brake_force - ts5;
+        i = (c->damage_units[eDamage_lr_brake].damage_level + c->damage_units[eDamage_rr_brake].damage_level) / 2;
+        if (i > 20) {
+            ts = 1.0f - (br_scalar)(i - 20) / 80.0f;
+            ts5 = ts5 * ts * ts;
+        }
+        i = (c->damage_units[eDamage_lf_brake].damage_level + c->damage_units[eDamage_rf_brake].damage_level) / 2;
+        if (i > 20) {
+            ts = 1.0f - (br_scalar)(i - 20) / 80.0f;
+            ts6 = ts6 * ts * ts;
+        }
+        ts2 = (force[0] + force[1]) * c->rolling_resistance + ts5;
+        ts3 = (force[2] + force[3]) * c->steerable_rolling_resistance + ts6;
+        ts5 = c->wpos[0].v[2] - c->wpos[2].v[2];
+        ts5 = (br_scalar)sqrt(ts5 * ts5 * c->curvature * c->curvature + 1.0f);
+        front_retardation = ts3 / ts5;
+        ts4 = ts2 + front_retardation;
+        if (fabs(max_retardation) < fabs(ts4)) {
+            ts2 = ts2 * (br_scalar)fabs(max_retardation / ts4);
+            front_retardation = front_retardation * (br_scalar)fabs(max_retardation / ts4);
+        }
+        if ((ts2 + ts3) * max_retardation < 0.0f) {
+            ts2 = -ts2;
+            front_retardation = -front_retardation;
+        }
+        fbk = c->acc_force - ts2;
+        if (c->keys.brake && c->damage_units[eDamage_lr_brake].damage_level < 60 && c->damage_units[eDamage_rr_brake].damage_level < 60) {
+            fbk += -(max_retardation - (ts2 + front_retardation));
+            c->gear = 0;
+        }
+        fbk = fbk / c->traction_multiplier;
+        modf = BR_LENGTH2(fbi, fbk) / 2.0f;
+        GetOilFrictionFactors(c, &fl_oil_factor, &fr_oil_factor, &rl_oil_factor, &rr_oil_factor);
+        for (n = 0; n < 4; n++) {
+            if (c->oil_remaining[n] != 0.0f) {
+                ConditionallyNoteSkid(c, face_refs, n);
+            }
+        }
+        if (c != NULL && c->driver > eDriver_5) {
+            friction_number = c->grip_multiplier;
+        } else {
+            friction_number = 1.0f;
+        }
+        BrVector3Sub(&tv2, &c->wpos[0], &c->centre_of_mass_world_scale);
+        BrVector3Cross(&tv, &c->collision_info->omega, &tv2);
+        BrVector3Accumulate(&tv, &vcs);
+        if (c != NULL && c->driver >= eDriver_net_human
+                && (((c->keys.left || c->joystick.left > 32768) && c->curvature > 0.0f && deltaomega > 0.1 && tv.v[0] > 0.0f)
+                    || ((c->keys.right || c->joystick.right > 32768) && c->curvature < 0.0f && deltaomega < 0.1 && tv.v[0] < 0.0f))
+                && direction > 0.0f) {
+            ts = c->mu.v[0];
+        } else {
+            ts2 = (br_scalar)fabs(tv.v[0]) / 10.0f;
+            if (ts2 > 1.0f) {
+                ts2 = 1.0f;
+            }
+            ts = (c->mu.v[2] - c->mu.v[0]) * ts2 + c->mu.v[2];
+        }
+        maxfl = ts * (br_scalar)sqrt(force[0]) * (friction_number * rl_oil_factor) * mat_list[c->material_index[0]].tyre_road_friction;
+        maxfr = ts * (br_scalar)sqrt(force[1]) * (friction_number * rr_oil_factor) * mat_list[c->material_index[1]].tyre_road_friction;
+        c->max_force_rear = maxfl + maxfr;
+        if (rl_oil_factor == 1.0f && rr_oil_factor == 1.0f && c->traction_control && 2.0f * modf > c->max_force_rear && c->acc_force > 0.0f
+                && (c == NULL || c->driver < eDriver_net_human || (c->target_revs > 1000.0f && c->gear > 0))) {
+            ts2 = fbk;
+            if (fbk * fbk > 4.0f * (modf * modf)) {
+                ts3 = 0.0f;
+            } else {
+                ts3 = (br_scalar)sqrt(4.0f * (modf * modf) - fbk * fbk);
+            }
+            if (ts3 < c->max_force_rear) {
+                if (ts2 >= 0.0f) {
+                    sign = 1;
+                } else {
+                    sign = -1;
+                }
+                ts4 = 0.99f * c->max_force_rear;
+                ts3 = ts2 - sign * (br_scalar)sqrt(ts4 * ts4 - ts3 * ts3);
+                if (fabs(ts3) < fabs(ts2)) {
+                    ts2 = ts3;
+                }
+            } else {
+                c->torque = (br_scalar)(-(c->revs * c->revs) / (10000.0f * 10000.0f) - 0.1);
+            }
+            fbk -= ts2;
+            modf = BR_LENGTH2(fbi, fbk) / 2.0f;
+        } else if (c != NULL && c->driver >= eDriver_net_human && c->gear > 0 && c->revs > c->target_revs && !c->traction_control) {
+            if (!c->keys.change_down) {
+                c->traction_control = 1;
+            }
+            ts = 1.0f - (c->revs - c->target_revs) / (br_scalar)(c->gear * 400);
+            if (ts < 0.4f) {
+                ts = 0.4f;
+            }
+            maxfl = maxfl * ts;
+            maxfr = maxfr * ts;
+        }
+        if (fabs(fbi) > maxfl + maxfr && maxfl + maxfr > 0.1) {
+            ts3 = (maxfl + maxfr) / (br_scalar)fabs(fbi) * dt;
+            fbi *= ts3;
+            fbk = fbk * ts3 * c->traction_multiplier;
+            ts4 = ffi * (c->wpos[2].v[2] - c->centre_of_mass_world_scale.v[2]);
+            ts = -((ffi * ffi + ffk * ffk) / c->collision_info->M + ts4 * ts4 / inertia);
+            ts2 = (BrVector3Dot(&vplane, &rightplane) + fbi / c->collision_info->M) * ffi;
+            ts2 += BrVector3Dot(&vplane, &a) * ffk;
+            ts2 += BrVector3Dot(&c->collision_info->omega, &c->road_normal) * (c->wpos[2].v[2] - c->centre_of_mass_world_scale.v[2]) * ffi;
+            ts2 += fbi * ((c->wpos[0].v[2] - c->centre_of_mass_world_scale.v[2]) * (c->wpos[2].v[2] - c->centre_of_mass_world_scale.v[2])) / inertia * ffi;
+            if (fabs(ts) > 0.1) {
+                ts = ts2 / (ts * dt);
+                ffi = ts * ffi;
+                ffk = ts * ffk;
+            }
+            fbi /= ts3;
+            fbk /= ts3 * c->traction_multiplier;
+        }
+        ffk += -front_retardation;
+        ffi += front_retardation * c->curvature * (c->wpos[0].v[2] - c->wpos[2].v[2]);
+        if (modf > 0.0001f) {
+            fbi = fbi / (2.0f * modf);
+            fbk = fbk / (2.0f * modf);
+        }
+        fbk = fbk * c->traction_multiplier;
+        force[0] = modf;
+        force[1] = modf;
+        c->wheel_slip = 0;
+        switch ((force[0] > maxfl) + ((force[1] > maxfr) << 1)) {
+        case 0:
+            stop_timer = 0.0f;
+            break;
+        case 1:
+            force[0] = maxfl * c->friction_slipping_reduction;
+            force[1] += modf - force[0];
+            if (force[1] > maxfr) {
+                if (maxfr > 0.1) {
+                    v = (force[1] - maxfr) / maxfr;
+                    if (v >= ((c == &gProgram_state.current_car) ? 20.0f : 60.0f)) {
+                        ConditionallyNoteSkid(c, face_refs, 1);
+                    }
+                    SkidNoise(c, 1, v, c->material_index[1]);
+                }
+                force[1] = maxfr * c->friction_slipping_reduction;
+                c->wheel_slip |= 2;
+            } else {
+                stop_timer = 0.0f;
+            }
+            break;
+        case 2:
+            force[1] = maxfr * c->friction_slipping_reduction;
+            force[0] += modf - force[1];
+            if (force[0] > maxfl) {
                 if (maxfl > 0.1) {
-                    NewSkidding(pCar, faces, 0);
+                    v = (force[0] - maxfl) / maxfl;
+                    if (v >= ((c == &gProgram_state.current_car) ? 20.0f : 60.0f)) {
+                        ConditionallyNoteSkid(c, face_refs, 0);
+                    }
+                    SkidNoise(c, 0, v, c->material_index[0]);
+                }
+                force[0] = maxfl * c->friction_slipping_reduction;
+                c->wheel_slip |= 2;
+            } else {
+                stop_timer = 0.0f;
+            }
+            break;
+        case 3:
+            force[0] = maxfl * c->friction_slipping_reduction;
+            force[1] = maxfr * c->friction_slipping_reduction;
+            c->wheel_slip |= 2;
+            v = (2.0f * modf - maxfl - maxfr) / (maxfl + maxfr);
+            if (v >= ((c == &gProgram_state.current_car) ? 20.0f : 60.0f)) {
+                if (maxfl > 0.1) {
+                    ConditionallyNoteSkid(c, face_refs, 0);
                 }
                 if (maxfr > 0.1) {
-                    NewSkidding(pCar, faces, 1);
+                    ConditionallyNoteSkid(c, face_refs, 1);
                 }
             }
             if (IRandomBetween(0, 1)) {
                 if (maxfl > 0.1) {
-                    SkidNoise(pCar, 0, pV, pCar->material_index[0]);
+                    SkidNoise(c, 0, v, c->material_index[0]);
                 }
             } else {
                 if (maxfr > 0.1) {
-                    SkidNoise(pCar, 1, pV, pCar->material_index[1]);
+                    SkidNoise(c, 1, v, c->material_index[1]);
                 }
             }
             break;
+        }
+        if (c->wheel_slip && c->curvature * c->turn_speed > 0.0f && fabs(fbi) > 0.01f && c->curvature * fbi < 0.0f
+                && !c->keys.brake && !c->keys.change_down) {
+            c->turn_speed = 0.0f;
+        }
+        modf = BR_LENGTH2(ffi, ffk) / 2.0f;
+        if (modf > 0.0001f) {
+            ffi = ffi / (2.0f * modf);
+            ffk = ffk / (2.0f * modf);
+        }
+        maxfl = c->mu.v[1] * (br_scalar)sqrt(force[2]) * (friction_number * fl_oil_factor) * mat_list[c->material_index[2]].tyre_road_friction;
+        maxfr = c->mu.v[1] * (br_scalar)sqrt(force[3]) * (friction_number * fr_oil_factor) * mat_list[c->material_index[3]].tyre_road_friction;
+        if (c != NULL && c->driver == eDriver_local_human) {
+            PDSetJoystickFrictionFFB((int)((maxfl * force[2] + maxfr * force[3]) * 225.0f / (1.0f + c->speed * 750.0f)));
+        }
+        c->max_force_front = maxfl + maxfr;
+        force[2] = modf;
+        force[3] = modf;
+        switch ((force[2] > maxfl) + ((force[3] > maxfr) << 1)) {
         case 1:
-            force[0] = pCar->friction_slipping_reduction * maxfl;
-            force[1] = v135 - force[0] + force[1];
-            if (force[1] <= maxfr) {
-                slide_dist = 0.f;
-            } else {
-                if (maxfr > 0.1) {
-                    pV = (force[1] - maxfr) / maxfr;
-                    if (&gProgram_state.current_car == pCar) {
-                        ts2 = 20.f;
-                    } else {
-                        ts2 = 60.f;
-                    }
-                    if (ts2 <= pV) {
-                        NewSkidding(pCar, faces, 1);
-                    }
-                    SkidNoise(pCar, 1, pV, pCar->material_index[1]);
-                }
-                force[1] = pCar->friction_slipping_reduction * maxfr;
-                pCar->wheel_slip |= 2;
-            }
-            break;
-        case 2:
-            force[1] = pCar->friction_slipping_reduction * maxfr;
-            force[0] = v135 - force[1] + force[0];
-            if (force[0] <= maxfl) {
-                slide_dist = 0.f;
-            } else {
-                if (maxfl > 0.1) {
-                    pV = (force[0] - maxfl) / maxfl;
-                    if (&gProgram_state.current_car == pCar) {
-                        ts2 = 20.f;
-                    } else {
-                        ts2 = 60.f;
-                    }
-                    if (ts2 <= pV) {
-                        NewSkidding(pCar, faces, 0);
-                    }
-                    SkidNoise(pCar, 0, pV, pCar->material_index[0]);
-                }
-                force[0] = pCar->friction_slipping_reduction * maxfl;
-                pCar->wheel_slip |= 2;
-            }
-            break;
-        case 0:
-            slide_dist = 0.f;
-            break;
-        }
-        /* orig 0x41af3a: rear sliding against the steering direction resets the steering speed */
-        if (pCar->wheel_slip != 0 && pCar->turn_speed * pCar->curvature > 0.f && fabs(v109) > 0.01f
-                && pCar->curvature * v109 < 0.f && !pCar->keys.brake && !pCar->keys.change_down) {
-            pCar->turn_speed = 0.f;
-        }
-        v135 = (float)sqrt(v108 * v108 + v98 * v98) * 0.5f;
-        if (v135 > 0.0001f) {
-            v108 = v108 / (v135 * 2.0);
-            v98 = v98 / (v135 * 2.0);
-        }
-        maxfl = sqrt(force[2]) * pCar->mu.v[1] * (fl_oil_factor * k) * gFriction_materials[pCar->material_index[2]].tyre_road_friction;
-        maxfr = sqrt(force[3]) * pCar->mu.v[1] * (fr_oil_factor * k) * gFriction_materials[pCar->material_index[3]].tyre_road_friction;
-        if (pCar != NULL && pCar->driver == eDriver_local_human) {
-            SetJoystickFFBForce((int)(225.0f * (maxfl * force[2] + maxfr * force[3]) / (1.0f + 750.0f * pCar->speed)));
-        }
-        pCar->max_force_front = maxfr + maxfl;
-        force[2] = v135;
-        force[3] = v135;
-        switch ((v135 > maxfl) + 2 * (v135 > maxfr)) {
-        case 1:
-            force[2] = pCar->friction_slipping_reduction * maxfl;
-            force[3] = v135 - force[2] + force[3];
+            force[2] = maxfl * c->friction_slipping_reduction;
+            force[3] += modf - force[2];
             if (force[3] > maxfr) {
                 if (maxfr > 0.1) {
-                    pV = (force[3] - maxfr) / maxfr;
-                    if (&gProgram_state.current_car == pCar) {
-                        ts2 = 20.f;
-                    } else {
-                        ts2 = 60.f;
+                    v = (force[3] - maxfr) / maxfr;
+                    if (v >= ((c == &gProgram_state.current_car) ? 20.0f : 60.0f)) {
+                        ConditionallyNoteSkid(c, face_refs, 3);
                     }
-                    if (ts2 <= pV) {
-                        NewSkidding(pCar, faces, 3);
-                    }
-                    SkidNoise(pCar, 3, pV, pCar->material_index[3]);
+                    SkidNoise(c, 3, v, c->material_index[3]);
                 }
-                force[3] = pCar->friction_slipping_reduction * maxfr;
-                pCar->wheel_slip |= 1;
+                force[3] = maxfr * c->friction_slipping_reduction;
+                c->wheel_slip |= 1;
             }
             break;
         case 2:
-            force[3] = pCar->friction_slipping_reduction * maxfr;
-            force[2] = v135 - force[3] + force[2];
+            force[3] = maxfr * c->friction_slipping_reduction;
+            force[2] += modf - force[3];
             if (force[2] > maxfl) {
                 if (maxfl > 0.1) {
-                    pV = (force[2] - maxfl) / maxfl;
-                    if (&gProgram_state.current_car == pCar) {
-                        ts2 = 20.f;
-                    } else {
-                        ts2 = 60.f;
+                    v = (force[2] - maxfl) / maxfl;
+                    if (v >= ((c == &gProgram_state.current_car) ? 20.0f : 60.0f)) {
+                        ConditionallyNoteSkid(c, face_refs, 2);
                     }
-                    if (ts2 <= pV) {
-                        NewSkidding(pCar, faces, 2);
-                    }
-                    SkidNoise(pCar, 2, pV, pCar->material_index[2]);
+                    SkidNoise(c, 2, v, c->material_index[2]);
                 }
-                force[2] = pCar->friction_slipping_reduction * maxfl;
-                pCar->wheel_slip |= 1;
+                force[2] = maxfl * c->friction_slipping_reduction;
+                c->wheel_slip |= 1;
             }
             break;
         case 3:
-            force[2] = pCar->friction_slipping_reduction * maxfl;
-            force[3] = pCar->friction_slipping_reduction * maxfr;
-            pCar->wheel_slip |= 1;
-            pV = (v135 * 2.0 - maxfl - maxfr) / (maxfr + maxfl);
-            if (&gProgram_state.current_car == pCar) {
-                ts2 = 20.f;
-            } else {
-                ts2 = 60.f;
-            }
-            if (ts2 <= pV) {
+            force[2] = maxfl * c->friction_slipping_reduction;
+            force[3] = maxfr * c->friction_slipping_reduction;
+            c->wheel_slip |= 1;
+            v = (2.0f * modf - maxfl - maxfr) / (maxfl + maxfr);
+            if (v >= ((c == &gProgram_state.current_car) ? 20.0f : 60.0f)) {
                 if (maxfl > 0.1) {
-                    NewSkidding(pCar, faces, 2);
+                    ConditionallyNoteSkid(c, face_refs, 2);
                 }
                 if (maxfr > 0.1) {
-                    NewSkidding(pCar, faces, 3);
+                    ConditionallyNoteSkid(c, face_refs, 3);
                 }
             }
             if (IRandomBetween(0, 1)) {
                 if (maxfl > 0.1) {
-                    SkidNoise(pCar, 2, pV, pCar->material_index[2]);
+                    SkidNoise(c, 2, v, c->material_index[2]);
                 }
             } else {
                 if (maxfr > 0.1) {
-                    SkidNoise(pCar, 3, pV, pCar->material_index[3]);
+                    SkidNoise(c, 3, v, c->material_index[3]);
                 }
             }
             break;
         }
-        v136.v[0] = v109 * v103.v[0] + v99 * rightplane.v[0];
-        v136.v[1] = v109 * v103.v[1] + v99 * rightplane.v[1];
-        v136.v[2] = v109 * v103.v[2] + v99 * rightplane.v[2];
-        v123.v[0] = v108 * v103.v[0] + v98 * rightplane.v[0];
-        v123.v[1] = v108 * v103.v[1] + v98 * rightplane.v[1];
-        v123.v[2] = v108 * v103.v[2] + v98 * rightplane.v[2];
-        for (i = 0; i < 4; i++) {
-            rightplane = pCar->wpos[i];
-            rightplane.v[1] = rightplane.v[1] - pCar->oldd[i];
-            BrVector3Sub(&rightplane, &rightplane, &pCar->centre_of_mass_world_scale);
-            if (i < 2) {
-                BrVector3Scale(&b, &v136, force[i]);
-            } else {
-                BrVector3Scale(&b, &v123, force[i]);
-            }
-            BrVector3Accumulate(&B, &b);
-            BrVector3Cross(&a, &rightplane, &b);
-            BrVector3Accumulate(&f, &a);
-        }
-    } else {
-        pCar->max_force_front = 0.f;
-        pCar->max_force_rear = 0.f;
-        if (gLast_car_to_skid[0] == pCar) {
-            DRS3StopSound(gSkid_tag[0]);
-        }
-        if (gLast_car_to_skid[1] == pCar) {
-            DRS3StopSound(gSkid_tag[1]);
-        }
-    }
-    pCar->number_of_wheels_on_ground = normnum;
-    BrMatrix34ApplyV(&b, &B, mat);
-    BrVector3Scale(&rightplane, &f, pDt);
-    ApplyTorque(pCar->collision_info, &rightplane);
-    rightplane.v[0] = pDt / (pCar->collision_info->M * 6.9) * b.v[0];
-    rightplane.v[1] = b.v[1] * (pDt / (pCar->collision_info->M * 6.9));
-    rightplane.v[2] = b.v[2] * (pDt / (pCar->collision_info->M * 6.9));
-    pCar->collision_info->v.v[0] = rightplane.v[0] + pCar->collision_info->v.v[0];
-    pCar->collision_info->v.v[1] = rightplane.v[1] + pCar->collision_info->v.v[1];
-    pCar->collision_info->v.v[2] = rightplane.v[2] + pCar->collision_info->v.v[2];
-    if (BrVector3LengthSquared(&pCar->collision_info->v) < 0.1f /* orig 0x41ba0b: |v|^2 of the updated velocity */
-        && ((!pCar->keys.acc && pCar->joystick.acc <= 0) || !pCar->gear)
-        && !pCar->keys.dec
-        && pCar->joystick.dec <= 0
-        && pCar->bounce_rate == 0.f
-        && BrVector3Length(&pCar->collision_info->omega) < 0.05) {
-        if (vol != NULL) {
-            double grav_scale;
+        BrVector3Scale(&fb, &a, fbk);
+        BrVector3Scale(&tv, &rightplane, fbi);
+        BrVector3Accumulate(&fb, &tv);
+        BrVector3Scale(&ff, &a, ffk);
+        BrVector3Scale(&tv, &rightplane, ffi);
+        BrVector3Accumulate(&ff, &tv);
 
-            grav_scale = pCar != NULL && pCar->driver > 5 && pCar->underwater_ability != 0
-                ? 1.0 - (1.f - vol->gravity_multiplier) * 0.6
-                : vol->gravity_multiplier;
-            friction_number = BrVector3Length(&b) / grav_scale / gGravity_multiplier;
-        } else {
-            friction_number = BrVector3Length(&b);
-        }
-        if (pCar->collision_info->M > friction_number || (pCar->keys.brake && normnum >= 3)) {
-            if (stop_timer == 100.f) {
-                stop_timer = 0.f;
+        BrVector3Copy(&a, &c->wpos[0]);
+        a.v[1] -= c->oldd[0];
+        BrVector3Sub(&a, &a, &c->centre_of_mass_world_scale);
+        BrVector3Scale(&b, &fb, force[0]);
+        BrVector3Accumulate(&f, &b);
+        BrVector3Cross(&tv, &a, &b);
+        BrVector3Accumulate(&t, &tv);
+
+        BrVector3Copy(&a, &c->wpos[1]);
+        a.v[1] -= c->oldd[1];
+        BrVector3Sub(&a, &a, &c->centre_of_mass_world_scale);
+        BrVector3Scale(&b, &fb, force[1]);
+        BrVector3Accumulate(&f, &b);
+        BrVector3Cross(&tv, &a, &b);
+        BrVector3Accumulate(&t, &tv);
+
+        BrVector3Copy(&a, &c->wpos[2]);
+        a.v[1] -= c->oldd[2];
+        BrVector3Sub(&a, &a, &c->centre_of_mass_world_scale);
+        BrVector3Scale(&b, &ff, force[2]);
+        BrVector3Accumulate(&f, &b);
+        BrVector3Cross(&tv, &a, &b);
+        BrVector3Accumulate(&t, &tv);
+
+        BrVector3Copy(&a, &c->wpos[3]);
+        a.v[1] -= c->oldd[3];
+        BrVector3Sub(&a, &a, &c->centre_of_mass_world_scale);
+        BrVector3Scale(&b, &ff, force[3]);
+        BrVector3Accumulate(&f, &b);
+        BrVector3Cross(&tv, &a, &b);
+        BrVector3Accumulate(&t, &tv);
+    } else {
+        c->max_force_front = 0.0f;
+        c->max_force_rear = 0.0f;
+        StopSkid(c);
+    }
+    c->number_of_wheels_on_ground = normnum;
+    BrMatrix34ApplyV(&b, &f, mat);
+    BrVector3Scale(&a, &t, dt);
+    ApplyTorque(c->collision_info, &a);
+    BrVector3Scale(&a, &b, dt / (c->collision_info->M * WORLD_SCALE));
+    BrVector3Accumulate(&c->collision_info->v, &a);
+    if (BrVector3LengthSquared(&c->collision_info->v) < 0.1f
+            && (!(c->keys.acc || c->joystick.acc > 0) || c->gear == 0)
+            && !(c->keys.dec || c->joystick.dec > 0)
+            && c->bounce_rate == 0.0f) {
+        if (BrVector3Length(&c->collision_info->omega) < 0.05) {
+            if (vol == NULL) {
+                ts = BrVector3Length(&b);
+            } else {
+                if (c != NULL && c->driver > eDriver_5 && c->underwater_ability) {
+                    ts2 = (br_scalar)(1.0 - 0.6 * (1.0 - vol->gravity_multiplier));
+                } else {
+                    ts2 = vol->gravity_multiplier;
+                }
+                ts = BrVector3Length(&b) / ts2 / gGravity_multiplier;
             }
-            if (stop_timer > 0.5f) {
-                BrVector3SetFloat(&pCar->collision_info->v, 0.f, 0.f, 0.f);
-                BrVector3SetFloat(&pCar->collision_info->omega, 0.f, 0.f, 0.f);
-                stop_timer = 0.5f;
+            if (ts < c->collision_info->M || (c->keys.brake && normnum > 2)) {
+                if (slide_dist == 100.0f) {
+                    slide_dist = 0.0f;
+                }
+                if (slide_dist > 0.5f) {
+                    BrVector3SetFloat(&c->collision_info->v, 0.0f, 0.0f, 0.0f);
+                    BrVector3SetFloat(&c->collision_info->omega, 0.0f, 0.0f, 0.0f);
+                    slide_dist = 0.5f;
+                }
             }
         }
     }
-    stop_timer = pDt + stop_timer;
-    if (stop_timer > 1.f) {
-        stop_timer = 100.f;
+    slide_dist += dt;
+    if (slide_dist > 1.0f) {
+        slide_dist = 100.0f;
     }
-    AddDrag(pCar, (tPhysics_object*)pCar->collision_info, pDt);
-    if (pCar != NULL && pCar->driver >= eDriver_net_human) {
-        pCar->acc_force = -(v136.v[2] * force[0]) - v136.v[2] * force[1];
+    AddDrag(c, c->collision_info, dt);
+    if (c != NULL && c->driver >= eDriver_net_human) {
+        c->acc_force = -(fb.v[2] * force[0]) - fb.v[2] * force[1];
     }
-    pCar->curvature = pCar->curvature - pCar->field_0x1260;
+    c->curvature -= c->field_0x1260;
 }
+
 // FUNCTION: CARMA2_HW 0x0041bd40
 void C2_HOOK_FASTCALL NewSkidding(tCar_spec* pCar, tFace_ref** faces, int pIndex) {
     br_vector3 skid_pos;
@@ -3415,8 +3212,6 @@ void C2_HOOK_FASTCALL NewSkidding(tCar_spec* pCar, tFace_ref** faces, int pIndex
     pCar->special_start[pIndex].v[1] = faces[pIndex]->normal.v[1] * d + pCar->special_start[pIndex].v[1];
     pCar->special_start[pIndex].v[2] = faces[pIndex]->normal.v[2] * d + pCar->special_start[pIndex].v[2];
 }
-#undef road_normal
-
 
 // DoRevs
 
@@ -3482,15 +3277,25 @@ void C2_HOOK_FASTCALL SkidNoise(tCar_spec* pCar, int pSide, br_scalar pV, int pM
         wv.v[0] += tv.v[0];
         wv.v[1] += tv.v[1];
         wv.v[2] += tv.v[2];
-        ts = -(wv.v[0] * ((br_vector3*)(pCar->field_0x1348))->v[0] + wv.v[1] * ((br_vector3*)(pCar->field_0x1348))->v[1] + wv.v[2] * ((br_vector3*)(pCar->field_0x1348))->v[2]);
-        wvw.v[0] = ((br_vector3*)(pCar->field_0x1348))->v[0] * ts;
-        wvw.v[1] = ((br_vector3*)(pCar->field_0x1348))->v[1] * ts;
-        wvw.v[2] = ((br_vector3*)(pCar->field_0x1348))->v[2] * ts;
+        ts = -(wv.v[0] * (&pCar->road_normal)->v[0] + wv.v[1] * (&pCar->road_normal)->v[1] + wv.v[2] * (&pCar->road_normal)->v[2]);
+        wvw.v[0] = (&pCar->road_normal)->v[0] * ts;
+        wvw.v[1] = (&pCar->road_normal)->v[1] * ts;
+        wvw.v[2] = (&pCar->road_normal)->v[2] * ts;
         wv.v[0] += wvw.v[0];
         wv.v[1] += wvw.v[1];
         wv.v[2] += wvw.v[2];
         BrMatrix34ApplyV(&wvw, &wv, &pCar->car_master_actor->t.t.mat);
         CreatePuffOfSmoke(&world_pos, &wvw, pV / 25.0f, 1.0f, 4);
+    }
+}
+
+inline void C2_HOOK_FASTCALL StopSkid(tCar_spec* pC) {
+
+    if (gLast_car_to_skid[0] == pC) {
+        DRS3StopSound(gSkid_tag[0]);
+    }
+    if (gLast_car_to_skid[1] == pC) {
+        DRS3StopSound(gSkid_tag[1]);
     }
 }
 #ifdef REC2_MATCHING
@@ -3503,8 +3308,6 @@ extern float gGiblet_scrape_start;
 extern int gPed_recent_points;
 extern tPedestrian* gPed_recent_ped;
 extern int gPed_points[3];
-
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
@@ -3624,7 +3427,7 @@ int C2_HOOK_FASTCALL ProcessForcesCallback(tCollision_contact* pContacts, float*
     extern tS3_outlet* gCar_outlet;
     extern int gScrape_sound_id[3];
     extern tSmashable_item_spec* gSmashable_track_indexable_triggers[100];
-    extern float C2_HOOK_FASTCALL SmashEnvironment(tPhysics_object* pObject, undefined4* pArg2, float pMagnitude, br_vector3* pPosition, br_vector3* pNormal, br_vector3* pForce, int pSnap, int pNetwork);
+    extern float C2_HOOK_FASTCALL SmashEnvironment(tPhysics_object* pObject, tFace_ref* pArg2, float pMagnitude, br_vector3* pPosition, br_vector3* pNormal, br_vector3* pForce, int pSnap, int pNetwork);
     extern float C2_HOOK_FASTCALL BashObject(tPhysics_object* pObject, br_actor* pActor, float pMagnitude, br_vector3* pPosition, br_vector3* pNormal, br_vector3* pForce, int pSnap, int pNetwork);
     extern void C2_HOOK_FASTCALL CrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2);
     extern void C2_HOOK_FASTCALL QueueDroneCrush(tPhysics_object* pObject, int pChain_count, br_vector3* pChain, br_vector3* pForce);
@@ -3704,7 +3507,7 @@ track_path:
         BrVector3Add(&velocity, &velocity, &pContacts[i].object1->velocity_car_space);
         BrMatrix34ApplyV(&world_velocity, &velocity, &pContacts[i].object1->transform_matrix);
         BrMatrix34ApplyV(&world_normal, &scaled_normal, &pContacts[i].object1->transform_matrix);
-        result = SmashEnvironment(pContacts[i].object1, (undefined4*)pContacts[i].field_0xc, pImpulses[i], &point, &world_velocity, &world_normal, 1, 0);
+        result = SmashEnvironment(pContacts[i].object1, (tFace_ref*)pContacts[i].field_0xc, pImpulses[i], &point, &world_velocity, &world_normal, 1, 0);
         if (result != -1.f && max_impulse == -1.f) {
             max_impulse = result;
         }
@@ -3977,7 +3780,6 @@ pair_path:
     return 0;
 }
 
-
 // GLOBAL: CARMA2_HW 0x0058f680
 int gMetal_crunch_sound_id[5] = { 5000, 5001, 5002, 5003, 5004 };
 
@@ -4018,7 +3820,7 @@ void C2_HOOK_FASTCALL CrashNoise(br_vector3* pForce, br_vector3* pPosition, int 
 
 // FUNCTION: CARMA2_HW 0x0041deb0
 void C2_HOOK_FASTCALL CrushAndDamageCar(tCar_spec* pCar1, br_vector3* pPoint, br_vector3* pForce, tCar_spec* pCar2, int pChain_count, br_vector3* pChain, br_actor* pActor) {
-    extern void C2_HOOK_FASTCALL QueueCarCrush(tCar_spec* pCar, int pChain_count, br_vector3* pChain, br_vector3* pForce, tU32 pTick);
+    extern void C2_HOOK_FASTCALL QueueCarCrush(tCar_spec* pCar_spec, int pCount_points, const br_vector3* pPoints, const br_vector3* pForce, tU32 pValue);
     extern void C2_HOOK_FASTCALL DoPratcamHit(br_vector3* pVelocity);
     br_vector3 vForce;
     br_vector3 vOther;
@@ -4029,17 +3831,17 @@ void C2_HOOK_FASTCALL CrushAndDamageCar(tCar_spec* pCar1, br_vector3* pPoint, br
 
     if (pCar2 != NULL) {
         if (pCar2->field_0xc8 == NULL || pCar2->driver > 5) {
-            pCar2->field_0xc8 = (undefined*)pCar1;
+            pCar2->field_0xc8 = pCar1;
         }
         if (pCar1->field_0xc8 != NULL) {
             if (pCar1 == NULL) {
                 return;
             }
             if (pCar1->driver > 5) {
-                pCar1->field_0xc8 = (undefined*)pCar2;
+                pCar1->field_0xc8 = pCar2;
             }
         } else {
-            pCar1->field_0xc8 = (undefined*)pCar2;
+            pCar1->field_0xc8 = pCar2;
         }
     }
     if (pCar1 == NULL) {
@@ -4162,13 +3964,114 @@ int C2_HOOK_FASTCALL ProcessJointForcesCallback(undefined4 param_1, undefined4 p
     return 0;
 }
 
+inline void C2_HOOK_FASTCALL MultiFindFloorInBoxM(int pNum_rays, br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d, tCar_spec* c, tFace_ref** pFace_refs, tPhysics_object** pObjects) {
+    br_vector3 aa[4];
+    br_vector3 bb;
+    int i;
+
+    for (i = 0; i < pNum_rays; i++) {
+        BrVector3InvScale(&aa[i], &a[i], WORLD_SCALE);
+        d[i] = 2.0f;
+    }
+    BrVector3InvScale(&bb, b, WORLD_SCALE);
+    MultiFindFloorInBoxBU(pNum_rays, aa, &bb, nor, d, c, pFace_refs);
+    MultiRayCastOnObjects(pNum_rays, aa, &bb, nor, d, c, pFace_refs, pObjects);
+}
+
+inline void C2_HOOK_FASTCALL MultiRayCastOnObjects(int pNum_rays, br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d, tCar_spec* c, tFace_ref** pFace_refs, tPhysics_object** pObjects) {
+    br_bounds3 bounds;
+    br_vector3 start;
+    br_vector3 end;
+    br_vector3 dir;
+    br_vector3 point;
+    br_vector3 normal;
+    br_scalar t;
+    int i;
+    int j;
+    int k;
+    tPhysics_object* object;
+    tPhysics_shape* shape;
+
+    BrVector3Copy(&bounds.min, &a[0]);
+    BrVector3Copy(&bounds.max, &a[0]);
+    for (i = 1; i < pNum_rays; i++) {
+        for (j = 0; j < 3; j++) {
+            bounds.min.v[j] = MIN(a[i].v[j], bounds.min.v[j]);
+            bounds.max.v[j] = MAX(a[i].v[j], bounds.max.v[j]);
+        }
+    }
+    for (j = 0; j < 3; j++) {
+        if (b->v[j] > 0.0f) {
+            bounds.max.v[j] += b->v[j];
+        } else {
+            bounds.min.v[j] += b->v[j];
+        }
+    }
+    for (k = 0; k < gDrivable_on_count; k++) {
+        object = gDrivable_on_list[k];
+        if (!BoundsOverlapTest(&bounds, &object->field_0xf4)) {
+            continue;
+        }
+        BrMatrix34TApplyV(&dir, b, &object->transform_matrix);
+        for (shape = object->shape; shape != NULL; shape = shape->common.next) {
+            for (i = 0; i < pNum_rays; i++) {
+                DrMatrix34ApplyLPInverse(&start, &a[i], &object->transform_matrix);
+                BrVector3Add(&end, &dir, &start);
+                ShapeRayCast(&start, &end, shape, &point, &t, &normal);
+                if (t < d[i]) {
+                    BrVector3Negate(&normal, &normal);
+                    d[i] = t;
+                    BrMatrix34ApplyV(&nor[i], &normal, &object->transform_matrix);
+                    pFace_refs[i] = NULL;
+                    pObjects[i] = object;
+                }
+            }
+        }
+    }
+}
+
+inline void C2_HOOK_FASTCALL MultiFindFloorInBoxBU(int pNum_rays, br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d, tCar_spec* c, tFace_ref** pFace_refs) {
+    br_vector3 nor2;
+    int i;
+    int l;
+    br_scalar dist[4];
+    tFace_ref* face_ref;
+
+    i = c->collision_info->box_face_start;
+    face_ref = &gFace_list__car[i];
+    for (; i < c->collision_info->box_face_end; i++, face_ref++) {
+        if (gEliminate_faces && (face_ref->flags & 0x80) != 0) {
+            continue;
+        }
+        MultiRayCheckSingleFace(pNum_rays, face_ref, a, b, &nor2, dist);
+        for (l = 0; l < pNum_rays; l++) {
+            if (dist[l] < d[l]) {
+                pFace_refs[l] = face_ref;
+                d[l] = dist[l];
+                BrVector3Copy(&nor[l], &nor2);
+            }
+        }
+    }
+}
+
 // FUNCTION: CARMA2_HW 0x0041e340
 void C2_HOOK_FASTCALL FindFace(br_vector3* pPosition, br_vector3* pDir, br_vector3* nor, br_scalar* t, br_material** material) {
 
     ActorFindFace(pPosition, pDir, gTrack_actor, nor, t, material, NULL);
 }
 
-// findfloor
+// FUNCTION: CARMA2_HW 0x0041e360
+// FUNCTION: CARMA2_SW 0x0041e390
+// FUNCTION: CARMA2_CHEAT 0x0041e5c0
+void C2_HOOK_FASTCALL findfloor(br_vector3* a, br_vector3* b, br_vector3* nor, br_scalar* d) {
+    br_material* material;
+    br_vector3 aa;
+    br_vector3 bb;
+
+    BrVector3Set(&aa, a->v[0] / WORLD_SCALE, a->v[1] / WORLD_SCALE, a->v[2] / WORLD_SCALE);
+    BrVector3Set(&bb, b->v[0] / WORLD_SCALE, b->v[1] / WORLD_SCALE, b->v[2] / WORLD_SCALE);
+    FindFace(&aa, &bb, nor, d, &material);
+}
 
 // FindFloorInBoxBU
 
@@ -4207,7 +4110,6 @@ void C2_HOOK_FASTCALL MungeSomeOtherCarGraphics(void) {
 
 // GLOBAL: CARMA2_HW 0x006793a4
 tU32 gLast_cunning_stunt;
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
@@ -4550,7 +4452,6 @@ void C2_HOOK_FASTCALL DoLODCarModels(void) {
     }
 }
 
-
 // FUNCTION: CARMA2_HW 0x0041f280
 intptr_t C2_HOOK_CDECL TurnOffNonGroovers(br_actor* pActor, void* pData) {
     tUser_crush_data *crush_data = pActor->user;
@@ -4628,7 +4529,6 @@ void C2_HOOK_FASTCALL AdjustDownForce(void) {
     sprintf(s, "DownForceSpeed %f", c->downforce_to_weight);
     NewTextHeadupSlot(4, 0, 1500, -4, s);
 }
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
@@ -4861,7 +4761,6 @@ tNon_car_spec* C2_HOOK_FASTCALL PullActorFromWorld(br_actor* actor) {
 extern tS8 gNon_car_spec_indices[100];
 extern tNon_car_spec* gActive_non_car_list[99];
 
-
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -4985,7 +4884,6 @@ failed:
     return NULL;
 }
 
-
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
@@ -5070,117 +4968,110 @@ extern tNon_car_spec* gActive_non_car_list[99];
 // GLOBAL: CARMA2_HW 0x00679418
 tU32 gCheck_for_deattachment_total_time;
 
-// FUNCTION: CARMA2_HW 0x004203c0
-void C2_HOOK_FASTCALL CheckForDeAttachmentOfNonCars(tU32 pTime) {
-    int new_count;
+static void C2_HOOK_FASTCALL PipeNonCars(void) {
+    int i;
 
-    new_count = 0;
-    if (gNum_active_non_cars != 0) {
-        int i;
-
-        ARStartPipingSession(ePipe_chunk_non_car);
-        for (i = 0; i < gNum_active_non_cars; i++) {
-            tNon_car_spec* non_car = gActive_non_car_list[i];
-
-            if (non_car->car_ID != -1) {
-                PhysicsObjectRecurse(non_car->collision_info, PipeNonCarObject, NULL);
-            }
-        }
-        AREndPipingSession();
-        gCheck_for_deattachment_total_time += pTime;
-        if (gCheck_for_deattachment_total_time >= 1000) {
-            gCheck_for_deattachment_total_time = 0;
-            for (i = 0; i < gNum_active_non_cars; i++) {
-                tNon_car_spec* non_car = gActive_non_car_list[i];
-
-                if (non_car->actor->t.t.translate.t.v[1] < gMin_world_y - 10.f) {
-                    non_car->collision_info->disable_move_rotate = 1;
-                }
-                if (TestForNan(&non_car->actor->t.t.translate.t.v[1])) {
-                    non_car->collision_info->omega.v[0] = 0.f;
-                    non_car->collision_info->omega.v[1] = 0.f;
-                    non_car->collision_info->omega.v[2] = 0.f;
-                    BrMatrix34Identity(&non_car->actor->t.t.mat);
-                    non_car->actor->t.t.translate.t.v[0] = 2000.f;
-                    non_car->actor->t.t.translate.t.v[1] = 0.f;
-                    non_car->actor->t.t.translate.t.v[2] = 0.f;
-                    non_car->collision_info->disable_move_rotate = 1;
-                }
-                gActive_non_car_list[new_count] = non_car;
-                if (non_car->collision_info->disable_move_rotate && non_car->driver == eDriver_4) {
-                    int j;
-                    int drop;
-                    br_actor* non_car_actor;
-
-                    drop = 1;
-                    non_car_actor = non_car->actor;
-                    for (j = 0; j < gNum_cars_and_non_cars; j++) {
-                        tCar_spec* car = gActive_car_list[j];
-
-                        if (car != (tCar_spec*)non_car && !car->collision_info->disable_move_rotate) {
-                            br_matrix34 mat;
-                            br_bounds bb;
-
-                            BrMatrix34Mul(&mat, &non_car_actor->t.t.mat, &car->collision_info->field_0x144);
-                            GetNewBoundingBox(&bb, &non_car_actor->model->bounds, &mat);
-                            if (!(bb.min.v[0] > car->collision_info->field_0x124.max.v[0]
-                                  || bb.min.v[1] > car->collision_info->field_0x124.max.v[1]
-                                  || bb.min.v[2] > car->collision_info->field_0x124.max.v[2]
-                                  || car->collision_info->field_0x124.min.v[0] > bb.max.v[0]
-                                  || car->collision_info->field_0x124.min.v[1] > bb.max.v[1]
-                                  || car->collision_info->field_0x124.min.v[2] > bb.max.v[2])) {
-                                drop = 0;
-                                break;
-                            }
-                        }
-                    }
-                    if (drop) {
-                        if (non_car->flags & 0x10000) {
-                            br_vector3* stored_pos = (br_vector3*)non_car->collision_info->transform_matrix.m[3];
-                            br_vector3 diff;
-
-                            diff.v[0] = non_car->collision_info->field_0x17c.v[0] - stored_pos->v[0];
-                            diff.v[1] = non_car->collision_info->field_0x17c.v[1] - stored_pos->v[1];
-                            diff.v[2] = non_car->collision_info->field_0x17c.v[2] - stored_pos->v[2];
-                            if (diff.v[0] * diff.v[0] + diff.v[1] * diff.v[1] + diff.v[2] * diff.v[2] > 0.005f * 0.005f) {
-                                drop = 0;
-                            } else {
-                                stored_pos->v[0] = non_car->collision_info->field_0x17c.v[0];
-                                stored_pos->v[1] = non_car->collision_info->field_0x17c.v[1];
-                                stored_pos->v[2] = non_car->collision_info->field_0x17c.v[2];
-                            }
-                        }
-                        if (drop && (tCar_spec*)non_car != gCar_to_view) {
-                            BrActorRemove(non_car_actor);
-                            ClearSplashes(non_car->collision_info);
-                            new_count -= 1;
-                            non_car->driver = eDriver_non_car_unused_slot;
-                            if (non_car->car_ID != -1) {
-                                tU8 col_x;
-                                tU8 col_z;
-                                br_actor* parent;
-
-                                XZToColumnXZ(&col_x, &col_z, non_car_actor->t.t.mat.m[3][0], non_car_actor->t.t.mat.m[3][2], &gProgram_state.track_spec);
-                                parent = gTrack_actor;
-                                if (gProgram_state.track_spec.columns[col_z][col_x].actor_0x0 != NULL) {
-                                    parent = gProgram_state.track_spec.columns[col_z][col_x].actor_0x0;
-                                }
-                                BrActorAdd(parent, non_car_actor);
-                            } else if (gAdditional_actors != NULL) {
-                                BrActorAdd(gAdditional_actors, non_car_actor);
-                            }
-                            non_car_actor->type_data = NULL;
-                            PHILRemoveObject(non_car->collision_info);
-                        }
-                    }
-                }
-                new_count += 1;
-            }
-            gNum_active_non_cars = new_count;
+    ARStartPipingSession(ePipe_chunk_non_car);
+    for (i = 0; i < gNum_active_non_cars; i++) {
+        if (gActive_non_car_list[i]->car_ID != -1) {
+            PhysicsObjectRecurse(gActive_non_car_list[i]->collision_info, PipeNonCarObject, NULL);
         }
     }
+    AREndPipingSession();
 }
 
+// FUNCTION: CARMA2_HW 0x004203c0
+// FUNCTION: CARMA2_SW 0x00420440
+// FUNCTION: CARMA2_CHEAT 0x00420620
+void C2_HOOK_FASTCALL CheckForDeAttachmentOfNonCars(tU32 pTime) {
+    int new_count;
+    int i;
+    int j;
+    int drop;
+    tNon_car_spec* non_car;
+    tCar_spec* car;
+    br_actor* non_car_actor;
+    br_actor* parent;
+    br_matrix34 mat;
+    br_bounds3 bb;
+    br_vector3 tv;
+    tU8 col_x;
+    tU8 col_z;
+
+    new_count = 0;
+    if (gNum_active_non_cars == 0) {
+        return;
+    }
+    PipeNonCars();
+    gCheck_for_deattachment_total_time += pTime;
+    if (gCheck_for_deattachment_total_time < 1000) {
+        return;
+    }
+    gCheck_for_deattachment_total_time = 0;
+    for (i = 0; i < gNum_active_non_cars; i++) {
+        non_car = gActive_non_car_list[i];
+        if (gMin_world_y - 10.0f > non_car->actor->t.t.translate.t.v[1]) {
+            non_car->collision_info->disable_move_rotate = 1;
+        }
+        if (TestForNan(&non_car->actor->t.t.translate.t.v[1])) {
+            BrVector3Set(&non_car->collision_info->omega, 0.0f, 0.0f, 0.0f);
+            BrMatrix34Identity(&non_car->actor->t.t.mat);
+            BrVector3Set(&non_car->actor->t.t.translate.t, 2000.0f, 0.0f, 0.0f);
+            non_car->collision_info->disable_move_rotate = 1;
+        }
+        non_car_actor = non_car->actor;
+        gActive_non_car_list[new_count] = gActive_non_car_list[i];
+        if (non_car->collision_info->disable_move_rotate && non_car->driver == eDriver_4) {
+            drop = 1;
+            for (j = 0; j < gNum_cars_and_non_cars; j++) {
+                car = gActive_car_list[j];
+                if ((tNon_car_spec*)car != non_car && !car->collision_info->disable_move_rotate) {
+                    BrMatrix34Mul(&mat, &non_car_actor->t.t.mat, &car->collision_info->field_0x144);
+                    GetNewBoundingBox(&bb, &non_car_actor->model->bounds, &mat);
+                    if (bb.min.v[0] <= car->collision_info->field_0x124.max.v[0]
+                        && bb.min.v[1] <= car->collision_info->field_0x124.max.v[1]
+                        && bb.min.v[2] <= car->collision_info->field_0x124.max.v[2]
+                        && bb.max.v[0] >= car->collision_info->field_0x124.min.v[0]
+                        && bb.max.v[1] >= car->collision_info->field_0x124.min.v[1]
+                        && bb.max.v[2] >= car->collision_info->field_0x124.min.v[2]) {
+                        drop = 0;
+                        break;
+                    }
+                }
+            }
+            if (drop) {
+                if (non_car->flags & 0x10000) {
+                    BrVector3Sub(&tv, &non_car->collision_info->field_0x17c, (br_vector3*)non_car->collision_info->transform_matrix.m[3]);
+                    if (BrVector3LengthSquared(&tv) > REC2_SQR(0.005f)) {
+                        drop = 0;
+                    } else {
+                        BrVector3Copy((br_vector3*)non_car->collision_info->transform_matrix.m[3], &non_car->collision_info->field_0x17c);
+                    }
+                }
+                if (drop && (tCar_spec*)non_car != gCar_to_view) {
+                    BrActorRemove(non_car_actor);
+                    ClearSplashes(non_car->collision_info);
+                    new_count -= 1;
+                    non_car->driver = eDriver_non_car_unused_slot;
+                    if (non_car->car_ID != -1) {
+                        XZToColumnXZ(&col_x, &col_z, non_car_actor->t.t.mat.m[3][0], non_car_actor->t.t.mat.m[3][2], &gProgram_state.track_spec);
+                        parent = gTrack_actor;
+                        if (gProgram_state.track_spec.columns[col_z][col_x].actor_0x0 != NULL) {
+                            parent = gProgram_state.track_spec.columns[col_z][col_x].actor_0x0;
+                        }
+                        BrActorAdd(parent, non_car_actor);
+                    } else if (gAdditional_actors != NULL) {
+                        BrActorAdd(gAdditional_actors, non_car_actor);
+                    }
+                    non_car_actor->type_data = NULL;
+                    PHILRemoveObject(non_car->collision_info);
+                }
+            }
+        }
+        new_count += 1;
+    }
+    gNum_active_non_cars = new_count;
+}
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
@@ -5240,7 +5131,6 @@ void C2_HOOK_FASTCALL TurnOffNonCar(int pIndex) {
 #endif
 extern tCrush_list_item gCrush_lists[8];
 extern br_scalar gMin_crush_force;
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
@@ -5665,7 +5555,6 @@ float C2_HOOK_FASTCALL RepairCar2(tCar_spec* pCar, tU32 pDelta, float* pOut) {
     return repaired;
 }
 
-
 /* Networking: broadcasts a "re-attach this bit" message for pObject's uid on pCar.
    */
 // FUNCTION: CARMA2_HW 0x0043b250
@@ -5743,7 +5632,6 @@ void C2_HOOK_FASTCALL RepairCarCollisionShapes(tCar_spec* pCar, float pStep) {
     }
     pCar->car_crush_spec->expand_bounding_box = 3;
 }
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
@@ -6207,7 +6095,7 @@ void C2_HOOK_FASTCALL DamageSystems(tCar_spec* pCar, br_vector3* pPoint, br_vect
         /* named fields, not the original's raw 32-bit offsets: on 64-bit, pCar + 0x13dc is pCar->keys */
         pCar->field_0x13d8 = normalized_x;
         pCar->field_0x13dc = normalized_y;
-        pCar->field_0x13e0 = normalized_z;
+        pCar->last_col_prop_z = normalized_z;
         pCar->last_impact_location = (tImpact_location)impact_location;
     }
     if (impact_strength == gFloat_00589b64 || pCar->invulnerable_no_damage != 0) {
@@ -6395,7 +6283,6 @@ void C2_HOOK_FASTCALL FUN_0045c910(tCar_spec* pCar, br_vector3* pPoint, br_vecto
     SetJoystickFFBCollisionForce(magnitude, angle_degrees * 100);
 }
 
-
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
@@ -6463,7 +6350,6 @@ extern tDirectInputEffect* gDirectInputEffects[30];
 extern int gForceFeedbackAvailable;
 extern int gCollision_force_joystick_effect_index;
 extern void C2_HOOK_FASTCALL StartDinputEffect(int pIndex);
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
@@ -7184,8 +7070,6 @@ int C2_HOOK_FASTCALL ReduceEffectOfForces(tCollision_contact* pContacts, float* 
 
 // NudgeObject
 
-
-
 // GLOBAL: CARMA2_HW 0x006a4688
 br_vector3 gVector3_006a4688;
 tQueued_smash gQueued_smashes[20];
@@ -7250,7 +7134,7 @@ void C2_HOOK_FASTCALL FlushSmashQueue(int pFlush_powerups) {
                         /* typed access: the level stride and the queue member offsets differ from 32-bit on LP64 */
                         if ((levels[j].flags & 1) == 0 || max_level - level == 1) {
                             DoConnotations(object, spec, part,
-                                    (tConnotations*)&levels[max_level].count_sounds, (tU32)xored,
+                                    &levels[max_level].connotations, (tU32)xored,
                                     &q->field_0x14, &q->field_0x2c, &q->field_0x2c,
                                     actor, (int)time, shrapnel_calls, (br_matrix34*)&local_30, NULL, NULL,
                                     (float)sqrt((float)q->field_0x20.v[0] * (float)q->field_0x20.v[0]

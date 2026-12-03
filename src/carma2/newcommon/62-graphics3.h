@@ -91,6 +91,5 @@ extern void C2_HOOK_FASTCALL AddSmashTarget(br_model* pModel, br_actor* pActor, 
 extern int C2_HOOK_FASTCALL NearestPowerOfTwo(int pValue);
 
 
-extern int C2_HOOK_FASTCALL GetOpponentMood(tCar_spec* pCar);
 
 #endif // GUARD_62_GRAPHICS3_H

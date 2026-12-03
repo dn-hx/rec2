@@ -767,50 +767,64 @@ void C2_HOOK_FASTCALL CheckDisablePlingMaterials(tCar_spec* pCar) {
 }
 // PARTIAL 76.49%: x87 schedule of lerp differs
 // FUNCTION: CARMA2_HW 0x0040f590
+// FUNCTION: CARMA2_SW 0x0040f570
 void C2_HOOK_FASTCALL PositionCarMountedCamera(tCar_spec* pCar, tU32 pTime) {
     // GLOBAL: CARMA2_HW 0x00679300
-    static float swing_rate;
+    // GLOBAL: CARMA2_SW 0x00673a70
+    // GLOBAL: CARMA2_CHEAT 0x00680bb0
+    static float speed;
     // GLOBAL: CARMA2_HW 0x0058f624
-    static float swing_frac = 1.f;
+    // GLOBAL: CARMA2_SW 0x0058a624
+    // GLOBAL: CARMA2_CHEAT 0x005946b4
+    static float position = 1.0f;
     br_matrix34* mat;
-    float inv;
-    br_matrix34* src;
-    tU8 flags;
-    float x;
-    float y;
-    float z;
+    br_matrix34* car_mat;
+    br_vector3 offset;
+    br_scalar p;
+    br_scalar inv;
+    br_scalar bx;
+    br_scalar by;
+    br_scalar bz;
+    br_scalar cx;
+    br_scalar cy;
+    br_scalar cz;
 
     mat = &gCamera->t.t.mat;
-    src = &pCar->car_master_actor->t.t.mat;
-    flags = *(tU8*)&gCamera_key_flags;
-    if ((flags & 2) && !(flags & 1) && swing_rate >= 0.f) {
-        swing_rate = -0.0002f;
-    } else if ((flags & 4) && !(flags & 1) && swing_rate <= 0.f) {
-        swing_rate = 0.0002f;
+    car_mat = &pCar->car_master_actor->t.t.mat;
+    if (gCamera_key_flags.field_0x0_bit1 && !gCamera_key_flags.field_0x0_bit0 && speed >= 0.0f) {
+        speed = -0.0002f;
+    } else if (gCamera_key_flags.field_0x0_bit2 && !gCamera_key_flags.field_0x0_bit0 && speed <= 0.0f) {
+        speed = 0.0002f;
     }
-    swing_frac = (float)pTime * swing_rate + swing_frac;
-    if (swing_frac > 1.f) {
-        swing_rate = 0.f;
-        swing_frac = 1.f;
-    } else if (swing_frac < 0.f) {
-        swing_rate = 0.f;
-        swing_frac = 0.f;
+    position += speed * pTime;
+    if (position > 1.0f) {
+        speed = 0.0f;
+        position = 1.0f;
+    } else if (position < 0.0f) {
+        speed = 0.0f;
+        position = 0.0f;
     }
-    inv = 1.f - swing_frac;
-    x = pCar->camera_bumper_position.v[0] * inv + pCar->camera_cockpit_position.v[0] * swing_frac;
-    y = pCar->camera_bumper_position.v[1] * inv + pCar->camera_cockpit_position.v[1] * swing_frac;
-    z = pCar->camera_bumper_position.v[2] * inv + pCar->camera_cockpit_position.v[2] * swing_frac;
-    BrMatrix34Copy(mat, src);
-    BrMatrix34PreTranslate(mat, x, y, z);
-    if (swing_rate < 0.f) {
-        swing_rate = swing_rate - 0.0001;
+    p = position;
+    bx = pCar->camera_bumper_position.v[0];
+    by = pCar->camera_bumper_position.v[1];
+    inv = 1.0f - p;
+    bz = pCar->camera_bumper_position.v[2];
+    cx = pCar->camera_cockpit_position.v[0];
+    cy = pCar->camera_cockpit_position.v[1];
+    cz = pCar->camera_cockpit_position.v[2];
+    offset.v[0] = cx * p + bx * inv;
+    offset.v[1] = cy * p + by * inv;
+    offset.v[2] = cz * p + bz * inv;
+    BrMatrix34Copy(mat, car_mat);
+    BrMatrix34PreTranslate(mat, offset.v[0], offset.v[1], offset.v[2]);
+    if (speed < 0.0f) {
+        speed = (float)(speed - 0.0001);
     }
-    if (swing_rate > 0.f) {
-        swing_rate = swing_rate - -0.0001;
+    if (speed > 0.0f) {
+        speed = (float)(speed - -0.0001);
     }
-    CollideCamera2(&pCar->pos, &gCamera->t.t.translate.t, NULL, 0, NULL);
+    CollideCamera2(&pCar->pos, (br_vector3*)mat->m[3], NULL, 0, NULL);
 }
-
 
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)

@@ -929,6 +929,8 @@ static void C2_HOOK_FASTCALL DeclareWinner(int pWinner_index) {
 // CheckSingleFace calls match; the residual is callee-saved register roles (i in esi vs ebp, car_index in ebp vs
 // ebx) and the resulting branch layout.
 // FUNCTION: CARMA2_HW 0x005034b0
+// FUNCTION: CARMA2_SW 0x004fee00
+// FUNCTION: CARMA2_CHEAT 0x00509150
 void C2_HOOK_FASTCALL CheckCheckpoints(void) {
     tCar_spec* car;
     br_vector3 orig;
@@ -943,7 +945,10 @@ void C2_HOOK_FASTCALL CheckCheckpoints(void) {
     if (gNet_mode == eNet_mode_client) {
         return;
     }
-    if (gNet_mode == eNet_mode_host && gCurrent_net_game->type != eNet_game_type_5 && gCurrent_net_game->type != eNet_game_type_checkpoint && gCurrent_net_game->type != eNet_game_type_4) {
+    if (gNet_mode == eNet_mode_host
+            && gCurrent_net_game->type != eNet_game_type_5
+            && gCurrent_net_game->type != eNet_game_type_checkpoint
+            && gCurrent_net_game->type != eNet_game_type_4) {
         return;
     }
     for (cat = eVehicle_self; cat <= gNet_mode; cat++) {
@@ -958,29 +963,21 @@ void C2_HOOK_FASTCALL CheckCheckpoints(void) {
             } else {
                 car = GetCarSpec(cat, car_index);
             }
-            BrVector3Copy(&orig, (br_vector3*)car->old_frame_mat.m[3]);
+            orig = *(br_vector3*)car->old_frame_mat.m[3];
             BrVector3Sub(&dir, &car->car_master_actor->t.t.translate.t, &orig);
             for (i = 0; i < gCurrent_race.check_point_count; i++) {
                 for (j = 0; j < gCurrent_race.checkpoints[i].count_quads; j++) {
-                    if (
-                            RayHitFace(&gCurrent_race.checkpoints[i].quads[j].points[0],
-                                       &gCurrent_race.checkpoints[i].quads[j].points[1],
-                                       &gCurrent_race.checkpoints[i].quads[j].points[2],
-                                       &gCurrent_race.checkpoints[i].normals[j],
-                                       &orig, &dir)
-                            || RayHitFace(&gCurrent_race.checkpoints[i].quads[j].points[0],
-                                          &gCurrent_race.checkpoints[i].quads[j].points[2],
-                                          &gCurrent_race.checkpoints[i].quads[j].points[3],
-                                          &gCurrent_race.checkpoints[i].normals[j],
-                                          &orig,
-                                          &dir)) {
-                        if (gNet_mode == eNet_mode_none) {
-                            if (i + 1 == gCheckpoint) {
-                                IncrementCheckpoint();
-                            } else {
-                                WrongCheckpoint(i);
-                            }
-                        } else {
+                    if (RayHitFace(&gCurrent_race.checkpoints[i].quads[j].points[0],
+                            &gCurrent_race.checkpoints[i].quads[j].points[1],
+                            &gCurrent_race.checkpoints[i].quads[j].points[2],
+                            &gCurrent_race.checkpoints[i].normals[j],
+                            &orig, &dir)
+                        || RayHitFace(&gCurrent_race.checkpoints[i].quads[j].points[0],
+                            &gCurrent_race.checkpoints[i].quads[j].points[2],
+                            &gCurrent_race.checkpoints[i].quads[j].points[3],
+                            &gCurrent_race.checkpoints[i].normals[j],
+                            &orig, &dir)) {
+                        if (gNet_mode != eNet_mode_none) {
                             net_player = NetPlayerFromCar(car);
                             if (gCurrent_net_game->type == eNet_game_type_checkpoint) {
                                 if (net_player->score2 & (1 << i)) {
@@ -990,8 +987,8 @@ void C2_HOOK_FASTCALL CheckCheckpoints(void) {
                                     SendGameplay(net_player->ID, eNet_gameplay_wrong_checkpoint, i, 0, 0, 0);
                                 }
                             } else if (gCurrent_net_game->type == eNet_game_type_5) {
-                                if ((net_player->score2 % gCurrent_race.check_point_count) == i) {
-                                    net_player->score2 += 1;
+                                if (net_player->score2 % gCurrent_race.check_point_count == i) {
+                                    net_player->score2++;
                                     SendGameplay(net_player->ID, eNet_gameplay_checkpoint, i, 0, 0, 0);
                                     gLast_checkpoint_time = GetTotalTime();
                                     if (net_player->score2 >= gCurrent_net_game->options.starting_target * gCurrent_race.check_point_count) {
@@ -1001,13 +998,18 @@ void C2_HOOK_FASTCALL CheckCheckpoints(void) {
                                     SendGameplay(net_player->ID, eNet_gameplay_wrong_checkpoint, i, 0, 0, 0);
                                 }
                             } else {
-                                if ((net_player->score2 % gCurrent_race.check_point_count) == i) {
-                                    net_player->score2 += 1;
+                                if (net_player->score2 % gCurrent_race.check_point_count == i) {
+                                    net_player->score2++;
                                     SendGameplay(net_player->ID, eNet_gameplay_checkpoint, i, 0, 0, 0);
-                                    break;
                                 } else {
                                     SendGameplay(net_player->ID, eNet_gameplay_wrong_checkpoint, i, 0, 0, 0);
                                 }
+                            }
+                        } else {
+                            if (i + 1 == gCheckpoint) {
+                                IncrementCheckpoint();
+                            } else {
+                                WrongCheckpoint(i);
                             }
                         }
                         break;

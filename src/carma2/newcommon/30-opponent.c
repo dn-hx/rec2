@@ -77,19 +77,6 @@ int gRematerialisation_extra_attempts;
 int gRematerialisation_max_extra_attempts;
 
 
-// FUNCTION: CARMA2_HW 0x0041e360
-void C2_HOOK_FASTCALL findfloor(br_vector3* pPos, br_vector3* pDir, br_vector3* pNormal, br_scalar* pDist) {
-    br_vector3 pos;
-    br_vector3 dir;
-
-    pos.v[1] = pPos->v[1] * 0.14492753f;
-    pos.v[2] = pPos->v[2] * 0.14492753f;
-    pos.v[0] = pPos->v[0] * 0.14492753f;
-    dir.v[1] = pDir->v[1] * 0.14492753f;
-    dir.v[2] = pDir->v[2] * 0.14492753f;
-    dir.v[0] = pDir->v[0] * 0.14492753f;
-    ActorFindFace(&pos, &dir, gTrack_actor, pNormal, pDist, (br_material**)&pDist, NULL);
-}
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
@@ -315,78 +302,44 @@ void C2_HOOK_FASTCALL RemoveAnythingStillInList(tPhysics_object** pList, int pCo
 // MassageOpponentPosition
 
 
-// PARTIAL 36.67%: RematerialiseOpponentOnThisSection 0x004a7f20 - frame/regalloc mismatch (extra ebx/esi pushes, esi used for pOpponent_spec instead of edi), if-chain structure differs (nested vs flat cascade), x87 spill layout differs
+extern void C2_HOOK_CDECL DoNotDprintf_opponent(const char* pMessage, ...);
 // FUNCTION: CARMA2_HW 0x004a7f20
+// FUNCTION: CARMA2_SW 0x004a4090
+// FUNCTION: CARMA2_CHEAT 0x004a9230
 int C2_HOOK_FASTCALL RematerialiseOpponentOnThisSection(tOpponent_spec* pOpponent_spec, tS16 pSection_no, br_scalar pSpeed) {
     const br_vector3* start;
     const br_vector3* finish;
-    br_vector3 dir;
-    br_scalar dx;
-    br_scalar dy;
-    br_scalar dz;
-    br_scalar len_sq;
+    br_vector3 a;
+    br_vector3 p;
+    br_vector3 section_v;
+    br_vector3 intersect;
     br_scalar t;
-    br_scalar new_x;
-    br_scalar new_y;
-    br_scalar new_z;
+    br_scalar length;
 
     if (pOpponent_spec->physics_me) {
         DoNotDprintf_opponent("%s: Actually, we're already materialised", pOpponent_spec->car_spec->driver_name);
         return 1;
     }
-    if (pSection_no < 20000 || pOpponent_spec->nnext_sections <= (int)pSection_no - 20000) {
-        if (pSection_no < 15000) {
-            if (pSection_no == 10000) {
-                start = &pOpponent_spec->pursue_car_data.direct_line_nodes[0].pos;
-            } else {
-                DoNotDprintf_opponent("BIG ERROR - GetOpponentsSectionStartNodePoint() - section not found in next_section array for opponent %s", pOpponent_spec->car_spec->driver_name);
-                PDEnterDebugger("BIG ERROR - GetOpponentsSectionStartNodePoint()");
-                start = NULL;
-            }
-        } else {
-            /* raw +0x114 is pursue_car_data.pursuee (a pointer, 8 bytes on LP64) */
-            start = (const br_vector3*)((char*)pOpponent_spec->pursue_car_data.pursuee + ((int)pSection_no - 0x38ee) * 12);
-        }
-    } else {
-        int node_index_index;
-        node_index_index = pOpponent_spec->next_sections[pSection_no - 20000].direction == 0;
-        start = &gProgram_state.AI_vehicles.path_nodes[gProgram_state.AI_vehicles.path_sections[pOpponent_spec->next_sections[pSection_no - 20000].section_no].node_indices[node_index_index]].pos;
-    }
+    start = GetOpponentsSectionStartNodePoint(pOpponent_spec, pSection_no);
     finish = GetOpponentsSectionFinishNodePoint(pOpponent_spec, pSection_no);
-    dx = finish->v[0] - start->v[0];
-    dy = finish->v[1] - start->v[1];
-    dz = finish->v[2] - start->v[2];
-    len_sq = dz * dz + dy * dy + dx * dx;
-    if (sqrt(len_sq) != gOppo_render_zero) {
-        t = ((pOpponent_spec->car_spec->car_master_actor->t.t.translate.t.v[0] - start->v[0]) * dx
-            + (pOpponent_spec->car_spec->car_master_actor->t.t.translate.t.v[1] - start->v[1]) * dy
-            + (pOpponent_spec->car_spec->car_master_actor->t.t.translate.t.v[2] - start->v[2]) * dz) / len_sq;
-        if (t >= gOppo_render_zero) {
-            if (t <= 1.0f) {
-                new_x = t * dx + start->v[0];
-                new_y = t * dy + start->v[1];
-                new_z = t * dz + start->v[2];
-            } else {
-                new_x = finish->v[0];
-                new_y = finish->v[1];
-                new_z = finish->v[2];
-            }
+    BrVector3Sub(&a, finish, start);
+    if ((length = BrVector3Length(&a)) != gOppo_render_zero) {
+        BrVector3Sub(&p, &pOpponent_spec->car_spec->car_master_actor->t.t.translate.t, start);
+        if ((t = BrVector3Dot(&a, &p) / BrVector3LengthSquared(&a)) < 0.0f) {
+            BrVector3Copy(&intersect, start);
+        } else if (t > 1.0f) {
+            BrVector3Copy(&intersect, finish);
         } else {
-            new_x = start->v[0];
-            new_y = start->v[1];
-            new_z = start->v[2];
+            BrVector3Scale(&intersect, &a, t);
+            BrVector3Accumulate(&intersect, start);
         }
-        pOpponent_spec->car_spec->car_master_actor->t.t.translate.t.v[0] = new_x;
-        pOpponent_spec->car_spec->car_master_actor->t.t.translate.t.v[1] = new_y;
-        pOpponent_spec->car_spec->car_master_actor->t.t.translate.t.v[2] = new_z;
-        dir.v[0] = finish->v[0] - start->v[0];
-        dir.v[1] = finish->v[1] - start->v[1];
-        dir.v[2] = finish->v[2] - start->v[2];
-        PointActorAlongThisBloodyVector(pOpponent_spec->car_spec->car_master_actor, &dir);
-        return RematerialiseOpponent(pOpponent_spec, pSpeed);
+        BrVector3Copy(&pOpponent_spec->car_spec->car_master_actor->t.t.translate.t, &intersect);
+        BrVector3Sub(&section_v, finish, start);
+        PointActorAlongThisBloodyVector(pOpponent_spec->car_spec->car_master_actor, &section_v);
     }
     return RematerialiseOpponent(pOpponent_spec, pSpeed);
 }
+
 // FUNCTION: CARMA2_HW 0x004a8160
 void C2_HOOK_CDECL DoNotDprintf_opponent(const char* pMessage, ...) {
 
@@ -962,7 +915,35 @@ void C2_HOOK_FASTCALL LoadCopCars(tRace_info* pRace_info) {
 }
 
 
-// GetOpponentMood
+// FUNCTION: CARMA2_HW 0x004af640
+// FUNCTION: CARMA2_SW 0x004ab7b0
+// FUNCTION: CARMA2_CHEAT 0x004b4f10
+tOpponent_Status C2_HOOK_FASTCALL GetOpponentMood(tCar_spec* pCar_spec) {
+    tOpponent_spec* opponent_spec;
+
+    opponent_spec = GetOpponentSpecFromCarSpec(pCar_spec);
+    if (pCar_spec->knackered) {
+        return eOpponent_status_Wasted;
+    } else if (gCountdown) {
+        return eOpponent_status_On_grid;
+    } else if (gTime_stamp_for_this_munging < opponent_spec->stun_time_ends) {
+        return eOpponent_status_Stunned;
+    } else if (opponent_spec->follow_path_data.struggle_time != 0 && opponent_spec->current_objective != eOOT_get_near_player) {
+        return eOpponent_status_Confused;
+    }
+    switch (opponent_spec->current_objective) {
+    case eOOT_complete_race:
+        return eOpponent_status_Racing;
+    case eOOT_pursue_and_twat:
+        return eOpponent_status_Trying_to_kill_you;
+    case eOOT_run_away:
+        return eOpponent_status_Running_away;
+    case eOOT_frozen:
+        return eOpponent_status_Frozen;
+    default:
+        return eOpponent_status_Trying_to_get_to_you;
+    }
+}
 
 // FUNCTION: CARMA2_HW 0x004a9610
 void C2_HOOK_FASTCALL LoadInOppoPaths(FILE* pF) {
@@ -3367,19 +3348,11 @@ int C2_HOOK_FASTCALL GetOpponentsNextSection(const tOpponent_spec* pOpponent_spe
 
 // FUNCTION: CARMA2_HW 0x004aeb90
 const br_vector3* C2_HOOK_FASTCALL GetOpponentsSectionStartNodePoint(const tOpponent_spec* pOpponent_spec, tS16 pSection) {
-    tS16 section_no;
-    tS16 node_no;
-    tU8 node_index_index;
-    const tRoute_section* route;
 
     if (pSection >= 20000 && pOpponent_spec->nnext_sections > pSection - 20000) {
-        route = &pOpponent_spec->next_sections[pSection - 20000];
-        node_index_index = route->direction;
-        section_no = route->section_no;
-        node_no = gProgram_state.AI_vehicles.path_sections[section_no].node_indices[node_index_index == 0];
-        return &gProgram_state.AI_vehicles.path_nodes[node_no].pos;
+        const tRoute_section* route = &pOpponent_spec->next_sections[pSection - 20000];
+        return &gProgram_state.AI_vehicles.path_nodes[(tS16)gProgram_state.AI_vehicles.path_sections[route->section_no].node_indices[route->direction == 0]].pos;
     }
-
     if (pSection >= 15000) {
         return &pOpponent_spec->pursue_car_data.pursuee->my_trail.trail_nodes[pSection - 15000];
     }
@@ -3391,23 +3364,18 @@ const br_vector3* C2_HOOK_FASTCALL GetOpponentsSectionStartNodePoint(const tOppo
     return NULL;
 }
 
+#ifdef REC2_MATCHING
+#pragma auto_inline(off)
+#endif
 // FUNCTION: CARMA2_HW 0x004aec40
 const br_vector3* C2_HOOK_FASTCALL GetOpponentsSectionFinishNodePoint(const tOpponent_spec* pOpponent_spec, tS16 pSection) {
-    tS16 section_no;
-    tS16 node_no;
-    tU8 node_index_index;
-    const tRoute_section* route;
 
     if (pSection >= 20000 && pOpponent_spec->nnext_sections > pSection - 20000) {
-        route = &pOpponent_spec->next_sections[pSection - 20000];
-        node_index_index = route->direction;
-        section_no = route->section_no;
-        node_no = gProgram_state.AI_vehicles.path_sections[section_no].node_indices[node_index_index != 0];
-        return &gProgram_state.AI_vehicles.path_nodes[node_no].pos;
+        const tRoute_section* route = &pOpponent_spec->next_sections[pSection - 20000];
+        return &gProgram_state.AI_vehicles.path_nodes[(tS16)gProgram_state.AI_vehicles.path_sections[route->section_no].node_indices[route->direction]].pos;
     }
-
     if (pSection >= 15000) {
-        return &pOpponent_spec->pursue_car_data.pursuee->my_trail.trail_nodes[pSection - 15000 + 1];
+        return &pOpponent_spec->pursue_car_data.pursuee->my_trail.trail_nodes[pSection + 1 - 15000];
     }
     if (pSection == 10000) {
         return &pOpponent_spec->pursue_car_data.direct_line_nodes[1].pos;
@@ -3416,6 +3384,10 @@ const br_vector3* C2_HOOK_FASTCALL GetOpponentsSectionFinishNodePoint(const tOpp
     PDEnterDebugger("BIG ERROR - GetOpponentsSectionFinishNodePoint()");
     return NULL;
 }
+
+#ifdef REC2_MATCHING
+#pragma auto_inline(on)
+#endif
 
 // FUNCTION: CARMA2_HW 0x004aece0
 float C2_HOOK_FASTCALL GetOpponentsSectionWidth(const tOpponent_spec* pOpponent_spec, tS16 pSection) {
