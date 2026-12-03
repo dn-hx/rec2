@@ -4143,7 +4143,8 @@ typedef struct {
 typedef struct {
     int field_0x0;
     tModel_detail_vertex_data* field_0x4;
-    undefined field_0x8[4];
+    tU16 field_0x8;
+    undefined field_0xa[2];
 } tUser_detail_level_model;
 
 typedef struct {
