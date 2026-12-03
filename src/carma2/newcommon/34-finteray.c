@@ -459,126 +459,7 @@ void C2_HOOK_FASTCALL StationarySphereSphereCollide(br_vector3* pPoint, br_vecto
 }
 
 
-// PARTIAL 41.79%: SphereEdgeCollide 0x0045d920 - x87 schedule (fxch placement) and one merged SpherePolyFaceCollide call site; frame 0x4c and every stack slot match the original. The vec[6] array + macros pin the six br_vector3 locals to the original's frame layout (0x14,0x20,0x2c,0x38,0x44,0x50); MSVC ignores the declaration order for separate br_vector3 locals.
-// FUNCTION: CARMA2_HW 0x0045d920
-void C2_HOOK_FASTCALL SphereEdgeCollide(br_vector3* pEdge_start, br_vector3* pEdge_end, br_vector3* pStart, br_vector3* pEnd, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT, tU32 pFlags_a, tU8 pFlags_b) {
-    br_scalar perpendicular_squared;
-    br_vector3 vec[6];
-#define edge vec[0]
-#define perpendicular vec[1]
-#define shifted vec[2]
-#define offset vec[3]
-#define sphere_direction vec[4]
-#define along vec[5]
-    br_scalar edge_squared;
-    br_scalar projection;
-    br_scalar time;
-    br_scalar distance;
-    br_scalar point_z;
-    br_scalar edge_parameter;
-    br_scalar length;
-    br_scalar dx;
-    br_scalar dy;
-    br_scalar dz;
-    double perpendicular_length;
-    double scale;
-
-    *pT = 100.0f;
-    edge.v[0] = pEdge_end->v[0] - pEdge_start->v[0];
-    edge.v[1] = pEdge_end->v[1] - pEdge_start->v[1];
-    sphere_direction.v[0] = pEnd->v[0] - pStart->v[0];
-    sphere_direction.v[1] = pEnd->v[1] - pStart->v[1];
-    edge.v[2] = pEdge_end->v[2] - pEdge_start->v[2];
-    sphere_direction.v[2] = pEnd->v[2] - pStart->v[2];
-    projection = (sphere_direction.v[0] * edge.v[0] + sphere_direction.v[1] * edge.v[1] + sphere_direction.v[2] * edge.v[2]) / (edge.v[0] * edge.v[0] + edge.v[1] * edge.v[1] + edge.v[2] * edge.v[2]);
-    along.v[0] = edge.v[0] * projection;
-    along.v[1] = edge.v[1] * projection;
-    along.v[2] = edge.v[2] * projection;
-    perpendicular.v[0] = sphere_direction.v[0] - along.v[0];
-    perpendicular.v[1] = sphere_direction.v[1] - along.v[1];
-    perpendicular.v[2] = sphere_direction.v[2] - along.v[2];
-    offset.v[0] = pEdge_start->v[0] - pStart->v[0];
-    offset.v[1] = pEdge_start->v[1] - pStart->v[1];
-    offset.v[2] = pEdge_start->v[2] - pStart->v[2];
-    edge_squared = edge.v[0] * edge.v[0] + edge.v[1] * edge.v[1] + edge.v[2] * edge.v[2];
-    projection = -((offset.v[0] * edge.v[0] + offset.v[1] * edge.v[1] + offset.v[2] * edge.v[2]) / edge_squared);
-    shifted.v[0] = edge.v[0] * projection + offset.v[0];
-    shifted.v[1] = edge.v[1] * projection + offset.v[1];
-    shifted.v[2] = edge.v[2] * projection + offset.v[2];
-    perpendicular_length = perpendicular.v[0] * perpendicular.v[0] + perpendicular.v[1] * perpendicular.v[1] + perpendicular.v[2] * perpendicular.v[2];
-    perpendicular_squared = perpendicular_length;
-    if (perpendicular_length < 1e-06) {
-        StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pEnd, pSphere, pPoint, pNormal, pT);
-        return;
-    }
-    time = (shifted.v[0] * perpendicular.v[0] + shifted.v[1] * perpendicular.v[1] + shifted.v[2] * perpendicular.v[2]) / perpendicular_squared;
-    perpendicular.v[0] = perpendicular.v[0] * time;
-    perpendicular.v[1] = perpendicular.v[1] * time;
-    perpendicular.v[2] = perpendicular.v[2] * time;
-    distance = (shifted.v[0] * shifted.v[0] + shifted.v[1] * shifted.v[1] + shifted.v[2] * shifted.v[2]) - (perpendicular.v[0] * perpendicular.v[0] + perpendicular.v[1] * perpendicular.v[1] + perpendicular.v[2] * perpendicular.v[2]);
-    if (distance > pSphere->radius_squared - pSphere->radius * 0.002f * -2.0f) {
-        return;
-    }
-    if (distance > pSphere->radius_squared) {
-        goto do_stationary;
-    }
-    time = time - sqrt((pSphere->radius_squared - distance) / perpendicular_squared);
-    along.v[0] = along.v[0] * time + shifted.v[0] - offset.v[0];
-    along.v[1] = along.v[1] * time + shifted.v[1] - offset.v[1];
-    along.v[2] = along.v[2] * time + shifted.v[2] - offset.v[2];
-    edge_parameter = (along.v[0] * edge.v[0] + along.v[1] * edge.v[1] + along.v[2] * edge.v[2]) / edge_squared;
-    if (edge_parameter < 0.0f) {
-        if ((pFlags_a & 0x80) == 0) {
-            SpherePolyFaceCollide(pEdge_start, pStart, (int)(uintptr_t)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
-        }
-    } else if (edge_parameter > 1.0f) {
-        if ((pFlags_b & 0x80) == 0) {
-            SpherePolyFaceCollide(pEdge_end, pStart, (int)(uintptr_t)pEnd, &sphere_direction, pSphere, pPoint, pNormal, pT);
-        }
-    } else {
-        if (time >= 0.0f && time <= 1.0f) {
-            pPoint->v[0] = pEdge_start->v[0] + along.v[0];
-            pPoint->v[1] = along.v[1] + pEdge_start->v[1];
-            point_z = along.v[2] + pEdge_start->v[2];
-            pPoint->v[2] = point_z;
-            dx = (pEnd->v[0] - pStart->v[0]) * time;
-            dy = (pEnd->v[1] - pStart->v[1]) * time;
-            dz = (pEnd->v[2] - pStart->v[2]) * time;
-            dx = pPoint->v[0] - (pStart->v[0] + dx);
-            dy = pPoint->v[1] - (dy + pStart->v[1]);
-            dz = point_z - (pStart->v[2] + dz);
-            length = sqrt(dx * dx + dy * dy + dz * dz);
-            if (length > 2.3841858e-07f) {
-                scale = 1.0 / length;
-                pNormal->v[0] = scale * dx;
-                pNormal->v[1] = scale * dy;
-                pNormal->v[2] = scale * dz;
-            } else {
-                pNormal->v[0] = 1.0f;
-                pNormal->v[1] = 0.0f;
-                pNormal->v[2] = 0.0f;
-            }
-            *pT = time;
-            return;
-        }
-        goto do_stationary;
-    }
-    if (*pT < 2.0f) {
-        return;
-    }
-do_stationary:
-    StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pEnd, pSphere, pPoint, pNormal, pT);
-}
-#undef edge
-#undef perpendicular
-#undef shifted
-#undef offset
-#undef sphere_direction
-#undef along
-
 // FUNCTION: CARMA2_HW 0x0045dea0
-// FUNCTION: CARMA2_SW 0x0045d8e0
-// FUNCTION: CARMA2_CHEAT 0x0045e310
 void C2_HOOK_FASTCALL StationarySphereEdgeCollide(br_vector3* pEdge_start, br_vector3* pEdge_end, br_vector3* pEdge_direction, br_scalar pEdge_length_squared, br_vector3* pSphere_end, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
     br_vector3 tv;
     br_scalar ratio;
@@ -606,50 +487,110 @@ void C2_HOOK_FASTCALL StationarySphereEdgeCollide(br_vector3* pEdge_start, br_ve
         pNormal->v[2] /= length;
     }
 }
-
-// PARTIAL 45.58%: SpherePolyFaceCollide 0x45e020 [fastcall] - x87 schedule/frame size (orig 0x10 frame, delta spilled)
+ 
 // FUNCTION: CARMA2_HW 0x0045e020
-void C2_HOOK_FASTCALL SpherePolyFaceCollide(br_vector3* pEnd, br_vector3* pStart, int pUnused, br_vector3* pDirection, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
-    br_scalar fVar1;
-    br_scalar fVar2;
-    br_scalar fVar3;
-    br_scalar fVar4;
-    br_scalar fVar5;
+void C2_HOOK_FASTCALL PointSphereCollision(br_vector3* pVertex, br_vector3* pSphere_start, br_vector3* pSphere_end, br_vector3* pSphere_direction, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
     br_vector3 delta;
+    br_vector3 position;
+    br_vector3 normal;
+    br_scalar direction_squared;
+    br_scalar projection;
+    br_scalar distance_squared;
+    br_scalar time;
 
-    delta.v[1] = pEnd->v[1] - pStart->v[1];
-    delta.v[2] = pEnd->v[2] - pStart->v[2];
-    delta.v[0] = pEnd->v[0] - pStart->v[0];
-    fVar1 = pDirection->v[0] * pDirection->v[0] + pDirection->v[2] * pDirection->v[2] + pDirection->v[1] * pDirection->v[1];
-    fVar3 = (pDirection->v[0] * delta.v[0] + pDirection->v[1] * delta.v[1] + pDirection->v[2] * delta.v[2]) / fVar1;
-    fVar2 = (delta.v[2] * delta.v[2] + delta.v[1] * delta.v[1] + delta.v[0] * delta.v[0]) - fVar3 * fVar3 * fVar1;
-    if (fVar2 <= pSphere->radius_squared) {
-        fVar3 = fVar3 - sqrt((pSphere->radius_squared - fVar2) / fVar1);
-        if (0.0f <= fVar3 && fVar3 <= 1.0f) {
-            pPoint->v[0] = pEnd->v[0];
-            pPoint->v[1] = pEnd->v[1];
-            pPoint->v[2] = pEnd->v[2];
-            fVar4 = pPoint->v[0] - (pDirection->v[0] * fVar3 + pStart->v[0]);
-            fVar5 = pPoint->v[1] - (pDirection->v[1] * fVar3 + pStart->v[1]);
-            fVar1 = pPoint->v[2] - (pDirection->v[2] * fVar3 + pStart->v[2]);
-            fVar2 = sqrt(fVar1 * fVar1 + fVar5 * fVar5 + fVar4 * fVar4);
-            if (2.3841858e-07f < fVar2) {
-                fVar2 = 1.0f / fVar2;
-                pNormal->v[0] = fVar2 * fVar4;
-                pNormal->v[1] = fVar2 * fVar5;
-                pNormal->v[2] = fVar2 * fVar1;
-                *pT = fVar3;
-                return;
+    BrVector3Sub(&delta, pVertex, pSphere_start);
+    direction_squared = BrVector3LengthSquared(pSphere_direction);
+    projection = BrVector3Dot(pSphere_direction, &delta) / direction_squared;
+    distance_squared = BrVector3LengthSquared(&delta) - (projection * projection) * direction_squared;
+    if (distance_squared > pSphere->radius_squared) {
+        return;
+    }
+    time = projection - (br_scalar)sqrt((pSphere->radius_squared - distance_squared) / direction_squared);
+    if (time < 0.0f || time > 1.0f) {
+        return;
+    }
+    BrVector3Copy(pPoint, pVertex);
+    BrVector3Scale(&position, pSphere_direction, time);
+    BrVector3Accumulate(&position, pSphere_start);
+    BrVector3Sub(&normal, pVertex, &position);
+    BrVector3Normalise(pNormal, &normal);
+    *pT = time;
+}
+ 
+// FUNCTION: CARMA2_HW 0x0045d920
+void C2_HOOK_FASTCALL SphereEdgeCollide(br_vector3* pEdge_start, br_vector3* pEdge_end, br_vector3* pSphere_start, br_vector3* pSphere_end, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT, int pStart_flags, int pEnd_flags) {
+    br_vector3 edge;
+    br_vector3 sphere_direction;
+    br_vector3 along;
+    br_vector3 perpendicular;
+    br_vector3 offset;
+    br_vector3 shifted;
+    br_vector3 movement;
+    br_vector3 position;
+    br_vector3 normal;
+    br_scalar edge_squared;
+    br_scalar perpendicular_squared;
+    br_scalar projection;
+    br_scalar time;
+    br_scalar distance;
+    br_scalar edge_parameter;
+
+    *pT = 100.0f;
+    BrVector3Sub(&edge, pEdge_end, pEdge_start);
+    BrVector3Sub(&sphere_direction, pSphere_end, pSphere_start);
+    edge_squared = BrVector3LengthSquared(&edge);
+    projection = BrVector3Dot(&sphere_direction, &edge) / edge_squared;
+    BrVector3Scale(&along, &edge, projection);
+    BrVector3Sub(&perpendicular, &sphere_direction, &along);
+    BrVector3Sub(&offset, pEdge_start, pSphere_start);
+    projection = -BrVector3Dot(&offset, &edge) / edge_squared;
+    perpendicular_squared = BrVector3LengthSquared(&perpendicular);
+    BrVector3Scale(&shifted, &edge, projection);
+    BrVector3Accumulate(&shifted, &offset);
+    if (perpendicular_squared >= 1e-6) {
+        time = BrVector3Dot(&shifted, &perpendicular) / perpendicular_squared;
+        BrVector3Scale(&perpendicular, &perpendicular, time);
+        distance = BrVector3LengthSquared(&shifted) - BrVector3LengthSquared(&perpendicular);
+        if (distance <= pSphere->radius_squared + pSphere->radius * 0.002f * 2.0f) {
+            if (distance <= pSphere->radius_squared) {
+                time -= (br_scalar)sqrt((pSphere->radius_squared - distance) / perpendicular_squared);
+                BrVector3Scale(&movement, &along, time);
+                BrVector3Accumulate(&movement, &shifted);
+                BrVector3Sub(&movement, &movement, &offset);
+                edge_parameter = BrVector3Dot(&movement, &edge) / edge_squared;
+                if (edge_parameter < 0.0f) {
+                    if (!(pStart_flags & 0x80)) {
+                        PointSphereCollision(pEdge_start, pSphere_start, pSphere_end, &sphere_direction, pSphere, pPoint, pNormal, pT);
+                    }
+                    if (*pT >= 2.0f) {
+                        StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pSphere_end, pSphere, pPoint, pNormal, pT);
+                    }
+                } else if (edge_parameter > 1.0f) {
+                    if (!(pEnd_flags & 0x80)) {
+                        PointSphereCollision(pEdge_end, pSphere_start, pSphere_end, &sphere_direction, pSphere, pPoint, pNormal, pT);
+                    }
+                    if (*pT >= 2.0f) {
+                        StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pSphere_end, pSphere, pPoint, pNormal, pT);
+                    }
+                } else if (time < 0.0f || time > 1.0f) {
+                    StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pSphere_end, pSphere, pPoint, pNormal, pT);
+                } else {
+                    BrVector3Add(pPoint, pEdge_start, &movement);
+                    BrVector3Scale(&position, &sphere_direction, time);
+                    BrVector3Accumulate(&position, pSphere_start);
+                    BrVector3Sub(&normal, pPoint, &position);
+                    BrVector3Normalise(pNormal, &normal);
+                    *pT = time;
+                }
+            } else {
+                StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pSphere_end, pSphere, pPoint, pNormal, pT);
             }
-            pNormal->v[0] = 1.0f;
-            pNormal->v[1] = 0.0f;
-            pNormal->v[2] = 0.0f;
-            *pT = fVar3;
         }
+    } else {
+        StationarySphereEdgeCollide(pEdge_start, pEdge_end, &edge, edge_squared, pSphere_end, pSphere, pPoint, pNormal, pT);
     }
 }
 
-// SpherePolyFaceCollide
 
 // SphereBoxFaceCollide
 
