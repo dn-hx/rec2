@@ -71,4 +71,13 @@
 #define MID_MESSAGES_CAPACITY 200
 #define MAX_MESSAGES_CAPACITY 200
 
+
+/* Helpers the original inlines: plain `inline` for the matching build (MSVC), `static inline` otherwise
+ * so that non-optimised builds do not need an external definition. */
+#ifdef REC2_MATCHING
+#define REC2_INLINE inline
+#else
+#define REC2_INLINE static inline
+#endif
+
 #endif // REC2_REC2_MACROS_H
