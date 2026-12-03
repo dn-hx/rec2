@@ -377,112 +377,81 @@ tFace_ref* C2_HOOK_FASTCALL RayCastThruFaceList(br_vector3* pPosition, br_vector
 #define ABS(a) (((a) < 0) ? -(a) : (a))
 #endif
 // FUNCTION: CARMA2_HW 0x00422fe0
-int C2_HOOK_FASTCALL AddObjectWallForce(tPhysics_joint_force* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const br_vector3* pVector) {
-    float fAccum;
-    float fVar2;
-    float fVar3;
-    float fVar4;
-    tPhysics_object* pObj;
-    int iVar6;
-    int iVar8;
-    int iVar9;
+int C2_HOOK_FASTCALL AddObjectWallForce(tPhysics_joint_force* pForces, const br_vector3* pPosition, br_scalar pT, const br_vector3* pNormal, br_scalar pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const br_vector3* pReference_position) {
+    br_bounds3 joint_bounds;
+    br_scalar dx;
+    br_scalar dy;
+    br_scalar dz;
+    br_scalar size;
+    br_scalar d;
+    br_scalar dot;
+    int i;
     int j;
-    float local_18[6];
+    tPhysics_joint_force* force;
 
-    pObj = pObject;
-    if ((pObj->parent == NULL) &&
-        (pObj->physics_joint2 != NULL) && (pObj->physics_joint2->type != 0)) {
-        iVar8 = 0;
-        local_18[3] = pObj->bb1.max.v[0] - pObj->physics_joint2->field_0x08.v[0];
-        local_18[4] = pObj->bb1.max.v[1] - pObj->physics_joint2->field_0x08.v[1];
-        local_18[5] = pObj->bb1.max.v[2] - pObj->physics_joint2->field_0x08.v[2];
-        local_18[0] = pObj->bb1.min.v[0] - pObj->physics_joint2->field_0x08.v[0];
-        local_18[1] = pObj->bb1.min.v[1] - pObj->physics_joint2->field_0x08.v[1];
-        local_18[2] = pObj->bb1.min.v[2] - pObj->physics_joint2->field_0x08.v[2];
-        fAccum = 0.0;
-        do {
-            fVar2 = ABS(*(float*)((char*)local_18 + iVar8 + 0xc));
-            if (ABS(*(float*)((char*)local_18 + iVar8)) <= fVar2) {
-                fVar2 = ABS(*(float*)((char*)local_18 + iVar8));
+    if (pObject->parent == NULL && pObject->physics_joint2 != NULL && pObject->physics_joint2->type != eJoint_none) {
+        BrVector3Sub(&joint_bounds.max, &pObject->bb1.max, &pObject->physics_joint2->field_0x08);
+        BrVector3Sub(&joint_bounds.min, &pObject->bb1.min, &pObject->physics_joint2->field_0x08);
+        size = 0.0f;
+        for (i = 0; i < 3; i++) {
+            d = MIN((br_scalar)fabs(joint_bounds.max.v[i]), (br_scalar)fabs(joint_bounds.min.v[i]));
+            if (d > size) {
+                size = d;
             }
-            if (fAccum < fVar2) {
-                fAccum = fVar2;
+        }
+        size = (br_scalar)(size + 0.01);
+        BrVector3Sub(&joint_bounds.min, pPosition, &pObject->physics_joint2->field_0x08);
+        if (fabs(joint_bounds.min.v[0]) < size) {
+            d = (br_scalar)fabs(joint_bounds.min.v[1]);
+            if (d < size
+                && d + d < pObject->bb1.max.v[1] - pObject->bb1.min.v[1]
+                && fabs(joint_bounds.min.v[2]) < size) {
+                return pCount;
             }
-            iVar8 = iVar8 + 4;
-        } while (iVar8 < 0xc);
-        fAccum = fAccum - -0.01;
-        if (((ABS(pPoint->v[0] - pObj->physics_joint2->field_0x08.v[0]) < fAccum) &&
-            (fVar2 = ABS(pPoint->v[1] - pObj->physics_joint2->field_0x08.v[1]), fVar2 < fAccum)) &&
-           ((fVar2 + fVar2 < pObj->bb1.max.v[1] - pObj->bb1.min.v[1]) &&
-            (ABS(pPoint->v[2] - pObj->physics_joint2->field_0x08.v[2]) < fAccum))) {
+        }
+    }
+    for (i = 0; i < pCount; i++) {
+        dx = pForces[i].point_a.v[0] - (pPosition->v[0] - pObject->cmpos.v[0]);
+        dy = pForces[i].point_a.v[1] - (pPosition->v[1] - pObject->cmpos.v[1]);
+        dz = pForces[i].point_a.v[2] - (pPosition->v[2] - pObject->cmpos.v[2]);
+        d = dx * dx + dy * dy + dz * dz;
+        if (d < 0.0045) {
+            dot = BrVector3Dot(&pForces[i].direction_a, pNormal);
+            if (dot > 0.95 && d < 0.0005) {
+                return pCount;
+            }
+            if (dot < -0.95) {
+                return pCount;
+            }
+        }
+    }
+    if (pCount < 4) {
+        pForces[pCount].field_0x0 = 2.0f;
+        pCount++;
+    }
+    for (i = 0, force = pForces; i < pCount; i++, force++) {
+        if (pT < force->field_0x0) {
+#ifdef REC2_FIX_BUGS
+            for (j = pCount - 1; j > i; j--) {
+#else
+            for (j = MIN(3, pCount); j >= i; j--) {
+#endif
+                pForces[j] = pForces[j - 1];
+            }
+            force->field_0x0 = pT;
+            force->object_a = pObject;
+            force->object_b = NULL;
+            force->field_0xc = pFace;
+            BrVector3Copy(&force->direction_a, pNormal);
+            BrVector3Sub(&force->point_a, pPosition, &pObject->cmpos);
+            if (pReference_position != NULL) {
+                BrVector3Copy(&force->point_b, pReference_position);
+            }
+            force->type = pType;
             return pCount;
         }
     }
-    iVar8 = 0;
-    if (0 < pCount) {
-        do {
-            fVar4 = pWalls[iVar8].point_a.v[0] - (pPoint->v[0] - pObj->cmpos.v[0]);
-            fVar2 = pWalls[iVar8].point_a.v[1] - (pPoint->v[1] - pObj->cmpos.v[1]);
-            fVar3 = pWalls[iVar8].point_a.v[2] - (pPoint->v[2] - pObj->cmpos.v[2]);
-            fVar2 = fVar3 * fVar3 + fVar2 * fVar2 + fVar4 * fVar4;
-            if (fVar2 < 0.0045) {
-                fVar3 = pWalls[iVar8].direction_a.v[0] * pNormal->v[0] + pNormal->v[1] * pWalls[iVar8].direction_a.v[1] + pWalls[iVar8].direction_a.v[2] * pNormal->v[2];
-                if ((0.95 < fVar3) && (fVar2 < 0.0005)) {
-                    return pCount;
-                }
-                if (fVar3 < -0.95) {
-                    return pCount;
-                }
-            }
-            iVar8 = iVar8 + 1;
-        } while (iVar8 < pCount);
-    }
-    iVar8 = pCount;
-    if (pCount < 4) {
-        iVar8 = pCount + 1;
-        pWalls[pCount].field_0x0 = 2.0f;
-    }
-    iVar9 = 0;
-    if (0 < iVar8) {
-        while (pWalls[iVar9].field_0x0 <= pDistance) {
-            iVar9 = iVar9 + 1;
-            if (iVar8 <= iVar9) {
-#ifndef REC2_MATCHING
-                /* The sentinel slot (field_0x0 == 2.0f) was never filled in when pDistance >= 2.0f: do not report it as a contact. */
-                if (pCount < 4) {
-                    return pCount;
-                }
-#endif
-                return iVar8;
-            }
-        }
-        iVar6 = 3;
-        if (iVar8 < 4) {
-            iVar6 = iVar8;
-        }
-        if (iVar9 <= iVar6) {
-            for (j = iVar6; j > iVar9; j--) {
-                pWalls[j] = pWalls[j - 1];
-            }
-        }
-        pWalls[iVar9].field_0x0 = pDistance;
-        pWalls[iVar9].object_a = pObj;
-        pWalls[iVar9].object_b = NULL;
-        pWalls[iVar9].field_0xc = pFace;
-        pWalls[iVar9].direction_a.v[0] = pNormal->v[0];
-        pWalls[iVar9].direction_a.v[1] = pNormal->v[1];
-        pWalls[iVar9].direction_a.v[2] = pNormal->v[2];
-        pWalls[iVar9].point_a.v[0] = pPoint->v[0] - pObj->cmpos.v[0];
-        pWalls[iVar9].point_a.v[1] = pPoint->v[1] - pObj->cmpos.v[1];
-        pWalls[iVar9].point_a.v[2] = pPoint->v[2] - pObj->cmpos.v[2];
-        if (pVector != NULL) {
-            pWalls[iVar9].point_b.v[0] = pVector->v[0];
-            pWalls[iVar9].point_b.v[1] = pVector->v[1];
-            pWalls[iVar9].point_b.v[2] = pVector->v[2];
-        }
-        pWalls[iVar9].type = pType;
-    }
-    return iVar8;
+    return pCount;
 }
 
 
@@ -732,7 +701,7 @@ int C2_HOOK_FASTCALL GetCornerToFacePoints(tPhysics_object* pObject, tPhysics_sh
                         rel[1] = pfVar5[-0xc0] - mat->m[3][1];
                         rel[2] = pfVar5[-0xbf] - mat->m[3][2];
                         BrMatrix34TApplyV((br_vector3*)point, (br_vector3*)rel, mat);
-                        pParam2 = AddObjectWallForce(pParam1, (br_vector3*)point, t, (br_vector3*)n, *(tU32*)&dot, pParam2, pObject, 1, face, NULL);
+                        pParam2 = AddObjectWallForce(pParam1, (br_vector3*)point, t, (br_vector3*)n, dot, pParam2, pObject, 1, face, NULL);
                     }
                 }
                 pFlags = pFlags + 1;

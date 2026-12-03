@@ -622,7 +622,7 @@ LAB_00423aa6:
                                      (local_8c - local_20) * local_80 + (local_90 - local_24) * local_84;
                             if (0.0f < local_60) {
                                 BrMatrix34TApplyV((br_vector3*)&local_5c, (br_vector3*)&local_84, (br_matrix34*)&pObject->transform_matrix);
-                                pCount = AddObjectWallForce(pContacts, LOCALC_PTR, 0.0f, (br_vector3*)&local_5c, *(tU32*)&local_60, pCount, pObject, 1, local_64, NULL);
+                                pCount = AddObjectWallForce(pContacts, LOCALC_PTR, 0.0f, (br_vector3*)&local_5c, local_60, pCount, pObject, 1, local_64, NULL);
                             }
                             *pHas_collision = 1;
                         }
@@ -713,7 +713,7 @@ int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shap
     return pCollision_count;
 }
 
-typedef int (C2_HOOK_FASTCALL * tEdge_face_wall_force_fn)(tPhysics_joint_force* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, tU32 pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const br_vector3* pVector);
+typedef int (C2_HOOK_FASTCALL * tEdge_face_wall_force_fn)(tPhysics_joint_force* pWalls, const br_vector3* pPoint, float pDistance, const br_vector3* pNormal, float pUnused, int pCount, tPhysics_object* pObject, int pType, tFace_ref* pFace, const br_vector3* pVector);
 
 // Sweeps one end point of the edge from the object's transform_matrix frame to its actor frame against pShape
 // and adds a wall contact (type 2) for the hit. Inlined twice into CheckSingleEdgeWithObjectEdges.
