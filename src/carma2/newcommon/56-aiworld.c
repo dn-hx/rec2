@@ -117,7 +117,7 @@ void C2_HOOK_FASTCALL DisposeAIWorldRaceStuff(void) {
     DisposeDronesRaceStuff();
 }
 
-// (GPL-3.0), Timers_Push/Pop inlined
+// (GPL-3.0), TimersPush/Pop inlined
 static void TimersPush(int pType);
 static void TimersPop(int pType);
 // FUNCTION: CARMA2_HW 0x00401170
@@ -127,13 +127,13 @@ void C2_HOOK_FASTCALL MungeAIWorld(tU32 pFrame_period) {
     if (gTime_stamp_for_this_munging == 0) {
         gTime_stamp_for_this_munging = PDGetTotalTime();
     }
-    gDrone_delta_time = (float)pFrame_period / 1000.f;
+    gDrone_delta_time = pFrame_period / 1000.0f;
     gFrame_period_for_this_munging = pFrame_period;
     TimersPush(TIMER_DRN);
     DoDronePerGameFrameStuff();
     TimersPop(TIMER_DRN);
     TimersPush(TIMER_OPP);
-    MungeOpponents();
+    MungeOpponents(pFrame_period);
     TimersPop(TIMER_OPP);
     gFirst_drone_processing = 0;
     MungeShatMines(gTime_stamp_for_this_munging);

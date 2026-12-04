@@ -1159,7 +1159,7 @@ static __inline void C2_HOOK_FASTCALL ClearTwattageOccurrenceVariables_Impl(tOpp
 }
 
 // FUNCTION: CARMA2_HW 0x004a9e10
-void C2_HOOK_FASTCALL MungeOpponents(void) {
+void C2_HOOK_FASTCALL MungeOpponents(tU32 pFrame_period) {
     int i;
     int un_stun_flag;
     int pursuing;
