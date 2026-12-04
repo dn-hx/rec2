@@ -584,7 +584,7 @@ typedef struct {
     tPolyhedron_edge_indexes* edges;
 } tPhysics_wall_workspace;
 
-extern int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pContacts, int pCount, int pMax, tPhysics_wall_workspace* pPoints, br_matrix34* pScratch, int* pHas_collision);
+extern int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pForces, int pCount, int pMax_count, tPhysics_wall_workspace* pWorkspace, void* pUnused, int* pTouched);
 extern int C2_HOOK_FASTCALL GetEdgeToEdgePoints(tPhysics_object* pObject, tPhysics_shape* pBounds_shape, tPhysics_joint_force* pRay_shape, int pCollision_count, int pArg5, tU8* pPolyhedron_data, br_matrix34* pArg7);
 extern void C2_HOOK_FASTCALL GetSplitVertex(tU16 pVertex_a, tU16 pVertex_b, tU16* pOutput_a, tU16* pOutput_b, float* pDistances);
 extern void C2_HOOK_FASTCALL LazyMoveModel(br_model* pModel, const br_vector3* pOffset);

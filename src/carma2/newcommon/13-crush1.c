@@ -397,6 +397,11 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
     pObject->omega.v[2] = pObject->rotate_omega.v[2];
     return result_index;
 }
+REC2_INLINE tFace_ref* C2_HOOK_FASTCALL RayCastInBox(br_vector3* pPosition, br_vector3* pDirection, br_vector3* pNormal, br_scalar* pT, br_vector3* pCollision_position, tPhysics_object* pObject) {
+
+    return RayCastThruFaceList(pPosition, pDirection, pNormal, pT, pCollision_position, &gFace_list__car[pObject->box_face_start], pObject->box_face_end - pObject->box_face_start);
+}
+
 #ifdef REC2_MATCHING
 #pragma auto_inline(off)
 #endif
@@ -404,269 +409,94 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
-#ifdef REC2_MATCHING
-#define LOCAL40_PTR ((br_scalar*)local_40)
-#define LOCALC_PTR ((br_vector3*)local_c)
-#else
-#define LOCAL40_PTR (&local_40v)
-#define LOCALC_PTR (&local_c_v)
-#endif
 // FUNCTION: CARMA2_HW 0x004236a0
-int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pContacts, int pCount, int pMax, tPhysics_wall_workspace* pPoints, br_matrix34* pScratch, int* pHas_collision) {
-#ifdef REC2_MATCHING
-    float local_90;
-    float local_8c;
-    float local_88;
-    float local_84;
-    float local_80;
-    float local_7c;
-    float local_78;
-    int local_74;
-    float local_70;
-    float local_6c;
-    float local_68;
-    tFace_ref* local_64;
-    float local_60;
-    float local_5c;
-    float local_58;
-    float local_54;
-    unsigned int local_50;
-    float local_4c;
-    float local_48;
-    float local_44;
-    unsigned char local_40[4];
-    float local_3c;
-    float local_38;
-    float local_34;
-    float local_30;
-    float local_2c;
-    float local_28;
-    float local_24;
-    float local_20;
-    float local_1c;
-    float local_18;
-    float local_14;
-    float local_10;
-    unsigned char local_c[12];
-#else
-    /* R3: the decompiled frame of this function treats runs of scalar locals as br_vector3 (via &local_XX). One float array
-     * reproduces the 32-bit stack layout deterministically; the plain locals stay for the matching build (R0.3). */
-    float lf[0x21];
-    br_scalar local_40v;
-    br_vector3 local_c_v;
+int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pForces, int pCount, int pMax_count, tPhysics_wall_workspace* pWorkspace, void* pUnused, int* pTouched) {
+    br_vector3 centre;
+    br_vector3 direction;
+    br_vector3 reverse;
+    br_vector3 normal;
+    br_vector3 other_normal;
+    br_vector3 intersection;
+    br_vector3 other_intersection;
+    br_vector3 tv;
+    br_vector3 local_position;
+    br_vector3 old_position;
+    br_vector3* start;
+    br_vector3* end;
+    tFace_ref* face;
+    tFace_ref* other_face;
+    br_scalar t;
+    br_scalar other_t;
+    br_scalar dot;
+    br_scalar other_dot;
+    br_scalar depth;
+    int start_index;
+    int end_index;
+    int found;
+    int i;
 
-    int local_74;
-    tFace_ref* local_64;
-    unsigned int local_50;
-#define local_90 lf[0]
-#define local_8c lf[1]
-#define local_88 lf[2]
-#define local_84 lf[3]
-#define local_80 lf[4]
-#define local_7c lf[5]
-#define local_78 lf[6]
-#define local_70 lf[8]
-#define local_6c lf[9]
-#define local_68 lf[10]
-#define local_60 lf[12]
-#define local_5c lf[13]
-#define local_58 lf[14]
-#define local_54 lf[15]
-#define local_4c lf[17]
-#define local_48 lf[18]
-#define local_44 lf[19]
-#define local_3c lf[21]
-#define local_38 lf[22]
-#define local_34 lf[23]
-#define local_30 lf[24]
-#define local_2c lf[25]
-#define local_28 lf[26]
-#define local_24 lf[27]
-#define local_20 lf[28]
-#define local_1c lf[29]
-#define local_18 lf[30]
-#define local_14 lf[31]
-#define local_10 lf[32]
-#endif
-    float fVar3;
-    float fVar4;
-    float fVar5;
-    float fVar6;
-    tFace_ref* iVar7;
-    unsigned int uVar8;
-    br_scalar ray_t;
-    br_vector3 ray_hit;
-
-    (void)pContacts;
-    (void)pMax;
-    (void)pScratch;
-    (void)local_14;
-    (void)local_10;
-    (void)ray_t;
-    (void)local_3c;
-    (void)local_38;
-    (void)local_34;
-    (void)local_30;
-    (void)local_2c;
-    (void)local_28;
-
-
-    if (*(int*)pShape != 4) {
-        BrMatrix34ApplyP((br_vector3*)&local_70, (br_vector3*)&pObject->cmpos, (br_matrix34*)&pObject->transform_matrix);
-        local_74 = 0;
-        if (pPoints->count_edges != 0) {
-            do {
-                local_50 = (unsigned int)*(unsigned char*)((tU8*)pPoints->edges + local_74 * 2);
-                uVar8 = (unsigned int)*(unsigned char*)((tU8*)pPoints->edges + local_74 * 2 + 1);
-                local_30 = pPoints->old_points[uVar8].v[0] - pPoints->old_points[local_50].v[0];
-                local_2c = pPoints->old_points[uVar8].v[1] - pPoints->old_points[local_50].v[1];
-                local_28 = pPoints->old_points[uVar8].v[2] - pPoints->old_points[local_50].v[2];
-                local_64 = RayCastThruFaceList(&pPoints->old_points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
-                            LOCAL40_PTR, &ray_hit, &gFace_list__car[pObject->box_face_start],
-                            (unsigned int)pObject->box_face_end -
-                            (unsigned int)pObject->box_face_start);
-                local_3c = pPoints->old_points[local_50].v[0] - pPoints->old_points[uVar8].v[0];
-                local_38 = pPoints->old_points[local_50].v[1] - pPoints->old_points[uVar8].v[1];
-                local_34 = pPoints->old_points[local_50].v[2] - pPoints->old_points[uVar8].v[2];
-                if (local_64 == NULL) {
-                    local_64 = RayCastThruFaceList(&pPoints->old_points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
-                                LOCAL40_PTR, &ray_hit, &gFace_list__car[pObject->box_face_start],
-                                (unsigned int)pObject->box_face_end -
-                                (unsigned int)pObject->box_face_start);
-                    if (local_64 != NULL) {
-                        fVar5 = local_70 - local_90;
-                        fVar3 = local_6c - local_8c;
-                        fVar6 = local_68 - local_88;
-                        fVar4 = (float)sqrt(fVar6 * fVar6 + fVar3 * fVar3 + fVar5 * fVar5);
-                        if (fVar4 <= 2.3841858e-07f) {
-                            fVar5 = 1.0f;
-                            fVar3 = 0.0f;
-                            fVar4 = 0.0f;
-                        }
-                        else {
-                            fVar4 = 1.0f / fVar4;
-                            fVar5 = fVar4 * fVar5;
-                            fVar3 = fVar4 * fVar3;
-                            fVar4 = fVar4 * fVar6;
-                        }
-                        if (0.01f <= fVar4 * local_7c + fVar3 * local_80 + fVar5 * local_84) {
-                            pPoints->point_flags[local_50] = 1;
-                            goto LAB_00423aa6;
-                        }
+    if (pShape->common.type != kCollisionShapeType_Sphere) {
+        BrMatrix34ApplyP(&centre, &pObject->cmpos, &pObject->transform_matrix);
+        for (i = 0; i < pWorkspace->count_edges; i++) {
+            start_index = pWorkspace->edges[i].index1;
+            end_index = pWorkspace->edges[i].index2;
+            start = &pWorkspace->old_points[start_index];
+            end = &pWorkspace->old_points[end_index];
+            BrVector3Sub(&direction, end, start);
+            face = RayCastInBox(start, &direction, &normal, &t, &intersection, pObject);
+            BrVector3Sub(&reverse, start, end);
+            found = 0;
+            if (face == NULL) {
+                face = RayCastInBox(end, &reverse, &normal, &t, &intersection, pObject);
+                if (face != NULL) {
+                    BrVector3Sub(&tv, &centre, &intersection);
+                    BrVector3Normalise(&tv, &tv);
+                    if (BrVector3Dot(&tv, &normal) >= 0.01f) {
+                        pWorkspace->point_flags[start_index] = 1;
+                        found = 1;
                     }
                 }
-                else {
-                    fVar5 = local_70 - local_90;
-                    fVar3 = local_6c - local_8c;
-                    fVar6 = local_68 - local_88;
-                    fVar4 = (float)sqrt(fVar6 * fVar6 + fVar3 * fVar3 + fVar5 * fVar5);
-                    if (fVar4 <= 2.3841858e-07f) {
-                        fVar5 = 1.0f;
-                        fVar3 = 0.0f;
-                        fVar4 = 0.0f;
+            } else {
+                BrVector3Sub(&tv, &centre, &intersection);
+                BrVector3Normalise(&tv, &tv);
+                dot = BrVector3Dot(&tv, &normal);
+                other_face = RayCastInBox(end, &reverse, &other_normal, &other_t, &other_intersection, pObject);
+                if (other_face == NULL) {
+                    if (dot > 0.01f) {
+                        pWorkspace->point_flags[end_index] = 1;
+                        found = 1;
                     }
-                    else {
-                        fVar4 = 1.0f / fVar4;
-                        fVar5 = fVar4 * fVar5;
-                        fVar3 = fVar4 * fVar3;
-                        fVar4 = fVar4 * fVar6;
-                    }
-                    local_78 = fVar4 * local_7c + fVar3 * local_80 + fVar5 * local_84;
-                    iVar7 = RayCastThruFaceList((br_vector3*)&local_5c, (br_vector3*)&local_60, (br_vector3*)&local_4c,
-                              LOCAL40_PTR, &ray_hit, &gFace_list__car[pObject->box_face_start],
-                              (unsigned int)pObject->box_face_end -
-                              (unsigned int)pObject->box_face_start);
-                    if (iVar7 == NULL) {
-                        if (0.01f < local_78) {
-                            pPoints->point_flags[uVar8] = 1;
-                            goto LAB_00423aa6;
+                } else {
+                    BrVector3Sub(&tv, &centre, &other_intersection);
+                    BrVector3Normalise(&tv, &tv);
+                    other_dot = BrVector3Dot(&tv, &other_normal);
+                    if (dot >= 0.05f || other_dot >= 0.05f) {
+                        if (other_dot <= dot) {
+                            pWorkspace->point_flags[end_index] = 1;
+                        } else {
+                            BrVector3Copy(&intersection, &other_intersection);
+                            BrVector3Copy(&normal, &other_normal);
+                            pWorkspace->point_flags[start_index] = 1;
                         }
-                    }
-                    else {
-                        fVar5 = local_70 - local_4c;
-                        fVar3 = local_6c - local_48;
-                        fVar6 = local_68 - local_44;
-                        fVar4 = (float)sqrt(fVar6 * fVar6 + fVar3 * fVar3 + fVar5 * fVar5);
-                        if (fVar4 <= 2.3841858e-07f) {
-                            fVar5 = 1.0f;
-                            fVar3 = 0.0f;
-                            fVar4 = 0.0f;
-                        }
-                        else {
-                            fVar4 = 1.0f / fVar4;
-                            fVar5 = fVar4 * fVar5;
-                            fVar3 = fVar4 * fVar3;
-                            fVar4 = fVar4 * fVar6;
-                        }
-                        fVar3 = fVar4 * local_54 + fVar3 * local_58 + fVar5 * local_5c;
-                        if ((0.05f <= local_78) || (0.05f <= fVar3)) {
-                            if (fVar3 <= local_78) {
-                                pPoints->point_flags[uVar8] = 1;
-                            }
-                            else {
-                                local_90 = local_4c;
-                                local_8c = local_48;
-                                local_88 = local_44;
-                                local_84 = local_5c;
-                                local_80 = local_58;
-                                local_7c = local_54;
-                                pPoints->point_flags[local_50] = 1;
-                            }
-LAB_00423aa6:
-                            local_18 = local_90 - pObject->transform_matrix.m[3][0];
-                            local_14 = local_8c - pObject->transform_matrix.m[3][1];
-                            local_10 = local_88 - pObject->transform_matrix.m[3][2];
-                            BrMatrix34TApplyV(LOCALC_PTR, (br_vector3*)&local_18, (br_matrix34*)&pObject->transform_matrix);
-                            BrMatrix34ApplyP((br_vector3*)&local_24, LOCALC_PTR, &pObject->actor->t.t.mat);
-                            local_60 = (local_88 - local_1c) * local_7c +
-                                     (local_8c - local_20) * local_80 + (local_90 - local_24) * local_84;
-                            if (0.0f < local_60) {
-                                BrMatrix34TApplyV((br_vector3*)&local_5c, (br_vector3*)&local_84, (br_matrix34*)&pObject->transform_matrix);
-                                pCount = AddObjectWallForce(pContacts, LOCALC_PTR, 0.0f, (br_vector3*)&local_5c, local_60, pCount, pObject, 1, local_64, NULL);
-                            }
-                            *pHas_collision = 1;
-                        }
+                        found = 1;
                     }
                 }
-                local_74 = local_74 + 1;
-            } while (local_74 < (int)pPoints->count_edges);
+            }
+            if (found && face != NULL) {
+                DrMatrix34ApplyLPInverse(&local_position, &intersection, &pObject->transform_matrix);
+                BrMatrix34ApplyP(&old_position, &local_position, &pObject->actor->t.t.mat);
+                BrVector3Sub(&tv, &intersection, &old_position);
+                depth = BrVector3Dot(&tv, &normal);
+                if (depth > 0.0f) {
+                    BrMatrix34TApplyV(&other_normal, &normal, &pObject->transform_matrix);
+                    pCount = AddObjectWallForce(pForces, &local_position, 0.0f, &other_normal, depth, pCount, pObject, 1, face, NULL);
+                }
+                *pTouched = 1;
+            }
         }
     }
     return pCount;
-#ifndef REC2_MATCHING
-#undef local_90
-#undef local_8c
-#undef local_88
-#undef local_84
-#undef local_80
-#undef local_7c
-#undef local_78
-#undef local_70
-#undef local_6c
-#undef local_68
-#undef local_60
-#undef local_5c
-#undef local_58
-#undef local_54
-#undef local_4c
-#undef local_48
-#undef local_44
-#undef local_3c
-#undef local_38
-#undef local_34
-#undef local_30
-#undef local_2c
-#undef local_28
-#undef local_24
-#undef local_20
-#undef local_1c
-#undef local_18
-#undef local_14
-#undef local_10
-#endif
 }
-#undef LOCAL40_PTR
-#undef LOCALC_PTR
 #ifdef __GNUC__
 #pragma GCC diagnostic pop
 #endif
