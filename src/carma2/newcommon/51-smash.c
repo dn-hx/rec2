@@ -2442,8 +2442,16 @@ void C2_HOOK_FASTCALL TotallyRepairSmash(tCar_spec* pCar_Spec, tCar_crush_buffer
 // FUNCTION: CARMA2_HW 0x004efa00
 // FUNCTION: CARMA2_SW 0x004eb660
 void C2_HOOK_FASTCALL ReadPowerupSmash(FILE* pF) {
-    READ_POWERUP_SMASHABLE(&gPowerup_pickup_smashable, d1, d2);
-    READ_POWERUP_SMASHABLE(&gPowerup_respawn_smashable, d2, d1);
+
+    memset(&gPowerup_pickup_smashable, 0, sizeof(gPowerup_pickup_smashable));
+    ReadConnotations(pF, &gPowerup_pickup_smashable.mode_data.shrapnel.connotations, &gTrack_storage_space);
+    gPowerup_pickup_smashable.trigger_type = kSmashableTrigger_Model | kSmashableTrigger_Number;
+    gPowerup_pickup_smashable.mode = kSmashableMode_Remove;
+
+    memset(&gPowerup_respawn_smashable, 0, sizeof(gPowerup_respawn_smashable));
+    ReadConnotations(pF, &gPowerup_respawn_smashable.mode_data.shrapnel.connotations, &gTrack_storage_space);
+    gPowerup_respawn_smashable.trigger_type = kSmashableTrigger_Model | kSmashableTrigger_Number;
+    gPowerup_respawn_smashable.mode = kSmashableMode_Remove;
 
     memset(&gUnknown_smashable_006a3660, 0, sizeof(gUnknown_smashable_006a3660));
     gUnknown_smashable_006a3660.trigger_type = kSmashableTrigger_Model | kSmashableTrigger_Number;
