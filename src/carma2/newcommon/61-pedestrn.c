@@ -1357,20 +1357,17 @@ int C2_HOOK_FASTCALL CharacterNoLongerRenderable(tPed_character_instance* pChara
 #endif
 // RESIDUAL 97.44% (reccmp: effective 100): one symmetric SIB encoding differs at 0x4085c5 ([eax+esi] vs [esi+eax]); operand swap in the source flips the return-path load too, so it is the allocator's choice
 // FUNCTION: CARMA2_HW 0x00408580
-tPhysics_object* C2_HOOK_FASTCALL SetSeveredLimbObject(tPed_character_instance* pCharacter, int pBone_index, undefined4 pArg3, undefined4 pArg4) {
-    tPed_form* form;
-    tPhysics_object* obj;
+tPhysics_object* C2_HOOK_FASTCALL SetSeveredLimbObject(tPed_character_instance* pCharacter, int pBone_index, int pArg3, int pArg4) {
+    tPed_form_boned_phys* boned;
     br_actor* actor;
 
-    /* The original steps through these tables with raw 32-bit pointer arithmetic (4-byte pointers, actor + 0x18 is
-     * the model, model + 0x34 its bounds). */
-    form = pCharacter->personality->form;
-    obj = form->boned_physicing[(tS8)pCharacter->field_0x6].collision_infos[pBone_index];
-    actor = form->actor_sets[(tS8)pCharacter->field_0x4].actors[pBone_index];
-    if (SetCollisionObject(pCharacter, obj, actor, &actor->model->bounds, NULL, 3, pArg3, pArg4, 0, NULL, NULL) != 0) {
-        return obj;
+    boned = &pCharacter->personality->form->boned_physicing[pCharacter->field_0x6];
+    actor = pCharacter->personality->form->actor_sets[pCharacter->field_0x4].actors[pBone_index];
+    if (SetCollisionObject(pCharacter, boned->collision_infos[pBone_index], actor, &actor->model->bounds, 0, 3, pArg3, pArg4, 0, 0, 0)) {
+        return boned->collision_infos[pBone_index];
+    } else {
+        return NULL;
     }
-    return NULL;
 }
 
 // FUNCTION: CARMA2_HW 0x004085f0

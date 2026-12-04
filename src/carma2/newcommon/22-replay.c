@@ -945,7 +945,7 @@ void C2_HOOK_FASTCALL PedApplyPedModelChange(int field_0x0, int field_0x4, int f
 // FUNCTION: CARMA2_HW 0x004ca900
 void C2_HOOK_FASTCALL PedApplyDismember(int field_0x0, int field_0x4, int field_0x7) {
     extern const int gPow2_array[32];
-    extern tPhysics_object* C2_HOOK_FASTCALL SetSeveredLimbObject(tPed_character_instance* pCharacter, int pBone_index, undefined4 pArg3, undefined4 pArg4);
+    extern tPhysics_object* C2_HOOK_FASTCALL SetSeveredLimbObject(tPed_character_instance* pCharacter, int pBone_index, int pArg3, int pArg4);
     tPedestrian* ped;
     tPed_character_instance* character;
     br_actor* actor;
