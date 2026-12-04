@@ -234,28 +234,28 @@ tCar_spec* gRecalc_mass_car = NULL;
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004226d0
-tFace_ref* C2_HOOK_FASTCALL RayCastThruFaceList2(br_vector3* pPos, br_vector3* pDir, br_vector3* pOut1, br_scalar* pDist, br_vector3* pOut2, tFace_ref* pFaces, int pCount) {
+tFace_ref* C2_HOOK_FASTCALL RayCastThruFaceList2(br_vector3* pPosition, br_vector3* pDirection, br_vector3* pNormal, br_scalar* pT, br_vector3* pCollision_position, tFace_ref* pFaces, int pCount) {
     br_vector3 normal;
-    br_vector3 coll_pos;
-    br_scalar dist;
-    tFace_ref* face;
+    br_vector3 collision_position;
+    br_scalar t;
+    tFace_ref* best;
+    int i;
 
-    *pDist = 2.f;
-    while (pCount > 0) {
-        CheckSingleFace(pFaces, pPos, pDir, &normal, &dist, &coll_pos);
-        if (dist < *pDist) {
-            *pDist = dist;
-            *pOut1 = normal;
-            face = pFaces;
-            *pOut2 = coll_pos;
+    *pT = 2.0f;
+    for (i = 0; i < pCount; i++, pFaces++) {
+        CheckSingleFace(pFaces, pPosition, pDirection, &normal, &t, &collision_position);
+        if (t < *pT) {
+            *pT = t;
+            BrVector3Copy(pNormal, &normal);
+            best = pFaces;
+            BrVector3Copy(pCollision_position, &collision_position);
         }
-        pCount--;
-        pFaces++;
     }
-    if (*pDist >= 2.f) {
+    if (*pT < 2.0f) {
+        return best;
+    } else {
         return NULL;
     }
-    return face;
 }
 
 // FUNCTION: CARMA2_HW 0x0042df70
