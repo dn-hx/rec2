@@ -231,7 +231,7 @@ int gSensible_place_collect_active;
 extern tPolyhedron_edge_indexes gBox_edge_indexes[12];
 // FUNCTION: CARMA2_HW 0x004228b0
 int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_joint_force* pContacts, int pArg) {
-    tEdge_face_polyhedron data;
+    tPhysics_wall_workspace data;
     br_matrix34 object_to_actor_matrix;
     br_matrix34 inverse_actor_matrix;
     br_vector3 actor_point;
@@ -280,8 +280,8 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
         }
         switch (pShape->common.type) {
         case kCollisionShapeType_Box:
-            data.point_count = 8;
-            data.edge_count = 12;
+            data.count_points = 8;
+            data.count_edges = 12;
             for (i = 0, pFlags = data.point_flags; i < 8; i++, pFlags++) {
                 if ((i & 2) != 0) {
                     local_point.v[0] = pShape->box.common.bb.min.v[0];
@@ -298,19 +298,19 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
                 } else {
                     local_point.v[2] = pShape->box.common.bb.max.v[2];
                 }
-                BrMatrix34ApplyP(&data.points[i], &local_point, pTransform);
-                BrMatrix34ApplyP(&data.points[i + 64], &local_point, pShape_transform);
+                BrMatrix34ApplyP(&data.old_points[i], &local_point, pTransform);
+                BrMatrix34ApplyP(&data.trial_points[i], &local_point, pShape_transform);
                 *pFlags = 0;
             }
             data.edges = gBox_edge_indexes;
             break;
         case kCollisionShapeType_Wireframe:
-            data.point_count = (tU16)pShape->wireframe.wireframe.count_points;
-            data.edge_count = (tU16)pShape->wireframe.wireframe.count_lines;
-            if (data.point_count != 0) {
-                for (i = 0, pFlags = data.point_flags; i < (int)data.point_count; i++, pFlags++) {
-                    BrMatrix34ApplyP(&data.points[i], &pShape->wireframe.wireframe.points[i], pTransform);
-                    BrMatrix34ApplyP(&data.points[i + 64], &pShape->wireframe.wireframe.points[i], pShape_transform);
+            data.count_points = (tU16)pShape->wireframe.wireframe.count_points;
+            data.count_edges = (tU16)pShape->wireframe.wireframe.count_lines;
+            if (data.count_points != 0) {
+                for (i = 0, pFlags = data.point_flags; i < (int)data.count_points; i++, pFlags++) {
+                    BrMatrix34ApplyP(&data.old_points[i], &pShape->wireframe.wireframe.points[i], pTransform);
+                    BrMatrix34ApplyP(&data.trial_points[i], &pShape->wireframe.wireframe.points[i], pShape_transform);
                     *pFlags = 0;
                 }
             }
@@ -318,38 +318,38 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
             break;
         case kCollisionShapeType_Polyhedron:
         case kCollisionShapeType_Wireframe_Polyhedron:
-            data.point_count = (tU16)pShape->polyhedron.polyhedron.count_points;
-            data.edge_count = (tU16)pShape->polyhedron.polyhedron.count_edges;
-            if (data.point_count != 0) {
-                for (i = 0, pFlags = data.point_flags; i < (int)data.point_count; i++, pFlags++) {
-                    BrMatrix34ApplyP(&data.points[i], &pShape->polyhedron.polyhedron.points[i], pTransform);
-                    BrMatrix34ApplyP(&data.points[i + 64], &pShape->polyhedron.polyhedron.points[i], pShape_transform);
+            data.count_points = (tU16)pShape->polyhedron.polyhedron.count_points;
+            data.count_edges = (tU16)pShape->polyhedron.polyhedron.count_edges;
+            if (data.count_points != 0) {
+                for (i = 0, pFlags = data.point_flags; i < (int)data.count_points; i++, pFlags++) {
+                    BrMatrix34ApplyP(&data.old_points[i], &pShape->polyhedron.polyhedron.points[i], pTransform);
+                    BrMatrix34ApplyP(&data.trial_points[i], &pShape->polyhedron.polyhedron.points[i], pShape_transform);
                     *pFlags = 0;
                 }
             }
             data.edges = pShape->polyhedron.polyhedron.edges;
             break;
         case kCollisionShapeType_Sphere:
-            data.point_count = 1;
-            data.edge_count = 0;
-            BrMatrix34ApplyP(&data.points[0], &pShape->sphere.sphere.center, pTransform);
-            BrMatrix34ApplyP(&data.points[64], &pShape->sphere.sphere.center, pShape_transform);
+            data.count_points = 1;
+            data.count_edges = 0;
+            BrMatrix34ApplyP(&data.old_points[0], &pShape->sphere.sphere.center, pTransform);
+            BrMatrix34ApplyP(&data.trial_points[0], &pShape->sphere.sphere.center, pShape_transform);
             break;
         default:
             PhysicsError(ePhysicsError_UnknownShapeType, "");
             break;
         }
         if (gSensible_place_collect_active != 0) {
-            BrMatrix34ApplyP(&data.points[0], &pObject->cmpos, pTransform);
-            for (i = 1; i < (int)data.point_count; i++) {
-                data.points[i] = data.points[0];
+            BrMatrix34ApplyP(&data.old_points[0], &pObject->cmpos, pTransform);
+            for (i = 1; i < (int)data.count_points; i++) {
+                data.old_points[i] = data.old_points[0];
             }
         }
         if (pShape->common.type == kCollisionShapeType_Sphere) {
             tmp_count = collision_count;
             closest_distance = 2.0f;
             for (face_index = pObject->box_face_start, pFace = &gFace_list__car[face_index]; face_index < (int)pObject->box_face_end; face_index++, pFace++) {
-                SphereFaceCollide(pFace, &data.points[0], &data.points[64], pShape->sphere.sphere.radius, &normal, &closest_point, &distance);
+                SphereFaceCollide(pFace, &data.old_points[0], &data.trial_points[0], pShape->sphere.sphere.radius, &normal, &closest_point, &distance);
                 if (distance < closest_distance) {
                     closest_distance = distance;
                     pClosest_face = pFace;
@@ -367,7 +367,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
                  * pNormal is the face normal returned by SphereFaceCollide (our "closest_point"). */
                 tmp_count = AddObjectWallForce(&pContacts[pArg], &normal, closest_distance, &closest_point, 0, collision_count, pObject, 3, pClosest_face, NULL);
             }
-            i = GetSphereToEdgePoints(pObject, &pShape->sphere.sphere.radius, &pContacts[pArg], tmp_count, 0x28 - pArg, &data.points[0], &data.points[64], &object_to_actor_matrix);
+            i = GetSphereToEdgePoints(pObject, &pShape->sphere.sphere.radius, &pContacts[pArg], tmp_count, 0x28 - pArg, &data.old_points[0], &data.trial_points[0], &object_to_actor_matrix);
             collision_count += (collision_count < i);
         } else {
             has_collision = 0;
@@ -375,9 +375,9 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
                 collision_count = GetFaceEdgeIntersection(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, &data, &object_to_actor_matrix, &has_collision);
             }
             has_any_collision |= has_collision;
-            collision_count = GetCornerToFacePoints(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.points[0], 0);
+            collision_count = GetCornerToFacePoints(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, (char*)&data.old_points[0], 0);
             if (has_collision == 0) {
-                collision_count = GetEdgeToEdgePoints(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, (tU8*)&data.points[0], &object_to_actor_matrix);
+                collision_count = GetEdgeToEdgePoints(pObject, pShape, &pContacts[pArg], collision_count, 0x28 - pArg, (tU8*)&data.old_points[0], &object_to_actor_matrix);
             }
         }
     }
@@ -412,7 +412,7 @@ int C2_HOOK_FASTCALL GetObjectWallForceInfo(tPhysics_object* pObject, tPhysics_j
 #define LOCALC_PTR (&local_c_v)
 #endif
 // FUNCTION: CARMA2_HW 0x004236a0
-int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pContacts, int pCount, int pMax, tEdge_face_polyhedron* pPoints, br_matrix34* pScratch, int* pHas_collision) {
+int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_shape* pShape, tPhysics_joint_force* pContacts, int pCount, int pMax, tPhysics_wall_workspace* pPoints, br_matrix34* pScratch, int* pHas_collision) {
 #ifdef REC2_MATCHING
     float local_90;
     float local_8c;
@@ -514,22 +514,22 @@ int C2_HOOK_FASTCALL GetFaceEdgeIntersection(tPhysics_object* pObject, tPhysics_
     if (*(int*)pShape != 4) {
         BrMatrix34ApplyP((br_vector3*)&local_70, (br_vector3*)&pObject->cmpos, (br_matrix34*)&pObject->transform_matrix);
         local_74 = 0;
-        if (pPoints->edge_count != 0) {
+        if (pPoints->count_edges != 0) {
             do {
                 local_50 = (unsigned int)*(unsigned char*)((tU8*)pPoints->edges + local_74 * 2);
                 uVar8 = (unsigned int)*(unsigned char*)((tU8*)pPoints->edges + local_74 * 2 + 1);
-                local_30 = pPoints->points[uVar8].v[0] - pPoints->points[local_50].v[0];
-                local_2c = pPoints->points[uVar8].v[1] - pPoints->points[local_50].v[1];
-                local_28 = pPoints->points[uVar8].v[2] - pPoints->points[local_50].v[2];
-                local_64 = RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
+                local_30 = pPoints->old_points[uVar8].v[0] - pPoints->old_points[local_50].v[0];
+                local_2c = pPoints->old_points[uVar8].v[1] - pPoints->old_points[local_50].v[1];
+                local_28 = pPoints->old_points[uVar8].v[2] - pPoints->old_points[local_50].v[2];
+                local_64 = RayCastThruFaceList(&pPoints->old_points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
                             LOCAL40_PTR, &ray_hit, &gFace_list__car[pObject->box_face_start],
                             (unsigned int)pObject->box_face_end -
                             (unsigned int)pObject->box_face_start);
-                local_3c = pPoints->points[local_50].v[0] - pPoints->points[uVar8].v[0];
-                local_38 = pPoints->points[local_50].v[1] - pPoints->points[uVar8].v[1];
-                local_34 = pPoints->points[local_50].v[2] - pPoints->points[uVar8].v[2];
+                local_3c = pPoints->old_points[local_50].v[0] - pPoints->old_points[uVar8].v[0];
+                local_38 = pPoints->old_points[local_50].v[1] - pPoints->old_points[uVar8].v[1];
+                local_34 = pPoints->old_points[local_50].v[2] - pPoints->old_points[uVar8].v[2];
                 if (local_64 == NULL) {
-                    local_64 = RayCastThruFaceList(&pPoints->points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
+                    local_64 = RayCastThruFaceList(&pPoints->old_points[local_50], (br_vector3*)&local_84, (br_vector3*)&local_90,
                                 LOCAL40_PTR, &ray_hit, &gFace_list__car[pObject->box_face_start],
                                 (unsigned int)pObject->box_face_end -
                                 (unsigned int)pObject->box_face_start);
@@ -629,7 +629,7 @@ LAB_00423aa6:
                     }
                 }
                 local_74 = local_74 + 1;
-            } while (local_74 < (int)pPoints->edge_count);
+            } while (local_74 < (int)pPoints->count_edges);
         }
     }
     return pCount;
@@ -773,7 +773,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
     } tEdge_face_hit;
     extern int C2_HOOK_FASTCALL CheckTwoEdges(br_vector3* pPoint, br_vector3* pDiff, const br_vector3* pVertices, br_vector3* pDelta, br_vector3* pDirection, br_vector3* pNormal, br_scalar* pT, void* pUnused, tPhysics_object* pObject1, tPhysics_object* pObject2);
     br_matrix34* matrix;
-    tEdge_face_polyhedron* polyhedron;
+    tPhysics_wall_workspace* polyhedron;
     int axis;
     int start_flag;
     int end_flag;
@@ -829,7 +829,7 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
     edge.v[0] = pEnd[0] - pStart[0];
     edge.v[1] = pEnd[1] - pStart[1];
     edge.v[2] = pEnd[2] - pStart[2];
-    polyhedron = (tEdge_face_polyhedron*)pPolyhedron_data;
+    polyhedron = (tPhysics_wall_workspace*)pPolyhedron_data;
     cur = 0;
 #ifdef REC2_MATCHING
     hits[0].face = (tFace_ref*)pFace;
@@ -840,22 +840,22 @@ int C2_HOOK_FASTCALL CheckSingleEdgeWithObjectEdges(float* pStart, float* pEnd, 
     hits[0].t = 2.0f;
     best_edge = -1;
     hits[1].t = 2.0f;
-    for (i = 0; i < polyhedron->edge_count; i++) {
+    for (i = 0; i < polyhedron->count_edges; i++) {
         index_a = polyhedron->edges[i].index1;
         index_b = polyhedron->edges[i].index2;
-        direction.v[0] = polyhedron->points[index_a + 64].v[0] - polyhedron->points[index_a].v[0];
-        direction.v[1] = polyhedron->points[index_a + 64].v[1] - polyhedron->points[index_a].v[1];
-        direction.v[2] = polyhedron->points[index_a + 64].v[2] - polyhedron->points[index_a].v[2];
-        delta.v[0] = polyhedron->points[index_b].v[0] - polyhedron->points[index_a].v[0];
-        delta.v[1] = polyhedron->points[index_b].v[1] - polyhedron->points[index_a].v[1];
-        delta.v[2] = polyhedron->points[index_b].v[2] - polyhedron->points[index_a].v[2];
-        twist.v[0] = polyhedron->points[index_b + 64].v[0] - polyhedron->points[index_a + 64].v[0];
-        twist.v[1] = polyhedron->points[index_b + 64].v[1] - polyhedron->points[index_a + 64].v[1];
-        twist.v[2] = polyhedron->points[index_b + 64].v[2] - polyhedron->points[index_a + 64].v[2];
+        direction.v[0] = polyhedron->trial_points[index_a].v[0] - polyhedron->old_points[index_a].v[0];
+        direction.v[1] = polyhedron->trial_points[index_a].v[1] - polyhedron->old_points[index_a].v[1];
+        direction.v[2] = polyhedron->trial_points[index_a].v[2] - polyhedron->old_points[index_a].v[2];
+        delta.v[0] = polyhedron->old_points[index_b].v[0] - polyhedron->old_points[index_a].v[0];
+        delta.v[1] = polyhedron->old_points[index_b].v[1] - polyhedron->old_points[index_a].v[1];
+        delta.v[2] = polyhedron->old_points[index_b].v[2] - polyhedron->old_points[index_a].v[2];
+        twist.v[0] = polyhedron->trial_points[index_b].v[0] - polyhedron->trial_points[index_a].v[0];
+        twist.v[1] = polyhedron->trial_points[index_b].v[1] - polyhedron->trial_points[index_a].v[1];
+        twist.v[2] = polyhedron->trial_points[index_b].v[2] - polyhedron->trial_points[index_a].v[2];
         twist.v[0] = twist.v[0] - delta.v[0];
         twist.v[1] = twist.v[1] - delta.v[1];
         twist.v[2] = twist.v[2] - delta.v[2];
-        if (CheckTwoEdges((br_vector3*)pStart, &edge, &polyhedron->points[index_a], &delta, &direction, &twist, &hits[cur].t, (void*)(uintptr_t)pCollision_count, (tPhysics_object*)pObject, NULL) != 0) {
+        if (CheckTwoEdges((br_vector3*)pStart, &edge, &polyhedron->old_points[index_a], &delta, &direction, &twist, &hits[cur].t, (void*)(uintptr_t)pCollision_count, (tPhysics_object*)pObject, NULL) != 0) {
             best_edge = i;
             if (hits[cur].t < hits[cur == 0].t) {
                 cur = cur == 0;
