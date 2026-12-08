@@ -365,7 +365,7 @@ void C2_HOOK_FASTCALL InitRace(void) {
         ToggleSkyQuietly();
     }
     gSwap_depth_effect_type = eDepth_effect_none;
-    if (!GetDepthCueingOn()) {
+    if (!GetDepthCueingOn() && !Rec2GfxFogOn()) {
         ToggleDepthCueingQuietly();
     }
     PrintMemoryDump(0, "AFTER LOADING IN AI STUFF");
@@ -1873,6 +1873,7 @@ void C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pTrack_spec
     gTrack_depth_colour_red = gProgram_state.default_depth_effect.colour.red;
     gTrack_depth_colour_green = gProgram_state.default_depth_effect.colour.green;
     gTrack_depth_colour_blue = gProgram_state.default_depth_effect.colour.blue;
+    Rec2GfxAdjustTrackFog(&gProgram_state.default_depth_effect);
     ChangeDepthEffect();
     if (killed_sky && gProgram_state.default_depth_effect.type != eDepth_effect_fog) {
         gProgram_state.default_depth_effect.type = eDepth_effect_fog;

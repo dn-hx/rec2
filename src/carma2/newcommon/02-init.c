@@ -133,7 +133,7 @@ void C2_HOOK_FASTCALL ReinitialiseForwardCamera(void) {
         camera_ptr->aspect *= 4.0f / 3.0f; /* frame is stretched to 16:9: widen the view so proportions stay right */
 #endif
         d = gYon_multiplier;
-        camera_ptr->yon_z = d * gCamera_yon;
+        camera_ptr->yon_z = Rec2ScaleYon(d * gCamera_yon);
         switch (gProgram_state.which_view) {
         case eView_left:
             DRMatrix34PostRotateY(&gCamera->t.t.mat, BrDegreeToAngle(gProgram_state.current_car.head_left_angle));

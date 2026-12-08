@@ -68,6 +68,8 @@ extern void C2_HOOK_STDCALL IncreaseAngle(void);
 
 extern int C2_HOOK_FASTCALL GetSkyTextureOn(void);
 
+#include "rec2-gfx.h"
+
 extern void C2_HOOK_FASTCALL SetSkyTextureOn(int skyTextureOn);
 
 extern void C2_HOOK_FASTCALL ToggleSkyQuietly(void);

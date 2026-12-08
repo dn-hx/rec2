@@ -41,6 +41,8 @@ foreach(edition ${REC2_EDITIONS})
         31-racesumm.c
         32-spark.c
         33-depth.c
+        rec2-gfx.c
+        rec2-gfxmenu.c
         34-finteray.c
         35-intrface.c
         36-trig.c

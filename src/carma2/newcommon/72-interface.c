@@ -1,4 +1,5 @@
 #include "72-interface.h"
+#include "rec2-gfx.h"
 
 #include "01-network.h"
 #include "02-init.h"
@@ -4230,6 +4231,7 @@ int C2_HOOK_FASTCALL Graphics_Infunc(tFrontend_spec* pFrontend) {
     if (!pFrontend->loaded) {
         LoadMenuSettings(pFrontend);
         FuckWithWidths(pFrontend);
+        Rec2GfxAddMenuButton(pFrontend);
         if (pFrontend->previous != NULL) {
             pFrontend->previous->isPreviousSomeOtherMenu = 1;
         }

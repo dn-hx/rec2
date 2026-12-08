@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "33-depth.h"
 
 #include "00-car.h"
@@ -25,6 +26,7 @@
 
 // GLOBAL: CARMA2_HW 0x00591188
 int gSky_on = 1;
+
 
 // GLOBAL: CARMA2_HW 0x0079ec1c
 br_pixelmap* gSwap_sky_texture;
@@ -349,7 +351,7 @@ void C2_HOOK_FASTCALL InitDepthEffects(void) {
             face_a->vertices[1] = (tU16)(u_base + stripe + 1);
             face_a->vertices[2] = (tU16)(u_base + stripe + 5);
             face_b->vertices[0] = (tU16)(u_base + stripe);
-            face_b->vertices[1] = (tU16)(u_base + stripe + 1);
+            face_b->vertices[1] = (tU16)(u_base + stripe + 5);
             face_b->vertices[2] = (tU16)(v_base + stripe);
             face_a->smoothing = 1;
             face_b->smoothing = 1;
@@ -936,7 +938,7 @@ void C2_HOOK_FASTCALL AssertYons(void) {
     for (i = 0; i < (int)REC2_ASIZE(gCamera_list); ++i) {
         camera_ptr = gCamera_list[i]->type_data;
         yon_multiplier = gYon_multiplier;
-        camera_ptr->yon_z = yon_multiplier * gCamera_yon;
+        camera_ptr->yon_z = Rec2ScaleYon(yon_multiplier * gCamera_yon);
     }
 }
 

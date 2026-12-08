@@ -1,3 +1,4 @@
+#include "33-depth.h"
 #include "02-init.h"
 
 #include "09-funks.h"
@@ -58,7 +59,7 @@ void C2_HOOK_FASTCALL AllocateCamera(void) {
         camera_ptr->type = BR_CAMERA_PERSPECTIVE_FOV;
         camera_ptr->field_of_view = BrDegreeToAngle(gCamera_angle);
         camera_ptr->hither_z = gCamera_hither;
-        camera_ptr->yon_z = gCamera_yon;
+        camera_ptr->yon_z = Rec2ScaleYon(gCamera_yon);
 
         f = (float)gWidth;
         camera_ptr->aspect = f / (float)gHeight;

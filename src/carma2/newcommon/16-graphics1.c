@@ -859,6 +859,7 @@ static void Rec2TraceWheelsEnd(void) {
 #define Rec2TraceWheelsEnd() ((void)0)
 #endif
 
+
 // FUNCTION: CARMA2_HW 0x004e5680
 void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_pixelmap* pColour, br_pixelmap* pDepth, float pYon_factor, int pShadows, int pEffects, int pEffects_extra) {
     br_camera* camera_data = (br_camera*)pCamera->type_data;
@@ -929,9 +930,14 @@ void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_p
     }
     sky_pixelmap = (pColour->width == gBack_screen->width) ? gBack_screen : pColour;
     if (gProgram_state.current_depth_effect.sky_texture != NULL && (gLast_camera_special_volume == NULL || gLast_camera_special_volume->sky_col <= -1)) {
+        (void)Rec2SkyHorizonColour(gProgram_state.current_depth_effect.sky_texture);
+        if (Rec2GfxFogOn() && gProgram_state.current_depth_effect.type != eDepth_effect_none) {
+            Rec2SkyFogOn(Rec2GfxEffectColour(&gProgram_state.current_depth_effect), Rec2SkyHorizon());
+        }
         BrZbsSceneRenderBegin(gUniverse_actor, pCamera, pColour, pDepth);
         DepthEffectSky(pColour, pDepth, pCamera, pMat34);
         BrZbsSceneRenderEnd();
+        Rec2SkyFogOff();
     } else {
         if (gProgram_state.current_depth_effect.type == eDepth_effect_fog || gSwap_depth_effect_type == eDepth_effect_fog) {
             bgnd_col = 0xff;

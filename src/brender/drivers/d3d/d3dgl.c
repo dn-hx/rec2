@@ -24,6 +24,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+extern int gRec2_filter; /* defined by the game (rec2-gfx.c) */
+
 #define D3DGL_WIDTH 640
 #define D3DGL_HEIGHT 480
 #define D3DGL_MAX_HANDLES 4096
@@ -144,6 +146,10 @@ typedef struct {
     X(void, glGenRenderbuffers, (GLsizei, GLuint*))                                                             \
     X(void, glBindRenderbuffer, (GLenum, GLuint))                                                               \
     X(void, glRenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei))                                          \
+    X(void, glRenderbufferStorageMultisample, (GLenum, GLsizei, GLenum, GLsizei, GLsizei))                      \
+    X(void, glBlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum))   \
+    X(void, glGetIntegerv, (GLenum, GLint*))                                                                    \
+    X(void, glUniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat))                                           \
     X(void, glFramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint))                                        \
     X(GLenum, glCheckFramebufferStatus, (GLenum))                                                               \
     X(void, glActiveTexture, (GLenum))                                                                          \
@@ -167,6 +173,14 @@ static struct {
     GLuint fbo;
     GLuint color_tex;
     GLuint depth_rb;
+    GLuint msaa_fbo;        /* multisampled 3D render target (0 = MSAA off) */
+    GLuint msaa_color_rb;
+    GLuint msaa_depth_rb;
+    int msaa_samples;
+    int in_msaa;            /* the newest picture is in the multisampled buffer, not in fbo/color_tex */
+    GLint u_dfog;
+    GLint u_dfog_colour;
+    GLint u_skyfog;
     GLuint vao;
     GLuint vbo;
     GLuint scene_prog;
@@ -286,6 +300,9 @@ static const char* kSceneFragment =
     "uniform int u_fog;\n"
     "uniform vec3 u_fog_colour;\n"
     "uniform float u_fog_table[64];\n"
+    "uniform vec4 u_dfog;\n"
+    "uniform vec3 u_dfog_colour;\n"
+    "uniform vec3 u_skyfog;\n"
     "in float v_w;\n"
     "out vec4 o_color;\n"
     /* Glide table fog: entry i belongs to w = 2^(3 + i/4) / (8 - i%4) (guFogTableIndexToW); between two entries
@@ -329,6 +346,12 @@ static const char* kSceneFragment =
     "    }\n"
     "    if (u_fog != 0) {\n"
     "        c.rgb = mix(c.rgb, u_fog_colour, fog_value(v_w) / 255.0);\n"
+    "    }\n"
+    "    if (u_dfog.y > u_dfog.x) {\n"
+    "        c.rgb = mix(c.rgb, u_dfog_colour, clamp((v_w - u_dfog.x) / (u_dfog.y - u_dfog.x), 0.0, 1.0));\n"
+    "    }\n"
+    "    if (u_skyfog.x > 0.5) {\n"
+    "        c.rgb = mix(c.rgb, u_dfog_colour, clamp((v_uv.y - (u_skyfog.y - u_skyfog.z)) / u_skyfog.z, 0.0, 1.0));\n"
     "    }\n"
     "    o_color = c;\n"
     "}\n";
@@ -656,6 +679,9 @@ static int ensure_gl(void) {
     G.u_fog = p_glGetUniformLocation(G.scene_prog, "u_fog");
     G.u_fog_colour = p_glGetUniformLocation(G.scene_prog, "u_fog_colour");
     G.u_fog_table = p_glGetUniformLocation(G.scene_prog, "u_fog_table");
+    G.u_dfog = p_glGetUniformLocation(G.scene_prog, "u_dfog");
+    G.u_dfog_colour = p_glGetUniformLocation(G.scene_prog, "u_dfog_colour");
+    G.u_skyfog = p_glGetUniformLocation(G.scene_prog, "u_skyfog");
     G.fog_table_valid = 0;
 
     p_glGenVertexArrays(1, &G.vao);
@@ -688,6 +714,39 @@ static int ensure_gl(void) {
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         fprintf(stderr, "d3dgl: framebuffer incomplete (0x%x)\n", status);
         return 0;
+    }
+    {
+        /* REC2_MSAA=<n>: 3D drawing goes to an n-times multisampled buffer that is resolved before 2D work and presenting */
+        const char* msaa = getenv("REC2_MSAA");
+        int samples = (msaa != NULL) ? atoi(msaa) : 0;
+        GLint max_samples = 0;
+
+        if (samples > 1) {
+            p_glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
+            if (samples > max_samples) {
+                samples = max_samples;
+            }
+        }
+        if (samples > 1) {
+            p_glGenRenderbuffers(1, &G.msaa_color_rb);
+            p_glBindRenderbuffer(GL_RENDERBUFFER, G.msaa_color_rb);
+            p_glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, D3DGL_WIDTH, D3DGL_HEIGHT);
+            p_glGenRenderbuffers(1, &G.msaa_depth_rb);
+            p_glBindRenderbuffer(GL_RENDERBUFFER, G.msaa_depth_rb);
+            p_glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, D3DGL_WIDTH, D3DGL_HEIGHT);
+            p_glGenFramebuffers(1, &G.msaa_fbo);
+            p_glBindFramebuffer(GL_FRAMEBUFFER, G.msaa_fbo);
+            p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, G.msaa_color_rb);
+            p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, G.msaa_depth_rb);
+            if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+                G.msaa_samples = samples;
+                fprintf(stderr, "d3dgl: MSAA %dx\n", samples);
+            } else {
+                fprintf(stderr, "d3dgl: MSAA framebuffer incomplete, disabled\n");
+                G.msaa_fbo = 0;
+            }
+            p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+        }
     }
 
     p_glGenTextures(1, &white);
@@ -753,6 +812,8 @@ static uint32_t shadow_lut[65536];
 static int shadow_lut_ready;
 static uint32_t shadow_rgba[D3DGL_WIDTH * D3DGL_HEIGHT];
 
+static void sync_single(void);
+
 static void upload_shadow(void) {
     int i;
 
@@ -771,13 +832,43 @@ static void upload_shadow(void) {
     }
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
+    sync_single();
     p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, shadow_rgba);
     G.gpu_stale = 0;
+}
+
+/* Multisampling: the newest picture lives either in fbo (single sample) or in msaa_fbo. Everything except 3D drawing
+ * uses the single-sample buffer (resolve first), 3D drawing the multisampled one (copy the single-sample picture in
+ * first when 2D work changed it). */
+static void sync_single(void) {
+    if (G.msaa_fbo != 0 && G.in_msaa) {
+        p_glDisable(GL_SCISSOR_TEST);
+        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, G.msaa_fbo);
+        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, G.fbo);
+        p_glBlitFramebuffer(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        G.in_msaa = 0;
+    }
+}
+
+static void bind_draw_target(void) {
+    if (G.msaa_fbo == 0) {
+        p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+        return;
+    }
+    if (!G.in_msaa) {
+        p_glDisable(GL_SCISSOR_TEST);
+        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, G.fbo);
+        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, G.msaa_fbo);
+        p_glBlitFramebuffer(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        G.in_msaa = 1;
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, G.msaa_fbo);
 }
 
 static void read_back_shadow(void) {
     int i;
 
+    sync_single();
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
     p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, shadow_rgba);
@@ -1321,6 +1412,7 @@ static void dump_frame_if_requested(void) {
         }
         return;
     }
+    sync_single();
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
     p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
@@ -1393,6 +1485,7 @@ static void save_screenshot_png(void) {
     if (rgba == NULL || raw == NULL || z == NULL) {
         goto done;
     }
+    sync_single();
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
     p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
     p_glReadPixels(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
@@ -1488,6 +1581,7 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
         return DDERR_GENERIC;
     }
     make_gpu_current();
+    sync_single();
     dump_frame_if_requested();
     screenshot_key_check();
 #ifdef __SWITCH__
@@ -1545,6 +1639,16 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     p_glUseProgram(G.present_prog);
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
+    {
+        /* bilinear scaling of the frame, switched by the Custom graphics menu (gRec2_filter, see rec2-gfx.h) */
+        static int applied_filter = -1;
+
+        if (gRec2_filter != applied_filter) {
+            applied_filter = gRec2_filter;
+            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, applied_filter ? GL_LINEAR : GL_NEAREST);
+            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, applied_filter ? GL_LINEAR : GL_NEAREST);
+        }
+    }
     p_glBindVertexArray(G.vao);
     p_glDrawArrays(GL_TRIANGLES, 0, 3);
     SDL_GL_SwapWindow(G.window);
@@ -1951,6 +2055,37 @@ static void apply_fog_state(void) {
     p_glUniform1fv(G.u_fog_table, 64, G.fog_table);
 }
 
+extern float gRec2_distance_fog[10];
+
+/* Distance fog added by the game before the draw distance (see Rec2DistanceFogOn): not applied to 2D drawing */
+static void apply_distance_fog(void) {
+    static float last[9] = { -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f };
+    static GLuint last_prog = GLC_UNKNOWN;
+    int active = gRec2_distance_fog[5] != 0.0f && G.state[D3DRENDERSTATE_ZENABLE];
+    int sky = gRec2_distance_fog[6] != 0.0f;
+    float now[9];
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        now[i] = (active || sky) ? gRec2_distance_fog[i] : 0.0f;
+    }
+    if (!active) {
+        now[0] = now[1] = 0.0f;
+    }
+    now[5] = sky ? 1.0f : 0.0f;
+    now[6] = sky ? gRec2_distance_fog[7] : 0.0f;
+    now[7] = sky ? gRec2_distance_fog[8] : 0.0f;
+    now[8] = 0.0f;
+    if (last_prog == G.scene_prog && memcmp(now, last, sizeof(now)) == 0) {
+        return;
+    }
+    last_prog = G.scene_prog;
+    memcpy(last, now, sizeof(now));
+    p_glUniform4f(G.u_dfog, now[0], now[1], 0.0f, 0.0f);
+    p_glUniform3f(G.u_dfog_colour, now[2], now[3], now[4]);
+    p_glUniform3f(G.u_skyfog, now[5], now[6], now[7]);
+}
+
 static void apply_render_state(void) {
     d3dgl_object* texture;
     DWORD handle;
@@ -2052,6 +2187,7 @@ static void apply_render_state(void) {
         p_glUniform1i(G.u_blendmode, last_blendmode);
     }
     apply_fog_state();
+    apply_distance_fog();
 }
 
 static void put_vertex(tGLVertex* out, const D3DTLVERTEX* in) {
@@ -2196,7 +2332,7 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
     }
 
     make_gpu_current();
-    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    bind_draw_target();
     p_glDisable(GL_SCISSOR_TEST);
     p_glViewport(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT);
     apply_render_state();
@@ -2262,7 +2398,7 @@ HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWO
     } else {
         G.gpu_stale = 0;
     }
-    p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    bind_draw_target();
     p_glDepthMask(GL_TRUE);
     p_glClearColor(G.clear_color[0], G.clear_color[1], G.clear_color[2], 1.0f);
     /* Brender's screen z grows with distance (near = small), so an empty depth buffer

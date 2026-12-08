@@ -1,5 +1,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <stdio.h>
 
 #ifdef SDL_PLATFORM_SWITCH
 #include <stdio.h>
@@ -474,6 +475,39 @@ static void SwitchShowLoadingScreen(SDL_Window* window, bool restricted) {
 #include "globvars.h"
 #include "40-main.h"
 #include "61-pedestrn.h"
+#include "rec2-gfx.h"
+
+/*
+ * Optional graphics enhancements: custom-graphics.txt in the game folder, lines "KEY value", '#' starts a comment.
+ *   MSAA 4          multisampling of the 3D view (2, 4, 8)
+ *   YON_SCALE 2     multiplies the draw distance (default 1)
+ *   FOG 1           the game's fog on every track (also when "depth cueing" is off in the options)
+ *   FILTER 1        bilinear scaling of the 640x480 frame to the screen (0 = nearest)
+ * Each key becomes the environment variable REC2_<KEY> unless that is already set.
+ */
+static void LoadCustomGraphics(void) {
+    FILE *f = fopen("custom-graphics.txt", "r");
+    char line[256];
+
+    if (f == NULL) {
+        /* first start: create the file with everything off */
+        Rec2GfxInit();
+        Rec2GfxSave();
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        char key[64];
+        char value[64];
+        char name[96];
+
+        if (line[0] == '#' || sscanf(line, "%63s %63s", key, value) != 2 || key[0] == '#') {
+            continue;
+        }
+        SDL_snprintf(name, sizeof(name), "REC2_%s", key);
+        SDL_setenv_unsafe(name, value, 0);
+    }
+    fclose(f);
+}
 
 int main(int argc, char *argv[]) {
     int i;
@@ -497,6 +531,8 @@ int main(int argc, char *argv[]) {
     }
     SW_MARK("main: started, log open");
 #endif
+    LoadCustomGraphics();
+    Rec2GfxInit();
     gAFE = 0;
     SetDefaultPedFolderNames();
     for (i = 1; i < argc; i++) {
