@@ -14,6 +14,7 @@
 #include "42-input.h"
 #include "platform.h"
 #include "41-utility.h"
+#include "rec2-gfx.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -482,7 +483,9 @@ void PDSetPaletteEntries(br_pixelmap *pPalette, int pFirst_colour, int pCount) {
         colours[i].b = c >> 0;
     }
     SDL_SetPaletteColors(g_SDL_Palette, colours, pFirst_colour, pCount);
+    Rec2PerfBegin(kRec2Perf_swap);
     BrPixelmapDoubleBuffer(gScreen, gBack_screen);
+    Rec2PerfEnd(kRec2Perf_swap);
 }
 
 void PDSetPalette(br_pixelmap *pixelmap) {

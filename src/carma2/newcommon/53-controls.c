@@ -11,6 +11,7 @@
 #include "globvrpb.h"
 #include "platform.h"
 #include "rec2_macros.h"
+#include "rec2-gfx.h"
 
 #include "c2_string.h"
 
@@ -1716,6 +1717,72 @@ static void Autopilot(tCar_spec* pCar, tCar_controls* pKeys) {
             now < gAutopilot_reverse_until ? " reversing" : "");
     }
 }
+
+/*
+ * REC2_AUTOPILOT=2: the player's car is driven by the code that drives the opponents. A private tOpponent_spec for the player's
+ * car follows the race route (the objective "complete race"); what ProcessFollowPath asks of the car (drive force, brake force
+ * and steering curvature) is applied after ControlOurCar has turned the (empty) controls into forces (Rec2AutodriveApply).
+ */
+extern tU32 gTime_stamp_for_this_munging;
+static tOpponent_spec gAutodrive_spec;
+static int gAutodrive_started;
+static int gAutodrive_valid;
+static float gAutodrive_acc;
+static float gAutodrive_brake;
+static float gAutodrive_curvature;
+
+static void AutodriveOpponent(tCar_spec* pCar, tCar_controls* pKeys) {
+    tOpponent_spec* spec = &gAutodrive_spec;
+
+    gAutodrive_valid = 0;
+    if (gProgram_state.AI_vehicles.number_of_path_sections <= 0 || gCountdown != 0 || gWait_for_it || gRace_finished || pCar->knackered
+            || pCar->car_master_actor == NULL || pCar->collision_info == NULL) {
+        gAutodrive_started = 0;
+        return;
+    }
+    if (!gAutodrive_started) {
+        memset(spec, 0, sizeof(*spec));
+        spec->index = gProgram_state.AI_vehicles.number_of_opponents > 0 ? gProgram_state.AI_vehicles.opponents[0].index : 0;
+        spec->car_spec = pCar;
+        spec->time_last_processed = gTime_stamp_for_this_munging;
+        spec->time_this_objective_started = gTime_stamp_for_this_munging;
+        spec->last_moved_ok = gTime_stamp_for_this_munging;
+        spec->next_out_of_world_check = gTime_stamp_for_this_munging + 500;
+        spec->players_section_when_last_calced_full_path = -1;
+        spec->physics_me = 1;
+        spec->nastiness = 1.f;
+        spec->current_objective = eOOT_complete_race;
+        gAutodrive_curvature = pCar->curvature;
+        ProcessCurrentObjective(spec, ePOC_start);
+        gAutodrive_started = 1;
+    }
+    if (spec->current_objective != eOOT_complete_race) {
+        /* the route ran out; start over */
+        spec->current_objective = eOOT_complete_race;
+        ProcessCurrentObjective(spec, ePOC_start);
+    }
+    spec->new_objective_required = 0;
+    spec->last_in_view = gTime_stamp_for_this_munging;
+    pCar->curvature = gAutodrive_curvature;
+    ProcessCurrentObjective(spec, ePOC_run);
+    gAutodrive_acc = pCar->acc_force;
+    gAutodrive_brake = pCar->brake_force;
+    gAutodrive_curvature = pCar->curvature;
+    gAutodrive_valid = 1;
+    /* the gears of the human car are driven by the keys */
+    pKeys->acc = gAutodrive_acc > 0.f;
+    pKeys->dec = gAutodrive_brake > 0.f && gAutodrive_acc <= 0.f;
+}
+
+void C2_HOOK_FASTCALL Rec2AutodriveApply(void) {
+    tCar_spec* c = &gProgram_state.current_car;
+
+    if (gAutodrive_valid) {
+        c->acc_force = gAutodrive_acc;
+        c->brake_force = gAutodrive_brake;
+        c->curvature = gAutodrive_curvature;
+    }
+}
 #endif
 
 void C2_HOOK_FASTCALL PollCarControls(void) {
@@ -1864,7 +1931,13 @@ void C2_HOOK_FASTCALL PollCarControls(void) {
         }
     }
 #ifndef REC2_MATCHING
-    Autopilot(c, &keys);
+    Rec2PerfBegin(kRec2Perf_autopilot);
+    if (getenv("REC2_AUTOPILOT") != NULL && atoi(getenv("REC2_AUTOPILOT")) == 2) {
+        AutodriveOpponent(c, &keys);
+    } else {
+        Autopilot(c, &keys);
+    }
+    Rec2PerfEnd(kRec2Perf_autopilot);
 #endif
     c->keys = keys;
     c->joystick = joystick;

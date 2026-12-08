@@ -3,6 +3,7 @@
 #include "41-utility.h"
 #include "69-sound.h"
 #include "rec2_macros.h"
+#include "rec2-gfx.h"
 #include "globvars.h"
 #include "globvrpb.h"
 #include "platform.h"
@@ -1114,6 +1115,7 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
             ML_CALL_WITH_FRAME_PERIOD(MungePedestrians);
             MLTimersPop(TIMER_PED);
             ControlOurCar(gFrame_period);
+            Rec2AutodriveApply();
             MLTimersPush(TIMER_PHS);
             ApplyPhysicsToCars(gLast_tick_count - gRace_start, gFrame_period);
             MLTimersPop(TIMER_PHS);
@@ -1360,9 +1362,12 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
         }
         if (gWait_for_it == 0) {
             MLTimersForce(TIMER_RQQ);
+            Rec2PerfBegin(kRec2Perf_render);
             RenderAFrame(1);
+            Rec2PerfEnd(kRec2Perf_render);
             MLTimersForce(TIMER_OQQ);
         }
+        Rec2PerfFrame();
         DoComplexCarModels();
         CheckReplayTurnOn();
         if (!gRecover_car

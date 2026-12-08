@@ -5,11 +5,15 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "globvars.h"
+#include "platform.h"
+#include "00-car.h"
 #include "19-font.h"
 #include "globvrpb.h"
 #include "18-graphics2.h"
+#include "32-spark.h"
 
 tRec2_gfx gRec2_gfx = { -1, 1.0f, 0, 0, 1.0f, 0, 0, 3 };
 int gRec2_filter;
@@ -247,6 +251,161 @@ void C2_HOOK_FASTCALL Rec2DrawFps(void) {
 void C2_HOOK_FASTCALL Rec2SkyFogOff(void) {
 
     gRec2_distance_fog[6] = 0.0f;
+}
+
+/* ---- measurement aid, see rec2-gfx.h ---- */
+
+extern int gRec2_cnt[8];
+/* filled by the OpenGL driver (d3dgl.c) where it is used; stay 0 elsewhere */
+int gRec2_gl_cnt[12];
+unsigned long long gRec2_gl_t[10];
+unsigned long long gRec2_gl_tick_hz;
+static int gPerf_enabled = -1;
+
+static FILE* gPerf_file;
+static unsigned int gPerf_section_start[kRec2Perf_count];
+static unsigned int gPerf_section_sum[kRec2Perf_count];
+static unsigned int gPerf_last_frame;
+static unsigned int gPerf_window_start;
+static unsigned int gPerf_first_frame;
+static unsigned int gPerf_frames;
+static unsigned int gPerf_frame_sum;
+static unsigned int gPerf_frame_max;
+static unsigned int gPerf_elapsed_s;
+
+static int Rec2PerfOn(void) {
+
+    if (gPerf_enabled < 0) {
+        const char* file = getenv("REC2_PERF_FILE");
+
+        gPerf_enabled = getenv("REC2_PERF") != NULL;
+        if (gPerf_enabled) {
+            gPerf_file = fopen(file != NULL ? file : "perf-log.txt", "w");
+            if (gPerf_file == NULL) {
+                gPerf_enabled = 0;
+            }
+        }
+    }
+    return gPerf_enabled;
+}
+
+void C2_HOOK_FASTCALL Rec2PerfBegin(int pSection) {
+
+    if (Rec2PerfOn()) {
+        gPerf_section_start[pSection] = (unsigned int)PDGetMicroseconds();
+    }
+}
+
+void C2_HOOK_FASTCALL Rec2PerfEnd(int pSection) {
+
+    if (gPerf_enabled > 0) {
+        gPerf_section_sum[pSection] += (unsigned int)PDGetMicroseconds() - gPerf_section_start[pSection];
+    }
+}
+
+/* Test aid (REC2_SPARK_TEST=1): a burst of sparks at the player's car every 100 ms of a race, to compare how sparks
+ * are drawn by different builds and settings */
+static void Rec2SparkTest(void) {
+    static int on = -1;
+    static unsigned int last;
+    unsigned int now;
+    br_actor* car;
+    br_vector3 pos;
+    br_vector3 v;
+    br_vector3 force;
+
+    if (on < 0) {
+        on = getenv("REC2_SPARK_TEST") != NULL;
+    }
+    car = gProgram_state.current_car.car_master_actor;
+    if (!on || !gProgram_state.racing || car == NULL) {
+        return;
+    }
+    now = (unsigned int)PDGetMicroseconds();
+    if (now - last < 100000u) {
+        return;
+    }
+    last = now;
+    /* half a car length ahead, a little above the ground: in front of the camera, seen from behind */
+    pos.v[0] = car->t.t.mat.m[3][0] - car->t.t.mat.m[2][0] * 0.6f + car->t.t.mat.m[1][0] * 0.1f;
+    pos.v[1] = car->t.t.mat.m[3][1] - car->t.t.mat.m[2][1] * 0.6f + car->t.t.mat.m[1][1] * 0.1f;
+    pos.v[2] = car->t.t.mat.m[3][2] - car->t.t.mat.m[2][2] * 0.6f + car->t.t.mat.m[1][2] * 0.1f;
+    v.v[0] = car->t.t.mat.m[0][0] * 2.0f;
+    v.v[1] = car->t.t.mat.m[0][1] * 2.0f + 1.0f;
+    v.v[2] = car->t.t.mat.m[0][2] * 2.0f;
+    force.v[0] = car->t.t.mat.m[0][0] * 4.0f;
+    force.v[1] = 1.0f;
+    force.v[2] = car->t.t.mat.m[0][2] * 4.0f;
+    CreateSparks(&pos, &v, &force, 3.0f, &gProgram_state.current_car);
+}
+
+void C2_HOOK_FASTCALL Rec2PerfFrame(void) {
+    unsigned int now;
+    unsigned int dt;
+    int i;
+
+    Rec2SparkTest();
+    if (!Rec2PerfOn()) {
+        return;
+    }
+    now = (unsigned int)PDGetMicroseconds();
+    if (gPerf_last_frame != 0 && now - gPerf_last_frame < 2000000u) {
+        dt = now - gPerf_last_frame;
+        gPerf_frame_sum += dt;
+        if (dt > gPerf_frame_max) {
+            gPerf_frame_max = dt;
+        }
+        gPerf_frames += 1;
+    } else {
+        /* first frame, or the race was paused: start a new window */
+        gPerf_window_start = now;
+        gPerf_frames = 0;
+        gPerf_frame_sum = 0;
+        gPerf_frame_max = 0;
+        for (i = 0; i < kRec2Perf_count; i++) {
+            gPerf_section_sum[i] = 0;
+        }
+        memset(gRec2_cnt, 0, sizeof(gRec2_cnt));
+        memset(gRec2_gl_cnt, 0, sizeof(gRec2_gl_cnt));
+        memset(gRec2_gl_t, 0, sizeof(gRec2_gl_t));
+        if (gPerf_first_frame == 0) {
+            gPerf_first_frame = now;
+        }
+    }
+    gPerf_last_frame = now;
+    if (gPerf_frames != 0 && now - gPerf_window_start >= 1000000u) {
+        float n = (float)gPerf_frames;
+
+        gPerf_elapsed_s = (now - gPerf_first_frame) / 1000000u;
+        fprintf(gPerf_file, "t=%u fps=%.1f frame_ms=%.1f max_ms=%.1f render_ms=%.1f swap_ms=%.1f autopilot_ms=%.2f cars=%d\n",
+            gPerf_elapsed_s, 1000000.0f * n / (float)gPerf_frame_sum, gPerf_frame_sum / n / 1000.0f, gPerf_frame_max / 1000.0f,
+            gPerf_section_sum[kRec2Perf_render] / n / 1000.0f, gPerf_section_sum[kRec2Perf_swap] / n / 1000.0f,
+            gPerf_section_sum[kRec2Perf_autopilot] / n / 1000.0f, gNum_active_cars);
+        fprintf(gPerf_file, "  per frame: boxtests=%.0f rejected=%.0f accepted=%.0f clip=%.0f models=%.0f faces=%.0f drawcalls=%.0f verts=%.0f\n",
+            gRec2_cnt[0] / n, gRec2_cnt[1] / n, gRec2_cnt[2] / n, gRec2_cnt[3] / n, gRec2_cnt[4] / n, gRec2_cnt[5] / n,
+            gRec2_gl_cnt[0] / n, gRec2_gl_cnt[1] / n);
+        fprintf(gPerf_file, "  gl per frame: dips=%.0f readbacks=%.2f uploads=%.2f hashes=%.1f hash_kb=%.0f texuploads=%.2f locks=%.2f fills=%.2f overlay_locks=%.2f overlay_rows=%.0f\n",
+            gRec2_gl_cnt[9] / n, gRec2_gl_cnt[2] / n, gRec2_gl_cnt[3] / n, gRec2_gl_cnt[4] / n, gRec2_gl_cnt[8] / n, gRec2_gl_cnt[5] / n,
+            gRec2_gl_cnt[6] / n, gRec2_gl_cnt[7] / n, gRec2_gl_cnt[10] / n, gRec2_gl_cnt[11] / n);
+        if (gRec2_gl_tick_hz != 0) {
+            float k = 1000.0f / (float)gRec2_gl_tick_hz / n;
+
+            fprintf(gPerf_file, "  gl ms per frame: dip=%.2f vtx=%.2f bind=%.2f state=%.2f draw=%.2f shadowup=%.2f readback=%.2f hash=%.2f texup=%.2f flip=%.2f\n",
+                gRec2_gl_t[0] * k, gRec2_gl_t[1] * k, gRec2_gl_t[2] * k, gRec2_gl_t[3] * k, gRec2_gl_t[4] * k,
+                gRec2_gl_t[5] * k, gRec2_gl_t[6] * k, gRec2_gl_t[7] * k, gRec2_gl_t[8] * k, gRec2_gl_t[9] * k);
+        }
+        memset(gRec2_gl_t, 0, sizeof(gRec2_gl_t));
+        memset(gRec2_cnt, 0, sizeof(gRec2_cnt));
+        memset(gRec2_gl_cnt, 0, sizeof(gRec2_gl_cnt));
+        fflush(gPerf_file);
+        gPerf_window_start = now;
+        gPerf_frames = 0;
+        gPerf_frame_sum = 0;
+        gPerf_frame_max = 0;
+        for (i = 0; i < kRec2Perf_count; i++) {
+            gPerf_section_sum[i] = 0;
+        }
+    }
 }
 
 #endif

@@ -24,6 +24,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/*
+ * Measurement aid (REC2_PERF=1, printed by rec2-gfx.c). Counters: 0 draw calls, 1 vertices drawn, 2 back buffer
+ * read-backs, 3 back buffer uploads, 4 texture hashes, 5 texture uploads, 6 locks of the back buffer, 7 colour fills,
+ * 8 KB of texture data hashed, 9 DrawIndexedPrimitive calls, 10 HUD overlay
+ * locks, 11 HUD overlay rows uploaded. Times in performance counter ticks (gRec2_gl_tick_hz per second): 0 DrawIndexedPrimitive
+ * in total, 1 vertex conversion, 2 make current/bind target/viewport, 3 render state (incl. texture hash/upload),
+ * 4 buffer upload + draw, 5 back buffer upload, 6 back buffer read-back, 7 texture hash, 8 texture upload, 9 Flip.
+ */
+extern int gRec2_gl_cnt[12];                /* defined in rec2-gfx.c */
+extern unsigned long long gRec2_gl_t[10];
+extern unsigned long long gRec2_gl_tick_hz;
+#define PERF_T() SDL_GetPerformanceCounter()
+#define PERF_ADD(pIndex, pStart) (gRec2_gl_t[pIndex] += PERF_T() - (pStart))
+
 extern int gRec2_filter; /* defined by the game (rec2-gfx.c) */
 
 #define D3DGL_WIDTH 640
@@ -113,6 +127,7 @@ typedef struct {
     X(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*))      \
     X(void, glTexParameteri, (GLenum, GLenum, GLint))                                                           \
     X(void, glDrawArrays, (GLenum, GLint, GLsizei))                                                             \
+    X(void, glFinish, (void))                                                                                   \
     X(GLuint, glCreateShader, (GLenum))                                                                         \
     X(void, glShaderSource, (GLuint, GLsizei, const GLchar* const*, const GLint*))                              \
     X(void, glCompileShader, (GLuint))                                                                          \
@@ -765,6 +780,7 @@ static int ensure_gl(void) {
 
     G.ready = 1;
     G.failed = 0;
+    gRec2_gl_tick_hz = SDL_GetPerformanceFrequency();
     return 1;
 }
 
@@ -817,6 +833,7 @@ static void sync_single(void);
 
 static void upload_shadow(void) {
     int i;
+    Uint64 t0 = PERF_T();
 
     if (!shadow_lut_ready) {
         for (i = 0; i < 65536; i++) {
@@ -836,6 +853,8 @@ static void upload_shadow(void) {
     sync_single();
     p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, D3DGL_WIDTH, D3DGL_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, shadow_rgba);
     G.gpu_stale = 0;
+    gRec2_gl_cnt[3]++;
+    PERF_ADD(5, t0);
 }
 
 /* Multisampling: the newest picture lives either in fbo (single sample) or in msaa_fbo. Everything except 3D drawing
@@ -868,6 +887,7 @@ static void bind_draw_target(void) {
 
 static void read_back_shadow(void) {
     int i;
+    Uint64 t0 = PERF_T();
 
     sync_single();
     p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
@@ -880,7 +900,10 @@ static void read_back_shadow(void) {
         G.shadow[i] = (uint16_t)(((p & 0xf8u) << 8) | ((p >> 5) & 0x7e0u) | ((p >> 19) & 0x1fu));
     }
     G.shadow_valid = 1;
+    gRec2_gl_cnt[2]++;
+    PERF_ADD(6, t0);
 }
+
 
 /* The framebuffer must be current before 3D drawing */
 static void make_gpu_current(void) {
@@ -1232,6 +1255,7 @@ HRESULT d3dgl_surf_Lock(d3dgl_object* surface, LPRECT rect, LPDDSURFACEDESC desc
         return DDERR_GENERIC;
     }
     if (target == G.back) {
+        gRec2_gl_cnt[6]++;
         make_shadow_current();
     }
     memset(desc, 0, sizeof(*desc));
@@ -1279,6 +1303,7 @@ HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFA
         return DDERR_UNSUPPORTED;
     }
     colour = (uint16_t)fx->dwFillColor;
+    gRec2_gl_cnt[7]++;
     if (dst_rect == NULL) {
         for (y = 0; y < target->height; y++) {
             uint16_t* row = (uint16_t*)(target->pixels + y * target->pitch);
@@ -1567,7 +1592,7 @@ static void screenshot_key_check(void) {
     was_down = down;
 }
 
-HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surface, DWORD flags) {
+static HRESULT surf_flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surface, DWORD flags) {
     int window_width;
     int window_height;
     float scale;
@@ -1652,8 +1677,27 @@ HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surf
     }
     p_glBindVertexArray(G.vao);
     p_glDrawArrays(GL_TRIANGLES, 0, 3);
+    {
+        /* measurement aid (REC2_PERF_FINISH=1): wait for the GPU here so that the time of the swap shows the GPU's share */
+        static int finish = -1;
+
+        if (finish < 0) {
+            finish = getenv("REC2_PERF_FINISH") != NULL;
+        }
+        if (finish) {
+            p_glFinish();
+        }
+    }
     SDL_GL_SwapWindow(G.window);
     return DD_OK;
+}
+
+HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surface, DWORD flags) {
+    Uint64 t0 = PERF_T();
+    HRESULT r = surf_flip(surface, override_surface, flags);
+
+    PERF_ADD(9, t0);
+    return r;
 }
 
 /* ---- IDirect3D ---- */
@@ -1975,7 +2019,13 @@ static tTexCacheEntry* texcache_get(d3dgl_object* t) {
         }
     }
     t->gl_tex = 0;
-    upload_texture(t);
+    {
+        Uint64 t0 = PERF_T();
+
+        upload_texture(t);
+        gRec2_gl_cnt[5]++;
+        PERF_ADD(8, t0);
+    }
     texcache[slot].hash = t->content_hash;
     texcache[slot].tex = t->gl_tex;
     texcache[slot].width = t->width;
@@ -2152,7 +2202,12 @@ static void apply_render_state(void) {
         tTexCacheEntry* entry;
 
         if (texture->gl_dirty || !texture->hash_valid) {
+            Uint64 t0 = PERF_T();
+
             texture->content_hash = texture_content_hash(texture);
+            gRec2_gl_cnt[4]++;
+            gRec2_gl_cnt[8] += texture->width * texture->height * 2 / 1024;
+            PERF_ADD(7, t0);
             texture->hash_valid = 1;
             texture->gl_dirty = 0;
         }
@@ -2214,12 +2269,13 @@ static int trace_draws(void) {
     return enabled || gRec2_trace_frame >= 0;
 }
 
-HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
+static HRESULT draw_indexed_primitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
     const D3DTLVERTEX* v = vertices;
     DWORD i;
     int out_count = 0;
     int needed;
     GLenum mode = GL_TRIANGLES;
+    Uint64 t0;
 
     (void)device;
     (void)vertex_type;
@@ -2238,6 +2294,7 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
         }
     }
 
+    t0 = PERF_T();
     switch (type) {
     case D3DPT_TRIANGLELIST:
         for (i = 0; i + 2 < index_count; i += 3) {
@@ -2289,6 +2346,8 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
     if (out_count == 0) {
         return D3D_OK;
     }
+    PERF_ADD(1, t0);
+    gRec2_gl_cnt[9]++;
 
     if (trace_draws()) {
         static int draw_counter = 0;
@@ -2332,11 +2391,16 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
         }
     }
 
+    t0 = PERF_T();
     make_gpu_current();
     bind_draw_target();
     p_glDisable(GL_SCISSOR_TEST);
     p_glViewport(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT);
+    PERF_ADD(2, t0);
+    t0 = PERF_T();
     apply_render_state();
+    PERF_ADD(3, t0);
+    t0 = PERF_T();
     p_glBindVertexArray(G.vao);
     p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
     {
@@ -2350,9 +2414,20 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
         p_glBufferSubData(GL_ARRAY_BUFFER, G.vbo_pos, bytes, G.vertex_buffer);
         p_glDrawArrays(mode, (GLint)(G.vbo_pos / (GLsizeiptr)sizeof(tGLVertex)), out_count);
         G.vbo_pos += bytes;
+        gRec2_gl_cnt[0]++;
+        gRec2_gl_cnt[1] += out_count;
     }
+    PERF_ADD(4, t0);
     G.shadow_valid = 0;
     return D3D_OK;
+}
+
+HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
+    Uint64 t0 = PERF_T();
+    HRESULT r = draw_indexed_primitive(device, type, vertex_type, vertices, vertex_count, indices, index_count, flags);
+
+    PERF_ADD(0, t0);
+    return r;
 }
 
 

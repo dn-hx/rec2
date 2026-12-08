@@ -23,6 +23,8 @@ float gRec2_track_mm[128][6];
 int gRec2_tri_counter;
 int gRec2_bad_counter;
 int gRec2_tracked_bad[128];
+/* measurement counters (see rec2-gfx.c): 0 box tests, 1 rejected, 2 accepted, 3 needs clipping, 4 models rendered, 5 faces of rendered models */
+int gRec2_cnt[8];
 #endif
 
 // FUNCTION: CARMA2_HW 0x00521890
@@ -45,6 +47,10 @@ void C2_HOOK_CDECL BrDbModelRender(br_actor* actor, br_model* model, br_material
             }
         }
     }
+#endif
+#ifndef REC2_MATCHING
+    gRec2_cnt[4]++;
+    gRec2_cnt[5] += model->nfaces;
 #endif
     v1db.model_to_screen_valid = 0;
     if (use_custom && (model->flags & BR_MODF_CUSTOM)) {
@@ -158,6 +164,10 @@ br_uint_32 C2_HOOK_CDECL BrOnScreenCheck(br_bounds3* bounds) {
     br_token r;
 
     v1db.renderer->dispatch->_boundsTestF(v1db.renderer, &r, (br_bounds3_f*)bounds);
+#ifndef REC2_MATCHING
+    gRec2_cnt[0]++;
+    gRec2_cnt[r == BRT_REJECT ? 1 : (r == BRT_ACCEPT ? 2 : 3)]++;
+#endif
     return r;
 }
 

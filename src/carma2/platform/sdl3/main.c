@@ -485,15 +485,13 @@ static void SwitchShowLoadingScreen(SDL_Window* window, bool restricted) {
  *   FILTER 1        bilinear scaling of the 640x480 frame to the screen (0 = nearest)
  * Each key becomes the environment variable REC2_<KEY> unless that is already set.
  */
-static void LoadCustomGraphics(void) {
-    FILE *f = fopen("custom-graphics.txt", "r");
+/* Reads "KEY value" lines into REC2_<KEY> environment variables; variables that are already set win. */
+static int LoadEnvFile(const char* pFile) {
+    FILE *f = fopen(pFile, "r");
     char line[256];
 
     if (f == NULL) {
-        /* first start: create the file with everything off */
-        Rec2GfxInit();
-        Rec2GfxSave();
-        return;
+        return 0;
     }
     while (fgets(line, sizeof(line), f) != NULL) {
         char key[64];
@@ -507,6 +505,18 @@ static void LoadCustomGraphics(void) {
         SDL_setenv_unsafe(name, value, 0);
     }
     fclose(f);
+    return 1;
+}
+
+static void LoadCustomGraphics(void) {
+
+    /* measurement and test settings (REC2_PERF, REC2_AUTOPILOT, REC2_SPARK_TEST, ...), only read when the file exists */
+    LoadEnvFile("test-config.txt");
+    if (!LoadEnvFile("custom-graphics.txt")) {
+        /* first start: create the file with everything off */
+        Rec2GfxInit();
+        Rec2GfxSave();
+    }
 }
 
 int main(int argc, char *argv[]) {

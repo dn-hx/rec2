@@ -29,6 +29,10 @@
 #define Rec2GfxAddMenuButton(pFrontend) ((void)0)
 #define Rec2ScaleFogMaterial(pMaterial) ((void)0)
 #define Rec2DrawFps() ((void)0)
+#define Rec2PerfBegin(pSection) ((void)0)
+#define Rec2PerfEnd(pSection) ((void)0)
+#define Rec2PerfFrame() ((void)0)
+#define Rec2AutodriveApply() ((void)0)
 #define Rec2SkyHorizonColour(pSky) 0u
 #define Rec2GfxEffectColour(pEffect) 0u
 
@@ -64,6 +68,17 @@ extern float C2_HOOK_FASTCALL Rec2SkyHorizon(void);
 extern void C2_HOOK_FASTCALL Rec2GfxAddMenuButton(tFrontend_spec* pFrontend);
 extern void C2_HOOK_FASTCALL Rec2ScaleFogMaterial(br_material* pMaterial);
 extern void C2_HOOK_FASTCALL Rec2DrawFps(void);
+
+/*
+ * Measurement aid (REC2_PERF=1, set from test-config.txt): once a second during a race a line with the average and the
+ * longest frame time and the time spent in the main parts of a frame goes to perf-log.txt.
+ */
+enum { kRec2Perf_render, kRec2Perf_swap, kRec2Perf_autopilot, kRec2Perf_count };
+extern void C2_HOOK_FASTCALL Rec2PerfBegin(int pSection);
+extern void C2_HOOK_FASTCALL Rec2PerfEnd(int pSection);
+extern void C2_HOOK_FASTCALL Rec2PerfFrame(void);
+/* REC2_AUTOPILOT=2: applies what the opponents' driving code asked of the player's car; call it after ControlOurCar */
+extern void C2_HOOK_FASTCALL Rec2AutodriveApply(void);
 extern void C2_HOOK_FASTCALL Rec2ReapplyFog(void);
 extern tU32 C2_HOOK_FASTCALL Rec2SkyHorizonColour(br_pixelmap* pSky);
 extern tU32 C2_HOOK_FASTCALL Rec2GfxEffectColour(tDepth_effect* pEffect);
