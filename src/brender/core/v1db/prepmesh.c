@@ -80,7 +80,7 @@ br_fraction C2_HOOK_STDCALL BrScalarToFractionClamp(br_scalar s) {
     return s;
 }
 
-void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
+inline void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
     br_qsort_cbfn* vertex_compare_groups;
     void (C2_HOOK_STDCALL*smoothing_fn)(br_model*, br_scalar, prep_vertex**, prep_vertex**);
     br_size_t block_size;
@@ -294,7 +294,7 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
     BrScratchFree(temp_verts);
 }
 
-void C2_HOOK_STDCALL PrepareBoundingRadius(br_model* model) {
+inline void C2_HOOK_STDCALL PrepareBoundingRadius(br_model* model) {
     float d;
     float max = 0.0f;
     int v;
@@ -312,7 +312,7 @@ void C2_HOOK_STDCALL PrepareBoundingRadius(br_model* model) {
     model->radius = BrFloatSqrt(max);
 }
 
-void C2_HOOK_STDCALL PrepareBoundingBox(br_model* model) {
+inline void C2_HOOK_STDCALL PrepareBoundingBox(br_model* model) {
     int axis;
     int v;
     br_vertex* vp;
@@ -414,6 +414,22 @@ void C2_HOOK_STDCALL RegenerateVertexNormals(v11model* v11m) {
     }
 }
 
+inline void C2_HOOK_STDCALL PrepareFaceNormals(br_model* model) {
+    br_vector4 v4;
+    br_vertex* vp;
+    br_face* fp;
+    int f;
+
+    vp = model->vertices;
+    for (f = 0, fp = model->faces; f < model->nfaces; f++, fp++) {
+        BrPlaneEquation(&v4, &vp[fp->vertices[0]].p, &vp[fp->vertices[1]].p, &vp[fp->vertices[2]].p);
+        fp->n.v[0] = BrScalarToFractionClamp(v4.v[0]);
+        fp->n.v[1] = BrScalarToFractionClamp(v4.v[1]);
+        fp->n.v[2] = BrScalarToFractionClamp(v4.v[2]);
+        fp->d = v4.v[3];
+    }
+}
+
 // PARTIAL 26.58%: BrModelUpdate 0x0051f950 [structure] - bounding and face-normal loops inlined; group/edge build still calls PrepareGroups/BrPrepareEdges (orig inlines); frame 0x60 vs 0x40; see state/findings/BrModelUpdate.md
 // FUNCTION: CARMA2_HW 0x0051f950
 void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
@@ -441,35 +457,8 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
     }
 
     if (!(model->flags & BR_MODF_CUSTOM_BOUNDS) && (flags & (BR_MODU_VERTICES | BR_MODU_VERTEX_POSITIONS))) {
-        float max_sq = 0.0f;
-        float fv;
-        int axis;
-
-        for (v = 0; v < model->nvertices; v++) {
-            vp = &model->vertices[v];
-            fv = vp->p.v[0] * vp->p.v[0] + vp->p.v[2] * vp->p.v[2] + vp->p.v[1] * vp->p.v[1];
-            if (max_sq < fv) {
-                max_sq = fv;
-            }
-        }
-        model->radius = BrFloatSqrt(max_sq);
-
-        for (axis = 0; axis < 3; axis++) {
-            model->bounds.min.v[axis] = model->vertices[0].p.v[axis];
-            model->bounds.max.v[axis] = model->vertices[0].p.v[axis];
-        }
-        for (v = 1; v < model->nvertices; v++) {
-            vp = &model->vertices[v];
-            for (axis = 0; axis < 3; axis++) {
-                fv = vp->p.v[axis];
-                if (model->bounds.max.v[axis] < fv) {
-                    model->bounds.max.v[axis] = fv;
-                }
-                if (fv < model->bounds.min.v[axis]) {
-                    model->bounds.min.v[axis] = fv;
-                }
-            }
-        }
+        PrepareBoundingRadius(model);
+        PrepareBoundingBox(model);
     }
 
     if (model->prepared != NULL && !(flags & ~(MODU_VERTEX_COPY_FLAGS | MODU_FACE_COPY_FLAGS))) {
@@ -521,11 +510,10 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
         }
 
         if (flags & BR_MODU_VERTEX_POSITIONS) {
-            if (model->flags & BR_MODF_CUSTOM_NORMALS) {
-                RegenerateFaceNormals(v11m);
-            } else {
+            if (!(model->flags & BR_MODF_CUSTOM_NORMALS)) {
                 RegenerateVertexNormals(v11m);
             }
+            RegenerateFaceNormals(v11m);
         }
     } else {
 
@@ -533,51 +521,10 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
             return;
         }
 
-        {
-            br_vector4 eqn;
-            float fv;
-
-            for (f = 0; f < model->nfaces; f++) {
-                fp = &model->faces[f];
-                BrPlaneEquation(&eqn, &model->vertices[fp->vertices[0]].p, &model->vertices[fp->vertices[1]].p, &model->vertices[fp->vertices[2]].p);
-
-                if (-1.0f < eqn.v[0]) {
-                    fv = eqn.v[0];
-                    if (1.0f <= eqn.v[0]) {
-                        fv = 1.0f;
-                    }
-                } else {
-                    fv = -0.9999999f;
-                }
-                fp->n.v[0] = fv;
-
-                if (-1.0f < eqn.v[1]) {
-                    fv = eqn.v[1];
-                    if (1.0f <= eqn.v[1]) {
-                        fv = 1.0f;
-                    }
-                } else {
-                    fv = -0.9999999f;
-                }
-                fp->n.v[1] = fv;
-
-                if (-1.0f < eqn.v[2]) {
-                    fv = eqn.v[2];
-                    if (1.0f <= eqn.v[2]) {
-                        fv = 1.0f;
-                    }
-                } else {
-                    fv = -0.9999999f;
-                }
-                fp->n.v[2] = fv;
-
-                fp->d = eqn.v[3];
-            }
-        }
+        PrepareFaceNormals(model);
         model->flags &= ~_BR_MODF_RESERVED;
 
-        for (f = 0; f < model->nfaces; f++) {
-            fp = &model->faces[f];
+        for (f = 0, fp = model->faces; f < model->nfaces; f++, fp++) {
 
             if (fp->material == NULL) {
                 model->flags |= _BR_MODF_RESERVED;
@@ -613,7 +560,7 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
 
         br_error r;
         br_geometry_stored *sg;
-        br_value_slot b;
+        br_boolean b;
         br_token_value tv[] = {
             { BRT_CAN_SHARE_B, { 1 } },
             { 0 },
@@ -629,7 +576,7 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
         if (r == 0 && sg != NULL) {
             model->stored = (br_object*)sg;
 
-            r = sg->dispatch->_query((br_object*)sg, &b, BRT_SHARED_B);
+            r = sg->dispatch->_query((br_object*)sg, (br_uint_32 *)&b, BRT_SHARED_B);
 
             if (r == 0 && !b) {
                 BrResFree(model->prepared);
@@ -836,20 +783,6 @@ int C2_HOOK_CDECL TVCompare_MVN(const void* p1, const void* p2) {
     return 0;
 }
 
-void C2_HOOK_STDCALL PrepareFaceNormals(br_model* model) {
-    br_vector4 v4;
-    br_face* fp;
-    int f;
-
-    for (f = 0; f < model->nfaces; f++) {
-        fp = &model->faces[f];
-        BrPlaneEquation(&v4, &model->vertices[fp->vertices[0]].p, &model->vertices[fp->vertices[1]].p, &model->vertices[fp->vertices[2]].p);
-        fp->n.v[0] = BrScalarToFractionClamp(v4.v[0]);
-        fp->n.v[1] = BrScalarToFractionClamp(v4.v[1]);
-        fp->n.v[2] = BrScalarToFractionClamp(v4.v[2]);
-        fp->d = v4.v[3];
-    }
-}
 
 // PARTIAL 96.92%: Smoothing 0x00520a90 [regalloc: *inner/*outer land in ebx/ebp the other way round; body identical]
 // FUNCTION: CARMA2_HW 0x00520a90
