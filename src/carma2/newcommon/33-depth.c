@@ -978,7 +978,7 @@ void C2_HOOK_STDCALL SetYon(br_scalar pYon) {
     for (i = 0; i < REC2_ASIZE(gCamera_list); i++) {
         if (gCamera_list[i] != NULL) {
             camera_ptr = gCamera_list[i]->type_data;
-            camera_ptr->yon_z = pYon;
+            camera_ptr->yon_z = Rec2ScaleYon(pYon);
         }
     }
     gCamera_yon = pYon;

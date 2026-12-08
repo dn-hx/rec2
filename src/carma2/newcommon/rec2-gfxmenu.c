@@ -16,12 +16,14 @@
 #include "42-input.h"
 #include "72-interface.h"
 #include "globvars.h"
+#include "globvrkm.h"
 
 extern int gFrontend_scrollbars_updated;
 extern tConnected_items* gConnected_items;
 extern tStruct_00686508* gPTR_00686508;
 extern tFrontend_slider* gCurrent_frontend_scrollbars;
 extern tFrontend_spec gFrontend_GRAPHICS;
+extern br_actor* gFrontend_actor;
 
 /* Layout like the Graphics screen: a red label per setting, the choices as a radio group next to it. */
 enum {
@@ -65,7 +67,7 @@ tFrontend_spec gFrontend_CUSTOM_GRAPHICS = {
     1,
     0,
     0,
-    8,
+    0,
     0,
     0,
     {
@@ -114,18 +116,18 @@ static void Rec2CustomGfx_WriteLayoutFile(void) {
     }
     fprintf(f, "VERSION 3\n\nCustom Graphics\n\n%d\n4\ngraph.tif\n\n", kItem_count);
     WriteElement(f, "X", 60, 60, 256, 32, 5, 5, 0, 0);
-    WriteElement(f, "OK", 540, 393, 128, 32, 6, 7, 1, 0);
-    WriteLabel(f, 100);
-    WriteChoices(f, 4, 100, 250, 80, 1);
-    WriteLabel(f, 120);
-    WriteChoices(f, 5, 120, 250, 60, 2);
-    WriteLabel(f, 140);
-    WriteChoices(f, 2, 140, 250, 80, 3);
-    WriteLabel(f, 160);
-    WriteChoices(f, 2, 160, 250, 80, 4);
-    WriteElement(f, "X", 60, 200, 460, 16, 3, 3, 0, 0);
-    WriteElement(f, "X", 60, 216, 460, 16, 3, 3, 0, 0);
-    WriteElement(f, "X", 60, 248, 460, 16, 3, 3, 0, 0);
+    WriteElement(f, "OK", 540, 231, 128, 32, 6, 7, 1, 0);
+    WriteLabel(f, 138);
+    WriteChoices(f, 4, 138, 250, 80, 1);
+    WriteLabel(f, 158);
+    WriteChoices(f, 5, 158, 250, 60, 2);
+    WriteLabel(f, 178);
+    WriteChoices(f, 2, 178, 250, 80, 3);
+    WriteLabel(f, 198);
+    WriteChoices(f, 2, 198, 250, 80, 4);
+    WriteElement(f, "X", 60, 96, 490, 16, 3, 3, 0, 0);
+    WriteElement(f, "X", 60, 112, 490, 16, 3, 3, 0, 0);
+    WriteElement(f, "X", 60, 226, 460, 16, 3, 3, 0, 0);
     fputs("\n//Scrolling list specs\n0\n\n//Radio Button specs\n4\n\n", f);
     WriteRadio(f, 1, kItem_msaa_first, 4);
     WriteRadio(f, 2, kItem_yon_first, 5);
@@ -133,6 +135,202 @@ static void Rec2CustomGfx_WriteLayoutFile(void) {
     WriteRadio(f, 4, kItem_filter_first, 2);
     fputs("\n//Level Bar specs\n0\n", f);
     fclose(f);
+}
+
+/*
+ * The dark panel behind the screen. The stock screens use morphing blob models (A/B/C-n.dat) whose size is fixed, so
+ * this screen draws its own panel in the same style (rounded corners) as one more actor of the
+ * front-end scene, with the same translucent black material. It is only visible while this screen is active.
+ */
+typedef struct {
+    float x;
+    float y;
+} tPanel_pt;
+
+static tPanel_pt gPanel_pts[160];
+static int gPanel_count;
+static br_actor* gPanel_actor;
+static br_token_value gPanel_prims[3];
+
+static void Panel_Pt(float pX, float pY) {
+
+    gPanel_pts[gPanel_count].x = pX;
+    gPanel_pts[gPanel_count].y = pY;
+    gPanel_count++;
+}
+
+static void Panel_Arc(float pCx, float pCy, float pR, int pA0, int pA1) {
+    int i;
+    float a;
+
+    for (i = 0; i <= 5; i++) {
+        a = (float)(pA0 + (pA1 - pA0) * i / 5.0f) * 3.14159265f / 180.0f;
+        Panel_Pt(pCx + pR * cosf(a), pCy + pR * sinf(a));
+    }
+}
+
+static float Panel_Cross(const tPanel_pt* a, const tPanel_pt* b, const tPanel_pt* c) {
+
+    return (b->x - a->x) * (c->y - a->y) - (b->y - a->y) * (c->x - a->x);
+}
+
+/* Outline of the panel, clockwise on the screen (y down); coordinates are screen pixels of the 640x480 menu */
+static void Panel_Outline(void) {
+    const float L = 50.0f;     /* left edge */
+    const float T = 52.0f;     /* top of the title tab */
+    const float TR = 225.0f;   /* right end of the title tab */
+    const float BT = 84.0f;    /* top of the body */
+    const float R = 570.0f;    /* right edge of the body */
+    const float R2 = 595.0f;   /* right edge of the OK plate */
+    const float B = 270.0f;    /* bottom */
+    const float PT = B - 47.0f; /* top of the OK plate */
+    const float NX = 98.0f;    /* the notch at the bottom left */
+    const float Yl = B - 20.0f;
+    const float r = 8.0f;
+
+    gPanel_count = 0;
+    Panel_Arc(L + r, T + r, r, 180, 270);
+    Panel_Arc(TR - r, T + r, r, 270, 360);
+    Panel_Arc(TR + r, BT - r, r, 180, 90);
+    Panel_Arc(R - r, BT + r, r, 270, 360);
+    Panel_Arc(R + r, PT - r, r, 180, 90);
+    Panel_Arc(R2 - r, PT + r, r, 270, 360);
+    Panel_Arc(R2 - r, B - r, r, 0, 90);
+    Panel_Arc(NX + r, B - r, r, 90, 180);
+    Panel_Arc(NX - r, Yl + r, r, 0, -90);
+    Panel_Arc(L + r, Yl - r, r, 90, 180);
+}
+
+/* Ear clipping; the triangles come out clockwise on the screen like the stock tinted polys */
+static int Panel_Triangulate(br_uint_16* pTris) {
+    int idx[160];
+    int n = gPanel_count;
+    int ntris = 0;
+    int i;
+    int guard = 0;
+    float area = 0.0f;
+    float sign;
+
+    for (i = 0; i < n; i++) {
+        const tPanel_pt* a = &gPanel_pts[i];
+        const tPanel_pt* b = &gPanel_pts[(i + 1) % n];
+
+        idx[i] = i;
+        area += a->x * b->y - b->x * a->y;
+    }
+    sign = area > 0.0f ? 1.0f : -1.0f;
+    while (n > 3 && guard++ < 1000) {
+        int found = 0;
+
+        for (i = 0; i < n; i++) {
+            int i0 = idx[(i + n - 1) % n];
+            int i1 = idx[i];
+            int i2 = idx[(i + 1) % n];
+            int j;
+            int inside = 0;
+
+            if (Panel_Cross(&gPanel_pts[i0], &gPanel_pts[i1], &gPanel_pts[i2]) * sign <= 0.0f) {
+                continue;
+            }
+            for (j = 0; j < n && !inside; j++) {
+                int k = idx[j];
+
+                if (k == i0 || k == i1 || k == i2) {
+                    continue;
+                }
+                if (Panel_Cross(&gPanel_pts[i0], &gPanel_pts[i1], &gPanel_pts[k]) * sign >= 0.0f
+                        && Panel_Cross(&gPanel_pts[i1], &gPanel_pts[i2], &gPanel_pts[k]) * sign >= 0.0f
+                        && Panel_Cross(&gPanel_pts[i2], &gPanel_pts[i0], &gPanel_pts[k]) * sign >= 0.0f) {
+                    inside = 1;
+                }
+            }
+            if (inside) {
+                continue;
+            }
+            pTris[ntris * 3 + 0] = (br_uint_16)i0;
+            pTris[ntris * 3 + 1] = (br_uint_16)(sign > 0.0f ? i1 : i2);
+            pTris[ntris * 3 + 2] = (br_uint_16)(sign > 0.0f ? i2 : i1);
+            ntris++;
+            for (j = i; j < n - 1; j++) {
+                idx[j] = idx[j + 1];
+            }
+            n--;
+            found = 1;
+            break;
+        }
+        if (!found) {
+            break;
+        }
+    }
+    if (n == 3) {
+        pTris[ntris * 3 + 0] = (br_uint_16)idx[0];
+        pTris[ntris * 3 + 1] = (br_uint_16)(sign > 0.0f ? idx[1] : idx[2]);
+        pTris[ntris * 3 + 2] = (br_uint_16)(sign > 0.0f ? idx[2] : idx[1]);
+        ntris++;
+    }
+    return ntris;
+}
+
+static void Rec2CustomGfx_ShowPanel(int pShow) {
+
+    if (pShow && gPanel_actor == NULL && gFrontend_actor != NULL) {
+        br_uint_16 tris[160 * 3];
+        int ntris;
+        int i;
+        br_model* model;
+        br_material* material;
+
+        Panel_Outline();
+        ntris = Panel_Triangulate(tris);
+        model = BrModelAllocate("Rec2 panel", gPanel_count, ntris);
+        if (model == NULL) {
+            return;
+        }
+        for (i = 0; i < gPanel_count; i++) {
+            model->vertices[i].p.v[0] = gPanel_pts[i].x;
+            model->vertices[i].p.v[1] = -gPanel_pts[i].y;
+            model->vertices[i].p.v[2] = 0.0f;
+            model->vertices[i].map.v[0] = 0.0f;
+            model->vertices[i].map.v[1] = 0.0f;
+        }
+        for (i = 0; i < ntris; i++) {
+            model->faces[i].vertices[0] = tris[i * 3 + 0];
+            model->faces[i].vertices[1] = tris[i * 3 + 1];
+            model->faces[i].vertices[2] = tris[i * 3 + 2];
+        }
+        model->flags |= BR_MODF_DONT_WELD | BR_MODF_KEEP_ORIGINAL;
+        BrModelAdd(model);
+
+        gPanel_prims[0].t = BRT_BLEND_B;
+        gPanel_prims[0].v.b = 1;
+        gPanel_prims[1].t = BRT_OPACITY_X;
+        gPanel_prims[1].v.x = BR_FIXED_INT(176);
+        gPanel_prims[2].t = BR_NULL_TOKEN;
+        gPanel_prims[2].v.u32 = 0;
+        material = BrMaterialAllocate("Rec2_panel");
+        material->colour = 0;
+        material->index_base = 0;
+        material->index_range = 1;
+        material->flags |= BR_MATF_TWO_SIDED;
+        material->extra_prim = gPanel_prims;
+        BrMaterialAdd(material);
+        BrMaterialUpdate(material, BR_MATU_ALL);
+
+        gPanel_actor = BrActorAllocate(BR_ACTOR_MODEL, NULL);
+        gPanel_actor->model = model;
+        gPanel_actor->material = material;
+        gPanel_actor->render_style = BR_RSTYLE_FACES;
+        BrMatrix34Translate(&gPanel_actor->t.t.mat, 0.0f, 0.0f, -2.5f);
+        /* FRONTEND_DestroyMenu looks at the identifiers of the scene's actors */
+        gPanel_actor->identifier = BrResStrDup(gPanel_actor, "Rec2Panel");
+    }
+    if (gPanel_actor != NULL) {
+        /* FRONTEND_DestroyMenu removes every actor in front of the backdrops, so add it again on each entry */
+        if (pShow && gPanel_actor->parent == NULL && gFrontend_actor != NULL) {
+            BrActorAdd(gFrontend_actor, gPanel_actor);
+        }
+        gPanel_actor->render_style = pShow ? BR_RSTYLE_FACES : BR_RSTYLE_NONE;
+    }
 }
 
 static void Rec2CustomGfx_SetText(tFrontend_spec* pFrontend, int pItem, const char* pText) {
@@ -162,9 +360,9 @@ static void Rec2CustomGfx_Fill(tFrontend_spec* pFrontend) {
     Rec2CustomGfx_SetText(pFrontend, kItem_msaa_label, "ANTI-ALIASING:");
     Rec2CustomGfx_SetText(pFrontend, kItem_yon_label, "DRAW DISTANCE:");
     Rec2CustomGfx_SetText(pFrontend, kItem_fog_label, "FOG:");
-    Rec2CustomGfx_SetText(pFrontend, kItem_filter_label, "SMOOTH SCALING:");
-    Rec2CustomGfx_SetText(pFrontend, kItem_note, "OPTIONAL CUSTOM SETTINGS THAT DIFFER");
-    Rec2CustomGfx_SetText(pFrontend, kItem_note2, "FROM THE ORIGINAL GAME.");
+    Rec2CustomGfx_SetText(pFrontend, kItem_filter_label, "BILINEAR SCALING:");
+    Rec2CustomGfx_SetText(pFrontend, kItem_note, "OPTIONAL CUSTOM GRAPHICS SETTINGS THAT ARE NOT");
+    Rec2CustomGfx_SetText(pFrontend, kItem_note2, "AVAILABLE IN THE ORIGINAL GAME.");
     Rec2CustomGfx_SetText(pFrontend, kItem_note3, "ANTI-ALIASING NEEDS A RESTART OF THE GAME");
     for (i = 0; i < 4; i++) {
         Rec2CustomGfx_SetText(pFrontend, kItem_msaa_first + i, kMsaa_text[i]);
@@ -196,6 +394,7 @@ static int C2_HOOK_FASTCALL Rec2CustomGfx_Infunc(tFrontend_spec* pFrontend) {
         }
     }
     Rec2CustomGfx_Fill(pFrontend);
+    Rec2CustomGfx_ShowPanel(1);
     gFrontend_scrollbars_updated = 0;
     EdgeTriggerModeOff();
     WaitForNoKeys();
@@ -209,6 +408,7 @@ static int C2_HOOK_FASTCALL Rec2CustomGfx_Infunc(tFrontend_spec* pFrontend) {
 static int C2_HOOK_FASTCALL Rec2CustomGfx_Outfunc(tFrontend_spec* pFrontend) {
     int sel;
 
+    Rec2CustomGfx_ShowPanel(0);
     sel = WhichItemIsSelectedIn(pFrontend, 1);
     if (sel >= kItem_msaa_first && sel <= kItem_msaa_last) {
         gRec2_gfx.msaa = kMsaa_values[sel - kItem_msaa_first];
@@ -225,6 +425,12 @@ static int C2_HOOK_FASTCALL Rec2CustomGfx_Outfunc(tFrontend_spec* pFrontend) {
     if (sel >= kItem_filter_first && sel <= kItem_filter_last) {
         gRec2_gfx.filter = sel == kItem_filter_first;
         gRec2_filter = gRec2_gfx.filter;
+    }
+    /* apply the draw distance to the cameras of a running race right away */
+    for (sel = 0; sel < 2; sel++) {
+        if (gCamera_list[sel] != NULL) {
+            ((br_camera*)gCamera_list[sel]->type_data)->yon_z = Rec2ScaleYon(gYon_multiplier * gCamera_yon);
+        }
     }
     Rec2GfxSave();
     return 1;
