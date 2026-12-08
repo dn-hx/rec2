@@ -8,6 +8,9 @@
 #include "brender/brender.h"
 
 #include <SDL3/SDL.h>
+#ifdef SDL_PLATFORM_SWITCH
+#include <switch.h>
+#endif
 
 int gASCII_table[151];
 int gASCII_shift_table[151];
@@ -838,6 +841,8 @@ extern bool gCursorPos_LastClick_Valid;
 
 static bool gSwitch_key_held[SDL_SCANCODE_COUNT];
 static Uint64 gSwitch_last_ticks;
+static bool gSwitch_touch_prev;
+static Uint64 gSwitch_touch_hold_until;
 static Uint64 gSwitch_last_click_ms;
 static bool gSwitch_left_prev;
 static bool gSwitch_right_prev;
@@ -1069,6 +1074,34 @@ void SDL3SwitchControllerAsKeyboardMouse(void) {
             gPD_mouse_position_y = 0.f;
         } else if (gPD_mouse_position_y > 479.f) {
             gPD_mouse_position_y = 479.f;
+        }
+    }
+    {
+        /*
+         * Touch screen: the first finger is the mouse (the frame is stretched over the whole 1280x720 screen).
+         * Read through libnx directly: SDL's Switch touch driver reports every finger as released again on its next
+         * poll. A tap is held down for at least 80 ms so that it is not lost between two game frames. Not in a race.
+         */
+        HidTouchScreenState touch;
+        bool touching = false;
+
+        if (!(gProgram_state.racing && !gInterface_within_race_mode) && hidGetTouchScreenStates(&touch, 1) && touch.count > 0) {
+            gPD_mouse_position_x = (float)touch.touches[0].x * (640.f / 1280.f);
+            gPD_mouse_position_y = (float)touch.touches[0].y * (480.f / 720.f);
+            if (gPD_mouse_position_x > 639.f) {
+                gPD_mouse_position_x = 639.f;
+            }
+            if (gPD_mouse_position_y > 479.f) {
+                gPD_mouse_position_y = 479.f;
+            }
+            touching = true;
+            if (!gSwitch_touch_prev) {
+                gSwitch_touch_hold_until = now + 80;
+            }
+        }
+        gSwitch_touch_prev = touching;
+        if (touching || now < gSwitch_touch_hold_until) {
+            left = true;
         }
     }
     /* Set the game's mouse state directly; no SDL mouse events are involved. */
