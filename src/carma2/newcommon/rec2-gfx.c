@@ -45,7 +45,13 @@ void C2_HOOK_FASTCALL Rec2GfxInit(void) {
         const char* level = getenv("REC2_SKY_LEVEL");
 
         gRec2_gfx.sky_level = 3;
-        if (level != NULL && level[0] >= 'A' && level[0] <= 'E') {
+        if (level != NULL && level[0] >= '0' && level[0] <= '9') {
+            /* percent, 20 to 100 in steps of 20 */
+            int percent = atoi(level);
+
+            gRec2_gfx.sky_level = percent <= 20 ? 0 : percent >= 100 ? 4 : (percent + 10) / 20 - 1;
+        } else if (level != NULL && level[0] >= 'A' && level[0] <= 'E') {
+            /* the letters A to E of earlier versions */
             gRec2_gfx.sky_level = level[0] - 'A';
         } else if (level != NULL && level[0] >= 'a' && level[0] <= 'e') {
             gRec2_gfx.sky_level = level[0] - 'a';
@@ -75,8 +81,8 @@ void C2_HOOK_FASTCALL Rec2GfxSave(void) {
     fprintf(f, "FPS %d\n", gRec2_gfx.fps);
     fprintf(f, "# SKY_FOG: 1 = the sky texture is veiled by the fog that is active in the race (needs sky texture and a fog/darkness effect)\n");
     fprintf(f, "SKY_FOG %d\n", gRec2_gfx.sky_fog);
-    fprintf(f, "# SKY_LEVEL: strength of the sky fog, A (thin strip at the horizon) to E (almost fully fogged)\n");
-    fprintf(f, "SKY_LEVEL %c\n", 'A' + gRec2_gfx.sky_level);
+    fprintf(f, "# SKY_LEVEL: strength of the sky fog in percent, 20 (thin strip at the horizon) to 100 (almost fully fogged)\n");
+    fprintf(f, "SKY_LEVEL %d\n", 20 * (gRec2_gfx.sky_level + 1));
     fclose(f);
 }
 

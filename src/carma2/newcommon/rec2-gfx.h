@@ -13,7 +13,7 @@
  *   fog_distance multiplies the distances of the fog (only while fog is on); 1 = as set by the track or the default
  *   fps         1: shows the frame rate during a race
  *   sky_fog     1: the sky texture is veiled with the colour of the fog that is active in the race
- *   sky_level   strength of the sky fog, A (thin strip at the horizon) .. E (almost completely fogged); D by default
+ *   sky_level   strength of the sky fog, 0..4 = 20% (thin strip at the horizon) .. 100% (almost completely fogged); 80% by default
  */
 
 #ifdef REC2_MATCHING
@@ -44,7 +44,7 @@ typedef struct {
     float fog_distance;
     int fps;
     int sky_fog;
-    int sky_level; /* 0..4 = A..E */
+    int sky_level; /* 0..4 = 20%..100% */
 } tRec2_gfx;
 
 extern tRec2_gfx gRec2_gfx;
