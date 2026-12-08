@@ -10,6 +10,10 @@
  *   yon_scale   multiplies the camera's draw distance; the game's own fog distances stay untouched
  *   fog         1: the game's fog is always on (ignores "depth cueing off") and tracks without fog get one
  *   filter      1: bilinear scaling of the 640x480 frame to the screen
+ *   fog_distance multiplies the distances of the fog (only while fog is on); 1 = as set by the track or the default
+ *   fps         1: shows the frame rate during a race
+ *   sky_fog     1: the sky texture is veiled with the colour of the fog that is active in the race
+ *   sky_level   strength of the sky fog, A (thin strip at the horizon) .. E (almost completely fogged); D by default
  */
 
 #ifdef REC2_MATCHING
@@ -17,11 +21,14 @@
 #define Rec2GfxYonScale() 1.0f
 #define Rec2ScaleYon(pYon) (pYon)
 #define Rec2GfxFogOn() 0
+#define Rec2SkyFogWanted() 0
 #define Rec2GfxAdjustTrackFog(pEffect) ((void)0)
 #define Rec2SkyFogOn(pColour, pHorizon) ((void)0)
 #define Rec2SkyFogOff() ((void)0)
 #define Rec2SkyHorizon() 0.0f
 #define Rec2GfxAddMenuButton(pFrontend) ((void)0)
+#define Rec2ScaleFogMaterial(pMaterial) ((void)0)
+#define Rec2DrawFps() ((void)0)
 #define Rec2SkyHorizonColour(pSky) 0u
 #define Rec2GfxEffectColour(pEffect) 0u
 
@@ -34,6 +41,10 @@ typedef struct {
     float yon_scale;
     int fog;
     int filter;
+    float fog_distance;
+    int fps;
+    int sky_fog;
+    int sky_level; /* 0..4 = A..E */
 } tRec2_gfx;
 
 extern tRec2_gfx gRec2_gfx;
@@ -45,11 +56,15 @@ extern void C2_HOOK_FASTCALL Rec2GfxSave(void);
 extern float C2_HOOK_FASTCALL Rec2GfxYonScale(void);
 #define Rec2ScaleYon(pYon) ((pYon) * Rec2GfxYonScale())
 extern int C2_HOOK_FASTCALL Rec2GfxFogOn(void);
+#define Rec2SkyFogWanted() (gRec2_gfx.sky_fog)
 extern void C2_HOOK_FASTCALL Rec2GfxAdjustTrackFog(tDepth_effect* pEffect);
 extern void C2_HOOK_FASTCALL Rec2SkyFogOn(tU32 pColour, float pHorizon);
 extern void C2_HOOK_FASTCALL Rec2SkyFogOff(void);
 extern float C2_HOOK_FASTCALL Rec2SkyHorizon(void);
 extern void C2_HOOK_FASTCALL Rec2GfxAddMenuButton(tFrontend_spec* pFrontend);
+extern void C2_HOOK_FASTCALL Rec2ScaleFogMaterial(br_material* pMaterial);
+extern void C2_HOOK_FASTCALL Rec2DrawFps(void);
+extern void C2_HOOK_FASTCALL Rec2ReapplyFog(void);
 extern tU32 C2_HOOK_FASTCALL Rec2SkyHorizonColour(br_pixelmap* pSky);
 extern tU32 C2_HOOK_FASTCALL Rec2GfxEffectColour(tDepth_effect* pEffect);
 

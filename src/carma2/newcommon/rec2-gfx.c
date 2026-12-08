@@ -7,10 +7,11 @@
 #include <stdlib.h>
 
 #include "globvars.h"
+#include "19-font.h"
 #include "globvrpb.h"
 #include "18-graphics2.h"
 
-tRec2_gfx gRec2_gfx = { -1, 1.0f, 0, 0 };
+tRec2_gfx gRec2_gfx = { -1, 1.0f, 0, 0, 1.0f, 0, 0, 3 };
 int gRec2_filter;
 float gRec2_distance_fog[10];
 
@@ -34,6 +35,22 @@ void C2_HOOK_FASTCALL Rec2GfxInit(void) {
     }
     gRec2_gfx.fog = Rec2GfxEnvFloat("REC2_FOG", 0.0f) != 0.0f;
     gRec2_gfx.filter = Rec2GfxEnvFloat("REC2_FILTER", 0.0f) != 0.0f;
+    gRec2_gfx.fog_distance = Rec2GfxEnvFloat("REC2_FOG_DISTANCE", 1.0f);
+    if (gRec2_gfx.fog_distance < 0.1f) {
+        gRec2_gfx.fog_distance = 1.0f;
+    }
+    gRec2_gfx.fps = Rec2GfxEnvFloat("REC2_FPS", 0.0f) != 0.0f;
+    gRec2_gfx.sky_fog = Rec2GfxEnvFloat("REC2_SKY_FOG", 0.0f) != 0.0f;
+    {
+        const char* level = getenv("REC2_SKY_LEVEL");
+
+        gRec2_gfx.sky_level = 3;
+        if (level != NULL && level[0] >= 'A' && level[0] <= 'E') {
+            gRec2_gfx.sky_level = level[0] - 'A';
+        } else if (level != NULL && level[0] >= 'a' && level[0] <= 'e') {
+            gRec2_gfx.sky_level = level[0] - 'a';
+        }
+    }
     gRec2_filter = gRec2_gfx.filter;
 }
 
@@ -50,8 +67,16 @@ void C2_HOOK_FASTCALL Rec2GfxSave(void) {
     fprintf(f, "YON_SCALE %g\n", gRec2_gfx.yon_scale);
     fprintf(f, "# FOG: 1 = fog on every track (and ignore \"depth cueing off\"), 0 = as the original\n");
     fprintf(f, "FOG %d\n", gRec2_gfx.fog);
+    fprintf(f, "# FOG_DISTANCE: multiplies the distances of the fog while FOG is 1 (0.5 = denser, 2 = thinner)\n");
+    fprintf(f, "FOG_DISTANCE %g\n", gRec2_gfx.fog_distance);
     fprintf(f, "# FILTER: 1 = bilinear scaling of the 640x480 frame to the screen, 0 = nearest\n");
     fprintf(f, "FILTER %d\n", gRec2_gfx.filter);
+    fprintf(f, "# FPS: 1 = show the frame rate during a race\n");
+    fprintf(f, "FPS %d\n", gRec2_gfx.fps);
+    fprintf(f, "# SKY_FOG: 1 = the sky texture is veiled by the fog that is active in the race (needs sky texture and a fog/darkness effect)\n");
+    fprintf(f, "SKY_FOG %d\n", gRec2_gfx.sky_fog);
+    fprintf(f, "# SKY_LEVEL: strength of the sky fog, A (thin strip at the horizon) to E (almost fully fogged)\n");
+    fprintf(f, "SKY_LEVEL %c\n", 'A' + gRec2_gfx.sky_level);
     fclose(f);
 }
 
@@ -177,7 +202,40 @@ void C2_HOOK_FASTCALL Rec2SkyFogOn(tU32 pColour, float pHorizon) {
     gRec2_distance_fog[4] = (float)(pColour & 0xff) / 255.0f;
     gRec2_distance_fog[6] = 1.0f;
     gRec2_distance_fog[7] = pHorizon;
-    gRec2_distance_fog[8] = Rec2GfxEnvFloat("REC2_SKY_FOG_RAMP", 0.035f);
+    /* [8]: how far above the horizon (fraction of the sky image) the fog reaches, [9]: how much of the fog colour
+     * the top of the visible sky still gets */
+    {
+        static const float kSpread[5] = { 0.035f, 0.15f, 0.25f, 0.30f, 0.35f };
+        static const float kVeil[5] = { 0.0f, 0.25f, 0.45f, 0.65f, 0.85f };
+        int level = gRec2_gfx.sky_level;
+
+        if (level < 0 || level > 4) {
+            level = 3;
+        }
+        gRec2_distance_fog[8] = kSpread[level];
+        gRec2_distance_fog[9] = kVeil[level];
+    }
+}
+
+/* Applies the custom fog distance to a material the game has just set up for the current depth effect */
+void C2_HOOK_FASTCALL Rec2ScaleFogMaterial(br_material* pMaterial) {
+
+    if (!Rec2GfxFogOn() || !(pMaterial->flags & BR_MATF_FOG_LOCAL) || gRec2_gfx.fog_distance == 1.0f) {
+        return;
+    }
+    pMaterial->fog_min *= gRec2_gfx.fog_distance;
+    pMaterial->fog_max *= gRec2_gfx.fog_distance;
+}
+
+/* Frame rate (tenths of frames per second, averaged by the main loop) at the left of the screen during a race */
+void C2_HOOK_FASTCALL Rec2DrawFps(void) {
+    char text[32];
+
+    if (!gRec2_gfx.fps) {
+        return;
+    }
+    snprintf(text, sizeof(text), "%d.%d FPS", gFrame_rate / 10, gFrame_rate % 10);
+    DRPixelmapText(gRender_screen, 8, 112, &gFonts[4], text, 200);
 }
 
 void C2_HOOK_FASTCALL Rec2SkyFogOff(void) {

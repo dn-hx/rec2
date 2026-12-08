@@ -603,6 +603,7 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
         DoTestHeadup();
         DoPSPowerupHeadups();
     }
+    Rec2DrawFps();
     MapStuffAfterRender();
     if (gNet_mode != eNet_mode_none) {
         DisplayUserMessage();
@@ -931,7 +932,7 @@ void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_p
     sky_pixelmap = (pColour->width == gBack_screen->width) ? gBack_screen : pColour;
     if (gProgram_state.current_depth_effect.sky_texture != NULL && (gLast_camera_special_volume == NULL || gLast_camera_special_volume->sky_col <= -1)) {
         (void)Rec2SkyHorizonColour(gProgram_state.current_depth_effect.sky_texture);
-        if (Rec2GfxFogOn() && gProgram_state.current_depth_effect.type != eDepth_effect_none) {
+        if (Rec2SkyFogWanted() && gProgram_state.current_depth_effect.type != eDepth_effect_none) {
             Rec2SkyFogOn(Rec2GfxEffectColour(&gProgram_state.current_depth_effect), Rec2SkyHorizon());
         }
         BrZbsSceneRenderBegin(gUniverse_actor, pCamera, pColour, pDepth);

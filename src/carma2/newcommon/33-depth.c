@@ -171,6 +171,7 @@ void C2_HOOK_FASTCALL FogAccordingToGPSCDE(br_material* pMaterial) {
         pMaterial->flags |= BR_MATF_FOG_LOCAL;
         break;
     }
+    Rec2ScaleFogMaterial(pMaterial);
     BrMaterialUpdate(pMaterial, BR_MATU_ALL);
 }
 
@@ -258,6 +259,14 @@ void C2_HOOK_FASTCALL FrobFog(void) {
     }
     FogAccordingToGPSCDE(gDefault_track_material);
 }
+
+#ifndef REC2_MATCHING
+/* for the Custom graphics screen: apply the current depth effect (and the custom fog distance) to the materials */
+void C2_HOOK_FASTCALL Rec2ReapplyFog(void) {
+
+    FrobFog();
+}
+#endif
 
 // PARTIAL 30.46%: MungeSkyVs 0x00445500 [structure] - prologue and outer-loop constants fixed; frame 8 vs 0xc (orig keeps pMaterial in a slot); first 12-loop and vertex-copy loop shape differ; see state/findings/MungeSkyVs.md
 // FUNCTION: CARMA2_HW 0x00445500

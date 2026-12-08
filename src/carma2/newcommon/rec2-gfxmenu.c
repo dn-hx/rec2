@@ -38,17 +38,32 @@ enum {
     kItem_fog_label,
     kItem_fog_first, /* 2 choices */
     kItem_fog_last = kItem_fog_first + 1,
+    kItem_fogdist_label,
+    kItem_fogdist_first, /* 6 choices */
+    kItem_fogdist_last = kItem_fogdist_first + 5,
+    kItem_sky_label,
+    kItem_sky_first, /* 2 choices */
+    kItem_sky_last = kItem_sky_first + 1,
+    kItem_skylevel_label,
+    kItem_skylevel_first, /* 5 choices */
+    kItem_skylevel_last = kItem_skylevel_first + 4,
     kItem_filter_label,
     kItem_filter_first, /* 2 choices */
     kItem_filter_last = kItem_filter_first + 1,
+    kItem_fps_label,
+    kItem_fps_first, /* 2 choices */
+    kItem_fps_last = kItem_fps_first + 1,
     kItem_note,
     kItem_note2,
     kItem_note3,
+    kItem_note4,
+    kItem_note5,
     kItem_count
 };
 
 static const int kMsaa_values[] = { 0, 2, 4, 8 };
 static const float kYon_values[] = { 1.0f, 2.0f, 3.0f, 4.0f, 6.0f };
+static const float kFogDist_values[] = { 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f };
 
 static int C2_HOOK_FASTCALL Rec2CustomGfx_Infunc(tFrontend_spec* pFrontend);
 static int C2_HOOK_FASTCALL Rec2CustomGfx_Outfunc(tFrontend_spec* pFrontend);
@@ -76,8 +91,12 @@ tFrontend_spec gFrontend_CUSTOM_GRAPHICS = {
         LABEL, CHOICE, CHOICE, CHOICE, CHOICE,
         LABEL, CHOICE, CHOICE, CHOICE, CHOICE, CHOICE,
         LABEL, CHOICE, CHOICE,
+        LABEL, CHOICE, CHOICE, CHOICE, CHOICE, CHOICE, CHOICE,
         LABEL, CHOICE, CHOICE,
-        LABEL, LABEL, LABEL,
+        LABEL, CHOICE, CHOICE, CHOICE, CHOICE, CHOICE,
+        LABEL, CHOICE, CHOICE,
+        LABEL, CHOICE, CHOICE,
+        LABEL, LABEL, LABEL, LABEL, LABEL,
     }
 };
 
@@ -114,25 +133,39 @@ static void Rec2CustomGfx_WriteLayoutFile(void) {
     if (f == NULL) {
         return;
     }
-    fprintf(f, "VERSION 3\n\nCustom Graphics\n\n%d\n4\ngraph.tif\n\n", kItem_count);
+    fprintf(f, "VERSION 3\n\nCustom Graphics\n\n%d\n8\ngraph.tif\n\n", kItem_count);
     WriteElement(f, "X", 60, 60, 256, 32, 5, 5, 0, 0);
-    WriteElement(f, "OK", 540, 231, 128, 32, 6, 7, 1, 0);
+    WriteElement(f, "OK", 540, 337, 128, 32, 6, 7, 1, 0);
     WriteLabel(f, 138);
-    WriteChoices(f, 4, 138, 250, 80, 1);
+    WriteChoices(f, 4, 138, 250, 50, 1);
     WriteLabel(f, 158);
-    WriteChoices(f, 5, 158, 250, 60, 2);
+    WriteChoices(f, 5, 158, 250, 40, 2);
     WriteLabel(f, 178);
-    WriteChoices(f, 2, 178, 250, 80, 3);
+    WriteChoices(f, 2, 178, 250, 50, 3);
     WriteLabel(f, 198);
-    WriteChoices(f, 2, 198, 250, 80, 4);
+    WriteChoices(f, 6, 198, 250, 50, 4);
+    WriteLabel(f, 218);
+    WriteChoices(f, 2, 218, 250, 50, 5);
+    WriteLabel(f, 238);
+    WriteChoices(f, 5, 238, 250, 40, 6);
+    WriteLabel(f, 258);
+    WriteChoices(f, 2, 258, 250, 50, 7);
+    WriteLabel(f, 278);
+    WriteChoices(f, 2, 278, 250, 50, 8);
     WriteElement(f, "X", 60, 96, 490, 16, 3, 3, 0, 0);
     WriteElement(f, "X", 60, 112, 490, 16, 3, 3, 0, 0);
-    WriteElement(f, "X", 60, 226, 460, 16, 3, 3, 0, 0);
-    fputs("\n//Scrolling list specs\n0\n\n//Radio Button specs\n4\n\n", f);
+    WriteElement(f, "X", 60, 306, 480, 16, 3, 3, 0, 0);
+    WriteElement(f, "X", 60, 322, 440, 16, 3, 3, 0, 0);
+    WriteElement(f, "X", 60, 338, 470, 16, 3, 3, 0, 0);
+    fputs("\n//Scrolling list specs\n0\n\n//Radio Button specs\n8\n\n", f);
     WriteRadio(f, 1, kItem_msaa_first, 4);
     WriteRadio(f, 2, kItem_yon_first, 5);
     WriteRadio(f, 3, kItem_fog_first, 2);
-    WriteRadio(f, 4, kItem_filter_first, 2);
+    WriteRadio(f, 4, kItem_fogdist_first, 6);
+    WriteRadio(f, 5, kItem_sky_first, 2);
+    WriteRadio(f, 6, kItem_skylevel_first, 5);
+    WriteRadio(f, 7, kItem_filter_first, 2);
+    WriteRadio(f, 8, kItem_fps_first, 2);
     fputs("\n//Level Bar specs\n0\n", f);
     fclose(f);
 }
@@ -182,7 +215,7 @@ static void Panel_Outline(void) {
     const float BT = 84.0f;    /* top of the body */
     const float R = 570.0f;    /* right edge of the body */
     const float R2 = 595.0f;   /* right edge of the OK plate */
-    const float B = 270.0f;    /* bottom */
+    const float B = 376.0f;    /* bottom */
     const float PT = B - 47.0f; /* top of the OK plate */
     const float NX = 98.0f;    /* the notch at the bottom left */
     const float Yl = B - 20.0f;
@@ -355,15 +388,22 @@ static void Rec2CustomGfx_Fill(tFrontend_spec* pFrontend) {
     static const char* const kYon_text[] = { "1X", "2X", "3X", "4X", "6X" };
     int i;
     int msaa = 0;
+    int fogdist_index = 1;
 
     Rec2CustomGfx_SetText(pFrontend, kItem_title, "CUSTOM");
     Rec2CustomGfx_SetText(pFrontend, kItem_msaa_label, "ANTI-ALIASING:");
     Rec2CustomGfx_SetText(pFrontend, kItem_yon_label, "DRAW DISTANCE:");
     Rec2CustomGfx_SetText(pFrontend, kItem_fog_label, "FOG:");
+    Rec2CustomGfx_SetText(pFrontend, kItem_fogdist_label, "FOG DISTANCE:");
+    Rec2CustomGfx_SetText(pFrontend, kItem_sky_label, "SKY FOG:");
+    Rec2CustomGfx_SetText(pFrontend, kItem_skylevel_label, "SKY FOG INTENSITY:");
     Rec2CustomGfx_SetText(pFrontend, kItem_filter_label, "BILINEAR SCALING:");
+    Rec2CustomGfx_SetText(pFrontend, kItem_fps_label, "FPS COUNTER:");
     Rec2CustomGfx_SetText(pFrontend, kItem_note, "OPTIONAL CUSTOM GRAPHICS SETTINGS THAT ARE NOT");
     Rec2CustomGfx_SetText(pFrontend, kItem_note2, "AVAILABLE IN THE ORIGINAL GAME.");
     Rec2CustomGfx_SetText(pFrontend, kItem_note3, "ANTI-ALIASING NEEDS A RESTART OF THE GAME");
+    Rec2CustomGfx_SetText(pFrontend, kItem_note4, "FOG ON/OFF APPLIES FROM THE NEXT RACE");
+    Rec2CustomGfx_SetText(pFrontend, kItem_note5, "SKY FOG NEEDS SKY TEXTURE AND ACTIVE FOG");
     for (i = 0; i < 4; i++) {
         Rec2CustomGfx_SetText(pFrontend, kItem_msaa_first + i, kMsaa_text[i]);
         if (kMsaa_values[i] == gRec2_gfx.msaa) {
@@ -377,11 +417,36 @@ static void Rec2CustomGfx_Fill(tFrontend_spec* pFrontend) {
     Rec2CustomGfx_SetText(pFrontend, kItem_fog_first + 1, "OFF");
     Rec2CustomGfx_SetText(pFrontend, kItem_filter_first, "ON");
     Rec2CustomGfx_SetText(pFrontend, kItem_filter_first + 1, "OFF");
+    Rec2CustomGfx_SetText(pFrontend, kItem_sky_first, "ON");
+    Rec2CustomGfx_SetText(pFrontend, kItem_sky_first + 1, "OFF");
+    for (i = 0; i < 5; i++) {
+        static const char* const kLevel_text[] = { "A", "B", "C", "D", "E" };
+
+        Rec2CustomGfx_SetText(pFrontend, kItem_skylevel_first + i, kLevel_text[i]);
+    }
+    Rec2CustomGfx_SetText(pFrontend, kItem_fps_first, "ON");
+    Rec2CustomGfx_SetText(pFrontend, kItem_fps_first + 1, "OFF");
+    {
+        static const char* const kFogDist_text[] = { "0.5X", "1X", "1.5X", "2X", "3X", "4X" };
+        int best = 1;
+
+        for (i = 0; i < 6; i++) {
+            Rec2CustomGfx_SetText(pFrontend, kItem_fogdist_first + i, kFogDist_text[i]);
+            if (fabsf(kFogDist_values[i] - gRec2_gfx.fog_distance) < fabsf(kFogDist_values[best] - gRec2_gfx.fog_distance)) {
+                best = i;
+            }
+        }
+        fogdist_index = best;
+    }
     FuckWithWidths(pFrontend);
     SelectThisItemIn(pFrontend, 1, kItem_msaa_first + msaa);
     SelectThisItemIn(pFrontend, 2, kItem_yon_first + Rec2CustomGfx_YonIndex(gRec2_gfx.yon_scale));
     SelectThisItemIn(pFrontend, 3, gRec2_gfx.fog ? kItem_fog_first : kItem_fog_first + 1);
-    SelectThisItemIn(pFrontend, 4, gRec2_gfx.filter ? kItem_filter_first : kItem_filter_first + 1);
+    SelectThisItemIn(pFrontend, 4, kItem_fogdist_first + fogdist_index);
+    SelectThisItemIn(pFrontend, 5, gRec2_gfx.sky_fog ? kItem_sky_first : kItem_sky_first + 1);
+    SelectThisItemIn(pFrontend, 6, kItem_skylevel_first + gRec2_gfx.sky_level);
+    SelectThisItemIn(pFrontend, 7, gRec2_gfx.filter ? kItem_filter_first : kItem_filter_first + 1);
+    SelectThisItemIn(pFrontend, 8, gRec2_gfx.fps ? kItem_fps_first : kItem_fps_first + 1);
 }
 
 static int C2_HOOK_FASTCALL Rec2CustomGfx_Infunc(tFrontend_spec* pFrontend) {
@@ -422,15 +487,35 @@ static int C2_HOOK_FASTCALL Rec2CustomGfx_Outfunc(tFrontend_spec* pFrontend) {
         gRec2_gfx.fog = sel == kItem_fog_first;
     }
     sel = WhichItemIsSelectedIn(pFrontend, 4);
+    if (sel >= kItem_fogdist_first && sel <= kItem_fogdist_last) {
+        gRec2_gfx.fog_distance = kFogDist_values[sel - kItem_fogdist_first];
+    }
+    sel = WhichItemIsSelectedIn(pFrontend, 5);
+    if (sel >= kItem_sky_first && sel <= kItem_sky_last) {
+        gRec2_gfx.sky_fog = sel == kItem_sky_first;
+    }
+    sel = WhichItemIsSelectedIn(pFrontend, 6);
+    if (sel >= kItem_skylevel_first && sel <= kItem_skylevel_last) {
+        gRec2_gfx.sky_level = sel - kItem_skylevel_first;
+    }
+    sel = WhichItemIsSelectedIn(pFrontend, 7);
     if (sel >= kItem_filter_first && sel <= kItem_filter_last) {
         gRec2_gfx.filter = sel == kItem_filter_first;
         gRec2_filter = gRec2_gfx.filter;
+    }
+    sel = WhichItemIsSelectedIn(pFrontend, 8);
+    if (sel >= kItem_fps_first && sel <= kItem_fps_last) {
+        gRec2_gfx.fps = sel == kItem_fps_first;
     }
     /* apply the draw distance to the cameras of a running race right away */
     for (sel = 0; sel < 2; sel++) {
         if (gCamera_list[sel] != NULL) {
             ((br_camera*)gCamera_list[sel]->type_data)->yon_z = Rec2ScaleYon(gYon_multiplier * gCamera_yon);
         }
+    }
+    /* apply the fog distance to the materials of a running race right away */
+    if (gProgram_state.racing) {
+        Rec2ReapplyFog();
     }
     Rec2GfxSave();
     return 1;

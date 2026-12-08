@@ -302,7 +302,7 @@ static const char* kSceneFragment =
     "uniform float u_fog_table[64];\n"
     "uniform vec4 u_dfog;\n"
     "uniform vec3 u_dfog_colour;\n"
-    "uniform vec3 u_skyfog;\n"
+    "uniform vec4 u_skyfog;\n"
     "in float v_w;\n"
     "out vec4 o_color;\n"
     /* Glide table fog: entry i belongs to w = 2^(3 + i/4) / (8 - i%4) (guFogTableIndexToW); between two entries
@@ -351,7 +351,8 @@ static const char* kSceneFragment =
     "        c.rgb = mix(c.rgb, u_dfog_colour, clamp((v_w - u_dfog.x) / (u_dfog.y - u_dfog.x), 0.0, 1.0));\n"
     "    }\n"
     "    if (u_skyfog.x > 0.5) {\n"
-    "        c.rgb = mix(c.rgb, u_dfog_colour, clamp((v_uv.y - (u_skyfog.y - u_skyfog.z)) / u_skyfog.z, 0.0, 1.0));\n"
+    "        float prox = clamp(1.0 - (u_skyfog.y - v_uv.y) / u_skyfog.z, 0.0, 1.0);\n"
+    "        c.rgb = mix(c.rgb, u_dfog_colour, u_skyfog.w + (1.0 - u_skyfog.w) * pow(prox, 1.5));\n"
     "    }\n"
     "    o_color = c;\n"
     "}\n";
@@ -2075,7 +2076,7 @@ static void apply_distance_fog(void) {
     now[5] = sky ? 1.0f : 0.0f;
     now[6] = sky ? gRec2_distance_fog[7] : 0.0f;
     now[7] = sky ? gRec2_distance_fog[8] : 0.0f;
-    now[8] = 0.0f;
+    now[8] = sky ? gRec2_distance_fog[9] : 0.0f;
     if (last_prog == G.scene_prog && memcmp(now, last, sizeof(now)) == 0) {
         return;
     }
@@ -2083,7 +2084,7 @@ static void apply_distance_fog(void) {
     memcpy(last, now, sizeof(now));
     p_glUniform4f(G.u_dfog, now[0], now[1], 0.0f, 0.0f);
     p_glUniform3f(G.u_dfog_colour, now[2], now[3], now[4]);
-    p_glUniform3f(G.u_skyfog, now[5], now[6], now[7]);
+    p_glUniform4f(G.u_skyfog, now[5], now[6], now[7], now[8]);
 }
 
 static void apply_render_state(void) {
