@@ -1661,6 +1661,14 @@ typedef enum {
     eTexture_animation_mirror = 3
 } tTexture_animation_type;
 
+/* The funk files may define more animation frames than the 8 of the original layout (FUNFAIR1 has 10); the extra frames then
+ * overrun the entry into the next one, which is harmless by luck in the 32-bit layout but crashed the 64-bit build. */
+#ifdef REC2_MATCHING
+#define REC2_FUNK_MAX_FRAMES 8
+#else
+#define REC2_FUNK_MAX_FRAMES 32
+#endif
+
 typedef struct {
     br_vector3 v[3];
     br_vector3 n;
@@ -1760,8 +1768,8 @@ typedef struct {
             int texture_count;
             int current_frame;
             undefined has_matrix;
-            br_pixelmap *textures[8];
-            br_matrix23 mat[8];
+            br_pixelmap *textures[REC2_FUNK_MAX_FRAMES];
+            br_matrix23 mat[REC2_FUNK_MAX_FRAMES];
         } frames_info;
         struct {
             tU8* flic_data;

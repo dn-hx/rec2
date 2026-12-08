@@ -619,6 +619,12 @@ have_funk:
                 break;
             }
             the_funk->texture_animation_data.frames_info.texture_count = (int)GetAScalar(pF);
+#ifndef REC2_MATCHING
+            if (the_funk->texture_animation_data.frames_info.texture_count > REC2_FUNK_MAX_FRAMES) {
+                dr_dprintf("Funkotronic with %d animation frames, only %d are supported", the_funk->texture_animation_data.frames_info.texture_count, REC2_FUNK_MAX_FRAMES);
+                the_funk->texture_animation_data.frames_info.texture_count = REC2_FUNK_MAX_FRAMES;
+            }
+#endif
             the_funk->texture_animation_data.frames_info.current_frame = 0;
             the_funk->texture_animation_data.frames_info.has_matrix = 0;
             for (i = 0; i < the_funk->texture_animation_data.frames_info.texture_count; i++) {
