@@ -39,8 +39,10 @@ extern unsigned long long gRec2_gl_tick_hz;
 #define PERF_ADD(pIndex, pStart) (gRec2_gl_t[pIndex] += PERF_T() - (pStart))
 
 extern int gRec2_filter; /* defined by the game (rec2-gfx.c) */
+extern int gRec2_hud_overlay_window; /* set by the game while it draws the race HUD (rec2-gfx.h) */
 
 #define D3DGL_WIDTH 640
+#define OVERLAY_MARKER 0x0001u /* see overlay_lock */
 #define D3DGL_HEIGHT 480
 #define D3DGL_MAX_HANDLES 4096
 
@@ -200,6 +202,9 @@ static struct {
     GLuint vbo;
     GLuint scene_prog;
     GLuint present_prog;
+    GLuint overlay_prog;    /* draws the HUD overlay over the picture */
+    GLuint overlay_tex;     /* the HUD overlay, 16 bit integer texels */
+    int overlay_active;     /* the back buffer lock hands out the overlay (see overlay_lock) */
     GLuint white_tex;
     GLint u_size;
     GLint u_textured;
@@ -388,6 +393,20 @@ static const char* kPresentFragment =
     "out vec4 o_color;\n"
     "void main() {\n"
     "    o_color = vec4(texture(u_tex, vec2(v_uv.x, 1.0 - v_uv.y)).rgb, 1.0);\n"
+    "}\n";
+
+/* The HUD overlay: texels holding the marker value are left out, the others are RGB565 colours, expanded like
+ * expand_channel() does for the back buffer upload */
+static const char* kOverlayFragment =
+    "#version 150\n"
+    "uniform usampler2D u_overlay;\n"
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    uint c = texelFetch(u_overlay, ivec2(gl_FragCoord.xy), 0).r;\n"
+    "    if (c == 1u) {\n"
+    "        discard;\n"
+    "    }\n"
+    "    o_color = vec4(float(((c >> 11) & 31u) * 255u / 31u), float(((c >> 5) & 63u) * 255u / 63u), float((c & 31u) * 255u / 31u), 255.0) / 255.0;\n"
     "}\n";
 
 static GLuint compile_shader(GLenum type, const char* source) {
@@ -684,6 +703,11 @@ static int ensure_gl(void) {
 
     G.scene_prog = link_program(kSceneVertex, kSceneFragment, 1);
     G.present_prog = link_program(kPresentVertex, kPresentFragment, 0);
+    G.overlay_prog = link_program(kPresentVertex, kOverlayFragment, 0);
+    if (G.overlay_prog != 0) {
+        p_glUseProgram(G.overlay_prog);
+        p_glUniform1i(p_glGetUniformLocation(G.overlay_prog, "u_overlay"), 0);
+    }
     if (G.scene_prog == 0 || G.present_prog == 0) {
         return 0;
     }
@@ -717,6 +741,28 @@ static int ensure_gl(void) {
     p_glGenTextures(1, &G.color_tex);
     p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
     p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, D3DGL_WIDTH, D3DGL_HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    p_glGenTextures(1, &G.overlay_tex);
+    p_glBindTexture(GL_TEXTURE_2D, G.overlay_tex);
+    {
+        /* starts out empty: every texel holds the marker */
+        uint16_t* empty = malloc(sizeof(uint16_t) * D3DGL_WIDTH * D3DGL_HEIGHT);
+
+        if (empty != NULL) {
+            int i;
+
+            for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT; i++) {
+                empty[i] = (uint16_t)OVERLAY_MARKER;
+            }
+            p_glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+        }
+        p_glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, D3DGL_WIDTH, D3DGL_HEIGHT, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, empty);
+        if (empty == NULL) {
+            G.overlay_prog = 0; /* no overlay without a defined texture */
+        }
+        free(empty);
+    }
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     p_glGenRenderbuffers(1, &G.depth_rb);
@@ -904,6 +950,110 @@ static void read_back_shadow(void) {
     PERF_ADD(6, t0);
 }
 
+static void make_gpu_current(void);
+
+/*
+ * HUD overlay (on by default, REC2_HUD_OVERLAY=0 turns it off): while the game draws the race HUD (gRec2_hud_overlay_window), a lock of the back
+ * buffer does not read the picture back from the GPU. The game gets a buffer filled with a marker value instead, and at
+ * the unlock every pixel it wrote is drawn over the picture by the GPU. This is what the original D3D driver did on
+ * cards that cannot lock during a 3D scene (gNo_2d_during_3d_scene: the 2D went into gDevice_pixels, 0 = transparent,
+ * merged at the flip): the game's 2D code only writes to the screen while it draws the HUD. The marker is 0x0001 instead
+ * of 0, so black HUD pixels stay black.
+ */
+
+static int overlay_on(void) {
+    static int on = -1;
+
+    if (on < 0) {
+        const char* env = getenv("REC2_HUD_OVERLAY");
+
+        on = env == NULL || atoi(env) != 0; /* on unless REC2_HUD_OVERLAY=0 */
+    }
+    return on;
+}
+
+static void overlay_lock(void) {
+    uint32_t* p = (uint32_t*)G.shadow;
+    int i;
+
+    make_gpu_current();
+    for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT / 2; i++) {
+        p[i] = OVERLAY_MARKER | (OVERLAY_MARKER << 16);
+    }
+    G.overlay_active = 1;
+    G.shadow_valid = 0;
+    gRec2_gl_cnt[10]++;
+}
+
+static int overlay_row_used(int pRow) {
+    const uint32_t* p = (const uint32_t*)(G.shadow + pRow * D3DGL_WIDTH);
+    int i;
+
+    for (i = 0; i < D3DGL_WIDTH / 2; i++) {
+        if (p[i] != (OVERLAY_MARKER | (OVERLAY_MARKER << 16))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Draws what the game wrote into the overlay over the picture. Only rows that hold HUD pixels now, or held some in the
+ * texture from an earlier frame, are uploaded. */
+static void overlay_composite(void) {
+    static uint8_t texture_row_used[D3DGL_HEIGHT];
+    uint8_t used[D3DGL_HEIGHT];
+    int row;
+    int any = 0;
+
+    G.overlay_active = 0;
+    for (row = 0; row < D3DGL_HEIGHT; row++) {
+        used[row] = (uint8_t)overlay_row_used(row);
+        any |= used[row];
+    }
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindTexture(GL_TEXTURE_2D, G.overlay_tex);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+    row = 0;
+    while (row < D3DGL_HEIGHT) {
+        int first;
+        int last;
+        int gap = 0;
+
+        while (row < D3DGL_HEIGHT && !used[row] && !texture_row_used[row]) {
+            row++;
+        }
+        if (row == D3DGL_HEIGHT) {
+            break;
+        }
+        first = row;
+        last = row;
+        /* a run ends after 16 rows that need no upload */
+        while (row < D3DGL_HEIGHT && gap < 16) {
+            if (used[row] || texture_row_used[row]) {
+                last = row;
+                gap = 0;
+            } else {
+                gap++;
+            }
+            row++;
+        }
+        p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, first, D3DGL_WIDTH, last + 1 - first, GL_RED_INTEGER, GL_UNSIGNED_SHORT, G.shadow + first * D3DGL_WIDTH);
+        gRec2_gl_cnt[11] += last + 1 - first;
+    }
+    memcpy(texture_row_used, used, sizeof(used));
+    if (!any) {
+        return;
+    }
+    bind_draw_target();
+    p_glDisable(GL_SCISSOR_TEST);
+    p_glViewport(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT);
+    p_glUseProgram(G.overlay_prog);
+    p_glDisable(GL_DEPTH_TEST);
+    p_glDisable(GL_BLEND);
+    p_glDisable(GL_CULL_FACE);
+    p_glBindVertexArray(G.vao);
+    p_glDrawArrays(GL_TRIANGLES, 0, 3);
+}
 
 /* The framebuffer must be current before 3D drawing */
 static void make_gpu_current(void) {
@@ -914,6 +1064,9 @@ static void make_gpu_current(void) {
 
 /* The shadow must be current before the CPU reads or writes the back buffer */
 static void make_shadow_current(void) {
+    if (G.overlay_active) {
+        overlay_composite();
+    }
     if (!G.shadow_valid) {
         read_back_shadow();
     }
@@ -1256,7 +1409,13 @@ HRESULT d3dgl_surf_Lock(d3dgl_object* surface, LPRECT rect, LPDDSURFACEDESC desc
     }
     if (target == G.back) {
         gRec2_gl_cnt[6]++;
-        make_shadow_current();
+        if (G.overlay_active) {
+            /* still the overlay of this HUD pass */
+        } else if (overlay_on() && gRec2_hud_overlay_window && G.overlay_prog != 0) {
+            overlay_lock();
+        } else {
+            make_shadow_current();
+        }
     }
     memset(desc, 0, sizeof(*desc));
     desc->dwSize = sizeof(*desc);
@@ -1276,7 +1435,9 @@ HRESULT d3dgl_surf_Unlock(d3dgl_object* surface, LPVOID rect) {
     if (surface->is_primary && surface->back != NULL) {
         target = surface->back;
     }
-    if (target == G.back) {
+    if (target == G.back && G.overlay_active) {
+        overlay_composite();
+    } else if (target == G.back) {
         G.gpu_stale = 1;
         G.shadow_valid = 1;
     } else {
@@ -1291,6 +1452,9 @@ HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFA
     DWORD x;
     uint16_t colour;
 
+    if (G.overlay_active) {
+        overlay_composite();
+    }
     (void)src;
     (void)src_rect;
     if (!(flags & DDBLT_COLORFILL) || fx == NULL) {
@@ -1605,6 +1769,9 @@ static HRESULT surf_flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_sur
     (void)flags;
     if (!G.ready) {
         return DDERR_GENERIC;
+    }
+    if (G.overlay_active) {
+        overlay_composite();
     }
     make_gpu_current();
     sync_single();
@@ -2547,7 +2714,7 @@ HRESULT d3dgl_tex_Load(d3dgl_object* texture, LPDIRECT3DTEXTURE2 source) {
     size = (size_t)texture->width * texture->height * 2;
     /* The game reloads the same texture into a device texture for almost every draw; only re-upload to the GPU when
      * the contents or the colour key really changed. */
-    if (texture->gl_tex != 0 && !texture->gl_dirty && memcmp(texture->pixels, source->pixels, size) == 0 && memcmp(&texture->pf, &source->pf, sizeof(texture->pf)) == 0
+    if (texture->hash_valid && !texture->gl_dirty && memcmp(texture->pixels, source->pixels, size) == 0 && memcmp(&texture->pf, &source->pf, sizeof(texture->pf)) == 0
         && (!source->has_key || (texture->has_key && memcmp(&texture->key, &source->key, sizeof(texture->key)) == 0))) {
         return D3D_OK;
     }

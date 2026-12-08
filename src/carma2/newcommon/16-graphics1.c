@@ -588,6 +588,7 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
         gRearview_camera->t.t.mat = old_mirror_cam_matrix;
     }
     RenderTintedPolys();
+    Rec2HudOverlayWindow(!gAction_replay_mode);
     if (gMap_view != 2) {
         DimAFewBits();
         DoDamageScreen(the_time);
@@ -608,6 +609,7 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
     if (gNet_mode != eNet_mode_none) {
         DisplayUserMessage();
     }
+    Rec2HudOverlayWindow(0);
     if (gAction_replay_mode) {
         MovieRecordFrame(gBack_screen, gFrame_period);
     }

@@ -17,6 +17,7 @@
 
 tRec2_gfx gRec2_gfx = { -1, 1.0f, 0, 0, 1.0f, 0, 0, 3 };
 int gRec2_filter;
+int gRec2_hud_overlay_window;
 float gRec2_distance_fog[10];
 
 static float gRec2_sky_horizon = 0.8f;

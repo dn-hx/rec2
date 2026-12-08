@@ -35,6 +35,7 @@
 #define Rec2AutodriveApply() ((void)0)
 #define Rec2SkyHorizonColour(pSky) 0u
 #define Rec2GfxEffectColour(pEffect) 0u
+#define Rec2HudOverlayWindow(pOn) ((void)0)
 
 #else
 
@@ -82,6 +83,9 @@ extern void C2_HOOK_FASTCALL Rec2AutodriveApply(void);
 extern void C2_HOOK_FASTCALL Rec2ReapplyFog(void);
 extern tU32 C2_HOOK_FASTCALL Rec2SkyHorizonColour(br_pixelmap* pSky);
 extern tU32 C2_HOOK_FASTCALL Rec2GfxEffectColour(tDepth_effect* pEffect);
+/* 1 while RenderAFrame draws the race HUD: the OpenGL driver may then hand out a write-only overlay for back buffer locks */
+extern int gRec2_hud_overlay_window;
+#define Rec2HudOverlayWindow(pOn) (gRec2_hud_overlay_window = (pOn))
 
 #endif
 
