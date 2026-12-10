@@ -106,6 +106,8 @@ tU32 gLast_key_down_time;
 int gModifiers_down;
 
 
+/* SetJoystickArrays is extern (42-input.h): not the static REC2_INLINE of rec2_macros.h */
+#undef REC2_INLINE
 #ifdef REC2_MATCHING
 #define REC2_INLINE __inline
 #else

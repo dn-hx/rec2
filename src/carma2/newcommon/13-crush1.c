@@ -4912,7 +4912,7 @@ void C2_HOOK_FASTCALL BuckleTheBugger(tCar_spec* pCar, br_actor* pActor, br_vect
 #else
 #define FUN_00432b80_INLINE static __inline
 #endif
-FUN_00432b80_INLINE float FUN_00432b80_bend_factor(br_vector3* pVertexPos, int pCount, br_vector3* pVectors, br_scalar pMaxDistSq) {
+FUN_00432b80_INLINE float FUN_00432b80_bend_factor(const br_vector3* pVertexPos, int pCount, const br_vector3* pVectors, br_scalar pMaxDistSq) {
     float dist_sq;
 
     dist_sq = DistSq(pVertexPos, pCount, pVectors);
@@ -9720,7 +9720,7 @@ void C2_HOOK_FASTCALL AddCrushToPipingSession(br_model* pModel, br_vector3* pSrc
 #pragma auto_inline(off)
 #endif
 // FUNCTION: CARMA2_HW 0x004c7f40
-void C2_HOOK_FASTCALL PipeSingleCrush(br_model* pModel, br_vector3* pSrc, const float* pScalars) {
+void C2_HOOK_FASTCALL PipeSingleCrush(br_model* pModel, const br_vector3* pSrc, const float* pScalars) {
     undefined4* crush_space;
     tU32 size;
 

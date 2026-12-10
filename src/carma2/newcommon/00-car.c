@@ -2478,9 +2478,6 @@ void C2_HOOK_FASTCALL NonCarCalcForce(tNon_car_spec* pNon_car, br_scalar pDt) {
 #ifdef REC2_MATCHING
 #pragma auto_inline(on)
 #endif
-static br_scalar stop_timer;
-static br_scalar slide_dist;
-
 extern int gUNK_006793d0;
 extern tCar_spec* gLast_car_to_skid[2];
 extern int gSkid_tag[2];

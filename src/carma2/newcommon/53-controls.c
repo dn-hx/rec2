@@ -1511,8 +1511,6 @@ void C2_HOOK_FASTCALL CheckKevKeys(void) {
 
 extern tS3_outlet* gCar_outlet;
 
-// (reference only)
-// FUNCTION: CARMA2_HW 0x00443e80
 #ifndef REC2_MATCHING
 /*
  * TEST-AID (non-matching builds only): REC2_AUTOPILOT=1 drives the player car along the AI path
@@ -2554,6 +2552,8 @@ void C2_HOOK_FASTCALL Rec2AutodriveApply(void) {
 }
 #endif
 
+// (reference only)
+// FUNCTION: CARMA2_HW 0x00443e80
 void C2_HOOK_FASTCALL PollCarControls(void) {
     tCar_controls keys;
     tJoystick joystick;

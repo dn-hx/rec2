@@ -1541,12 +1541,6 @@ void C2_HOOK_FASTCALL GeneralisedPositionExternalCamera(tCar_spec* pCar, br_matr
 // both into GeneralisedPositionExternalCamera (0x00410c60), the only place their code exists
 // (gCamera swirl test at 0x410ceb; last_swirl_mode 0x0067930c only at 0x410d40..; move_with_wheels
 // 0x0058f638 only at 0x4111c1..). Scoring work item is 0x00410c60 with these bodies in this TU.
-// GLOBAL: CARMA2_HW 0x0058f63c
-static int elapsed_time = -1;
-
-// GLOBAL: CARMA2_HW 0x00679338
-static br_vector3 old_vn;
-
 // FUNCTION: CARMA2_HW 0x00411980
 void C2_HOOK_FASTCALL SwingCamera(br_matrix34* pM1, br_matrix34* pM2, br_vector3* pVn, br_vector3* pOmega, float pSpeed, float pSpeedo_speed, tU32 pTime, tCar_spec* pCar) {
     br_scalar ts;

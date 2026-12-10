@@ -437,7 +437,7 @@ void C2_HOOK_FASTCALL SphereSphereCollide(const tCollision_shape_sphere_data* pS
 }
 
 // FUNCTION: CARMA2_HW 0x0045d860
-void C2_HOOK_FASTCALL StationarySphereSphereCollide(br_vector3* pPoint, br_vector3* pSphere_center, br_scalar pRadius, br_vector3* pNormal, br_scalar* pCollision_t) {
+void C2_HOOK_FASTCALL StationarySphereSphereCollide(const br_vector3* pPoint, const br_vector3* pSphere_center, br_scalar pRadius, br_vector3* pNormal, br_scalar* pCollision_t) {
     br_scalar dx;
     br_scalar dy;
     br_scalar dz;

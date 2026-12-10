@@ -804,7 +804,9 @@ br_uint_32 C2_HOOK_FASTCALL CalcProximities(br_actor* pActor, br_material* pMat,
     the_funk = pData;
 
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tFunkotronic_spec, material, 0x8);
+#if REC2_FUNK_MAX_FRAMES == 8 /* the non-matching build allows more animation frames (rec2_types.h), which moves it */
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tFunkotronic_spec, proximity_count, 0x150);
+#endif
 
     if (pActor->model != NULL) {
         for (i = 0, the_face = pActor->model->faces; i < pActor->model->nfaces; i++, the_face++) {

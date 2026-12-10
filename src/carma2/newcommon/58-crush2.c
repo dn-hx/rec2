@@ -878,7 +878,7 @@ int C2_HOOK_FASTCALL DoCrashEarnings(tCar_spec* pCar1, tCar_spec* pCar2) {
                         } else {
                             message->contents.wasted.culprit = (tPlayer_ID)-2;
                         }
-                        NetGuaranteedSendMessageToEverybody(gCurrent_net_game, message, NULL);
+                        NetGuaranteedSendMessageToEverybody(gCurrent_net_game, message, 0);
                     } else {
                         PratcamEvent(32);
                         DoFancyHeadup(20);
