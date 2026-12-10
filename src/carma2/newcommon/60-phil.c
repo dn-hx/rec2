@@ -13,6 +13,9 @@
 #include "41-utility.h"
 #include "49-physics.h"
 #include "globvars.h"
+#ifndef REC2_MATCHING
+#include "rec2-gfx.h" /* TEST-AID: Rec2PerfMark */
+#endif
 
 
 // GLOBAL: CARMA2_HW 0x0065d004
@@ -1098,19 +1101,37 @@ int C2_HOOK_FASTCALL PHILDoPhysics(tPhysics_callbacks* pCallbacks, tU32 pLast_ti
             while (gPHIL_last_physics_tick < now && iteration < 5) {
 
                 iteration += 1;
+#ifndef REC2_MATCHING
+                Rec2PerfMark(kRec2PerfMark_phil + __LINE__); /* TEST-AID */
+#endif
                 if (pCallbacks->pre_collision != NULL) {
                     pCallbacks->pre_collision();
                 }
+#ifndef REC2_MATCHING
+                Rec2PerfMark(kRec2PerfMark_phil + __LINE__); /* TEST-AID */
+#endif
                 PHILMungeObjects(gPHIL_list_collision_infos);
+#ifndef REC2_MATCHING
+                Rec2PerfMark(kRec2PerfMark_phil + __LINE__); /* TEST-AID */
+#endif
                 gPHIL_munging_objects = 1;
                 if (gPHIL_list_collision_infos != NULL) {
                     DoCollisions(&gPHIL_list_collision_infos, pCallbacks->world_callbacks);
                 }
                 gPHIL_munging_objects = 0;
+#ifndef REC2_MATCHING
+                Rec2PerfMark(kRec2PerfMark_phil + __LINE__); /* TEST-AID */
+#endif
                 if (pCallbacks->post_collision != NULL) {
                     pCallbacks->post_collision();
                 }
+#ifndef REC2_MATCHING
+                Rec2PerfMark(kRec2PerfMark_phil + __LINE__); /* TEST-AID */
+#endif
                 FlushQueuedAddsAndRemoves();
+#ifndef REC2_MATCHING
+                Rec2PerfMark(kRec2PerfMark_phil + __LINE__); /* TEST-AID */
+#endif
                 gPHIL_last_physics_tick += 40;
                 gPHIL_mechanics_time_sync -= 40;
                 pLast_tick_time = gPHIL_mechanics_time_sync;

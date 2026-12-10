@@ -714,7 +714,7 @@ void C2_HOOK_FASTCALL CreateSparks(const br_vector3* pPosition, br_vector3* pVel
     force_length = (br_scalar)sqrt((double)(pForce->v[0] * pForce->v[0] + pForce->v[2] * pForce->v[2] + pForce->v[1] * pForce->v[1]));
 #ifndef REC2_MATCHING
     {
-        /* Test aid: REC2_PHYS_LOG=1 logs each car/wall spark burst. push=+ means the contact force
+        /* TEST-AID: REC2_PHYS_LOG=1 logs each car/wall spark burst. push=+ means the contact force
          * points from the contact towards the car centre (expected); dist is contact-to-centre distance. */
         static int log_sparks = -1;
         if (log_sparks < 0) {

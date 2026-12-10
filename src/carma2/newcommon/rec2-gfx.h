@@ -29,9 +29,11 @@
 #define Rec2GfxAddMenuButton(pFrontend) ((void)0)
 #define Rec2ScaleFogMaterial(pMaterial) ((void)0)
 #define Rec2DrawFps() ((void)0)
+#define Rec2DrawAutopilot() ((void)0) /* TEST-AID */
 #define Rec2PerfBegin(pSection) ((void)0)
 #define Rec2PerfEnd(pSection) ((void)0)
 #define Rec2PerfFrame() ((void)0)
+#define Rec2PerfMark(pLine) ((void)0)
 #define Rec2AutodriveApply() ((void)0)
 #define Rec2SkyHorizonColour(pSky) 0u
 #define Rec2GfxEffectColour(pEffect) 0u
@@ -69,15 +71,24 @@ extern float C2_HOOK_FASTCALL Rec2SkyHorizon(void);
 extern void C2_HOOK_FASTCALL Rec2GfxAddMenuButton(tFrontend_spec* pFrontend);
 extern void C2_HOOK_FASTCALL Rec2ScaleFogMaterial(br_material* pMaterial);
 extern void C2_HOOK_FASTCALL Rec2DrawFps(void);
+/* TEST-AID: the autopilot's current goal under the frame rate (53-controls.c) */
+extern void C2_HOOK_FASTCALL Rec2DrawAutopilot(void);
 
 /*
- * Measurement aid (REC2_PERF=1, set from test-config.txt): once a second during a race a line with the average and the
- * longest frame time and the time spent in the main parts of a frame goes to perf-log.txt.
+ * TEST-AID: measurement aid (REC2_PERF=1, set from test-config.txt): once a second during a race a line with the average and the
+ * longest frame time and the time spent in the main parts of a frame goes to perf-log.txt, or to the network log when
+ * LOG_HOST is set.
  */
 enum { kRec2Perf_render, kRec2Perf_swap, kRec2Perf_autopilot, kRec2Perf_count };
 extern void C2_HOOK_FASTCALL Rec2PerfBegin(int pSection);
 extern void C2_HOOK_FASTCALL Rec2PerfEnd(int pSection);
 extern void C2_HOOK_FASTCALL Rec2PerfFrame(void);
+/* TEST-AID: time stamp at a source line of the main loop; a frame over 60 ms logs the stretches between the marks (LONGFRAME) */
+extern void C2_HOOK_FASTCALL Rec2PerfMark(int pLine);
+/* TEST-AID: mark id offsets for marks outside 21-mainloop.c (Rec2PerfMark(kRec2PerfMark_car + __LINE__)) */
+enum { kRec2PerfMark_car = 100000, kRec2PerfMark_phil = 600000 };
+/* TEST-AID: REC2_PERF is set */
+extern int C2_HOOK_FASTCALL Rec2PerfEnabled(void);
 /* REC2_AUTOPILOT=2: applies what the opponents' driving code asked of the player's car; call it after ControlOurCar */
 extern void C2_HOOK_FASTCALL Rec2AutodriveApply(void);
 extern void C2_HOOK_FASTCALL Rec2ReapplyFog(void);

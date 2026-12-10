@@ -1070,6 +1070,7 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
         tU32 frame_start_time;
 
         Timers_StartFrame();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         EdgeTriggerModeOff();
         if (!gAction_replay_mode) {
             UpdateFramePeriod(&gCamera_period);
@@ -1080,6 +1081,7 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
         CheckSystemKeys(1);
         InitialiseExtraRenders();
         NetReceiveAndProcessMessages();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         if (gHost_abandon_game || gProgram_state.prog_status == eProg_idling) {
             break;
         }
@@ -1092,6 +1094,7 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
         ARService();
         ResetLollipopQueue();
         MungePalette();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         window_inactive = PDIsWindowInactive();
         if (window_inactive) {
             if (PDGetTotalTime() > gPrev_task_switched_message + 1000) {
@@ -1107,33 +1110,41 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
         gWindow_inactive = window_inactive;
         if (!gAction_replay_mode) {
             MungeAIWorld(gFrame_period);
+            Rec2PerfMark(__LINE__); /* TEST-AID */
             ML_CALL_WITH_FRAME_PERIOD(PollCarControls);
+            Rec2PerfMark(__LINE__); /* TEST-AID */
         }
         if (!gAction_replay_mode) {
             CheckActiveCarList();
             MLTimersPush(TIMER_PED);
             ML_CALL_WITH_FRAME_PERIOD(MungePedestrians);
             MLTimersPop(TIMER_PED);
+            Rec2PerfMark(__LINE__); /* TEST-AID */
             ControlOurCar(gFrame_period);
             Rec2AutodriveApply();
             MLTimersPush(TIMER_PHS);
             ApplyPhysicsToCars(gLast_tick_count - gRace_start, gFrame_period);
             MLTimersPop(TIMER_PHS);
+            Rec2PerfMark(__LINE__); /* TEST-AID */
             ML_CALL_WITH_FRAME_PERIOD(MungeSomeOtherCarGraphics);
             PipeCarPositions();
             MLTimersPush(TIMER_CRS);
             CrushBendFlapRend();
             MLTimersPop(TIMER_CRS);
+            Rec2PerfMark(__LINE__); /* TEST-AID */
             DoNetGameManagement();
             CheckRecoveryOfCars(gFrame_period + (gLast_tick_count - gRace_start));
             NetSendMessageStacks();
+            Rec2PerfMark(__LINE__); /* TEST-AID */
         } else {
             DoActionReplay(gFrame_period);
         }
         PollCameraControls(gCamera_period);
         MungeEngineNoise();
         CalculateCameraStuff(gCamera_period);
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         MungeNapalm();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         if (!gAction_replay_mode) {
             DoPowerupPeriodics(gFrame_period);
         }
@@ -1146,8 +1157,10 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
         FunkThoseTronics();
         GrooveThoseDelics();
         ML_CALL_WITH_FRAME_PERIOD(DoWheelDamage);
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         CalculateFrameRate();
         CameraBugFix(&gProgram_state.current_car, gCamera_period);
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         if (!gAction_replay_mode) {
             /* MungeHeadups (inlined) */
             char the_text[256];
@@ -1340,21 +1353,26 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
             MungeSmashEdgeTriggers(GetTotalTime());
         }
         MungeDelayedSideEffects();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         MungeShrapnel(gFrame_period);
         if (!gAction_replay_mode) {
             MungePowerupStuff(gFrame_period);
         }
         ChangeDepthEffect();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         ServiceGameInRace();
         EnterUserMessage();
         SkidsPerFrame();
         FlushSmashQueue(0);
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         MungeGlassFragments();
         AnimateSky();
         MungeExplosions();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         LastChanceForPedEffects();
         DoLODCarModels();
         MungeLightingEffects();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         if (gWait_for_it != 0) {
             if (GetTotalTime() >= gWait_for_it) {
                 gWait_for_it = 0;
@@ -1364,11 +1382,13 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
             MLTimersForce(TIMER_RQQ);
             Rec2PerfBegin(kRec2Perf_render);
             RenderAFrame(1);
+            Rec2PerfMark(__LINE__); /* TEST-AID */
             Rec2PerfEnd(kRec2Perf_render);
             MLTimersForce(TIMER_OQQ);
         }
         Rec2PerfFrame();
         DoComplexCarModels();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         CheckReplayTurnOn();
         if (!gRecover_car
                 && gProgram_state.prog_status == eProg_game_ongoing

@@ -9,6 +9,10 @@
 #include "52-errors.h"
 #include "60-phil.h"
 #include "globvars.h"
+#ifndef REC2_MATCHING
+#include "rec2-gfx.h" /* TEST-AID: Rec2PerfEnabled (LCPSLOW) */
+#include "platform.h" /* TEST-AID: PDGetMicroseconds */
+#endif
 #include "rec2_macros.h"
 #include "c2_string.h"
 #include "c2_stdlib.h"
@@ -4547,6 +4551,7 @@ int C2_HOOK_FASTCALL DoInterGroupCollisions(tPhysics_object** pObject_list, tPhy
     for (i = 0; i < m; i++) {
         s = x_c[i];
 #ifndef REC2_MATCHING
+        /* TEST-AID: logs very large contact impulses */
         if (s > 15.f || s < -15.f || s != s) {
             fprintf(stderr, "BIGIMPULSE s=%g type=%d dist=%g m=%d n=%d i=%d a=%p b=%p da=(%g %g %g) pa=(%g %g %g)\n", s, pContacts[i].type, pContacts[i].field_0x0, m, n, i, (void*)pContacts[i].object_a, (void*)pContacts[i].object_b,
                 pContacts[i].direction_a.v[0], pContacts[i].direction_a.v[1], pContacts[i].direction_a.v[2], pContacts[i].point_a.v[0], pContacts[i].point_a.v[1], pContacts[i].point_a.v[2]);
@@ -7346,10 +7351,13 @@ void C2_HOOK_FASTCALL RQSingleExpand(br_scalar* pL, br_scalar* pMatrix, int pInd
  * The partially reconstructed pivoting solver below returns wrong impulses for some systems
  * (verified offline against an exact LCP solution), which launched cars when detached door parts hit a wall.
  * Cottle-Dantzig principal pivoting, double precision. */
+static int gRq_lcp_subsolves;
 static int RqLcpSolveSub(const br_scalar* A, int stride, const int* S, int ns, const double* rhs, double* out) {
     static double M[100][101];
     int i, j, c, p;
     double t, mx;
+
+    gRq_lcp_subsolves += 1; /* TEST-AID */
     for (i = 0; i < ns; i++) {
         for (j = 0; j < ns; j++) {
             M[i][j] = (double)A[S[i] * stride + S[j]];
@@ -7393,6 +7401,10 @@ static int RqLcpSolveSub(const br_scalar* A, int stride, const int* S, int ns, c
     return 0;
 }
 
+/* TEST-AID: LCPSLOW log (REC2_PERF): solver calls over 5 ms with their size and pivot counts */
+static int gRq_lcp_outer;
+static int gRq_lcp_inner;
+
 static int RqLcpSolve(const br_scalar* A, int stride, const br_scalar* b, double* x, int n, int nj) {
     int S[100];
     char inS[100];
@@ -7407,6 +7419,7 @@ static int RqLcpSolve(const br_scalar* A, int stride, const br_scalar* b, double
     }
     stalled = 0;
     for (iter = 0; iter < 20 * n + 100; iter++) {
+        gRq_lcp_outer += 1; /* TEST-AID */
         ns = 0;
         for (i = 0; i < n; i++) {
             if (inS[i]) S[ns++] = i;
@@ -7426,6 +7439,7 @@ static int RqLcpSolve(const br_scalar* A, int stride, const br_scalar* b, double
         }
         if (drive < 0) return 0;
         for (inner = 0; inner < 2 * n + 10; inner++) {
+            gRq_lcp_inner += 1; /* TEST-AID */
             ns = 0;
             for (i = 0; i < n; i++) {
                 if (inS[i]) S[ns++] = i;
@@ -7493,7 +7507,21 @@ static int RqLcpEntry(br_scalar* pMatrix, br_scalar* pRhs, br_scalar* pX, int pC
     if (pCount <= 0 || pCount > 100) {
         return -1;
     }
-    r = RqLcpSolve(pMatrix, pStride, pRhs, x, pCount, pJoint_count);
+    {
+        /* TEST-AID: LCPSLOW */
+        unsigned int t0 = (unsigned int)PDGetMicroseconds();
+        unsigned int dt;
+
+        gRq_lcp_outer = 0;
+        gRq_lcp_inner = 0;
+        gRq_lcp_subsolves = 0;
+        r = RqLcpSolve(pMatrix, pStride, pRhs, x, pCount, pJoint_count);
+        dt = (unsigned int)PDGetMicroseconds() - t0;
+        if (dt > 5000u && Rec2PerfEnabled()) {
+            fprintf(stderr, "LCPSLOW %.1f ms: n=%d joints=%d result=%d outer=%d inner=%d subsolves=%d\n", dt / 1000.0f, pCount,
+                pJoint_count, r, gRq_lcp_outer, gRq_lcp_inner, gRq_lcp_subsolves);
+        }
+    }
     for (i = 0; i < pCount; i++) {
         pX[i] = (r == 0 || x[i] > 0.0 || i < pJoint_count) ? (br_scalar)x[i] : 0.0f;
         if (pX[i] != pX[i]) pX[i] = 0.0f;

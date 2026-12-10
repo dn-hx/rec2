@@ -12,6 +12,9 @@
 #include "rec2_macros.h"
 
 #include "c2_stdio.h"
+#ifndef REC2_MATCHING
+#include "rec2-gfx.h" /* TEST-AID: Rec2PerfMark */
+#endif
 #include "59-camera.h"
 #include "10-loading2.h"
 #include "49-physics.h"
@@ -566,6 +569,30 @@ void C2_HOOK_FASTCALL SetInitialPosition(tRace_info* pThe_race, int pCar_index, 
         BrMatrix34ApplyV(&car_actor->t.t.translate.t, &grid_offset, &initial_yaw_matrix);
         BrVector3Accumulate(&car_actor->t.t.translate.t, &pThe_race->initial_position);
     }
+#ifndef REC2_MATCHING
+    if (car->driver == eDriver_local_human) {
+        /* TEST-AID: REC2_START_POS=x,y,z,yaw puts the player's car there at the start of the race, the nose to yaw degrees
+         * (0 = facing -z, 90 = facing -x); the height is then fitted to the ground as for the grid */
+        const char* start_pos = getenv("REC2_START_POS");
+        float x, y, z, yaw;
+
+        static const char* const types[] = { "race", "waste the cars", "kill the peds", "checkpoints", "smash", "smash and peds" };
+        const tRace_list_spec* spec = pThe_race->race_spec;
+
+        fprintf(stderr, "RACE START \"%s\" (%s) grid position %d, type %d (%s), %d racers\n", spec != NULL ? spec->name : "?",
+            spec != NULL ? spec->file_name : "?", pGrid_index, spec != NULL ? (int)spec->race_type : -1,
+            spec != NULL && (unsigned)spec->race_type < sizeof(types) / sizeof(types[0]) ? types[spec->race_type] : "?",
+            pThe_race->number_of_racers);
+        if (spec != NULL) {
+            fprintf(stderr, "RACE START description: %s\n", spec->description);
+        }
+        if (start_pos != NULL && sscanf(start_pos, "%f,%f,%f,%f", &x, &y, &z, &yaw) == 4) {
+            BrVector3Set(&car_actor->t.t.translate.t, x, y, z);
+            initial_yaw = BrDegreeToAngle(yaw);
+            fprintf(stderr, "RACE START player's car placed at (%.2f %.2f %.2f) yaw %.0f\n", x, y, z, yaw);
+        }
+    }
+#endif
     if (gTrack_actor != NULL) {
         FindBestY(&car_actor->t.t.translate.t, gTrack_actor, 10.0f, &nearest_y_above, &nearest_y_below, &above_model, &below_model, &above_face_index, &below_face_index);
         if (nearest_y_above != 30000.f) {
@@ -1472,7 +1499,7 @@ extern int gSkid_tag[2];
 // PARTIAL 90.16%: list copy emits memcpy rep movsb tail instead of rep movsd; minor register allocation
 #ifndef REC2_MATCHING
 /*
- * Test aid (non-matching builds only): REC2_PHYS_LOG=1 logs per-car physics anomalies after each
+ * TEST-AID (non-matching builds only): REC2_PHYS_LOG=1 logs per-car physics anomalies after each
  * physics step: a large velocity change in one frame, an upward launch, fast spinning, or a
  * non-finite position/velocity. Each line has the car, its position, velocity before/after and omega.
  */
@@ -1575,8 +1602,12 @@ void C2_HOOK_FASTCALL ApplyPhysicsToCars(tU32 pLast_tick_time, tU32 pFrame_perio
             SetSmokeLastDamageLevel(car);
         }
     }
+#ifndef REC2_MATCHING
+    Rec2PerfMark(kRec2PerfMark_car + __LINE__); /* TEST-AID */
+#endif
     PHILDoPhysics(&gCar_physics_callbacks, pLast_tick_time, pFrame_period);
 #ifndef REC2_MATCHING
+    Rec2PerfMark(kRec2PerfMark_car + __LINE__); /* TEST-AID */
     PhysicsAnomalyLog(pLast_tick_time, pFrame_period);
 #endif
     if (TimeToSendData()) {
@@ -1584,7 +1615,13 @@ void C2_HOOK_FASTCALL ApplyPhysicsToCars(tU32 pLast_tick_time, tU32 pFrame_perio
         SendMines(gPHIL_last_physics_tick);
     }
     FinishCars(pLast_tick_time + pFrame_period, pFrame_period);
+#ifndef REC2_MATCHING
+    Rec2PerfMark(kRec2PerfMark_car + __LINE__); /* TEST-AID */
+#endif
     CheckForDeAttachmentOfNonCars(pFrame_period);
+#ifndef REC2_MATCHING
+    Rec2PerfMark(kRec2PerfMark_car + __LINE__); /* TEST-AID */
+#endif
 }
 
 // CalcEngineForce

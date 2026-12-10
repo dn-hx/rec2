@@ -280,7 +280,10 @@ static int Rec2PerfOn(void) {
         const char* file = getenv("REC2_PERF_FILE");
 
         gPerf_enabled = getenv("REC2_PERF") != NULL;
-        if (gPerf_enabled) {
+        if (gPerf_enabled && getenv("REC2_LOG_HOST") != NULL) {
+            /* TEST-AID: network log (platform/sdl3/main.c): no file on the SD card */
+            gPerf_file = stderr;
+        } else if (gPerf_enabled) {
             gPerf_file = fopen(file != NULL ? file : "perf-log.txt", "w");
             if (gPerf_file == NULL) {
                 gPerf_enabled = 0;
@@ -304,7 +307,7 @@ void C2_HOOK_FASTCALL Rec2PerfEnd(int pSection) {
     }
 }
 
-/* Test aid (REC2_SPARK_TEST=1): a burst of sparks at the player's car every 100 ms of a race, to compare how sparks
+/* TEST-AID (REC2_SPARK_TEST=1): a burst of sparks at the player's car every 100 ms of a race, to compare how sparks
  * are drawn by different builds and settings */
 static void Rec2SparkTest(void) {
     static int on = -1;
@@ -338,6 +341,70 @@ static void Rec2SparkTest(void) {
     force.v[1] = 1.0f;
     force.v[2] = car->t.t.mat.m[0][2] * 4.0f;
     CreateSparks(&pos, &v, &force, 3.0f, &gProgram_state.current_car);
+}
+
+/* TEST-AID: LONGFRAME log (with REC2_PERF): the main loop marks source lines; a frame over 60 ms logs every stretch
+ * between two marks that took 5 ms or more, so a stall can be pinned to a few calls */
+static int gPerf_mark_line[96];
+static unsigned int gPerf_mark_us[96];
+static int gPerf_mark_count;
+
+/* TEST-AID: mark ids: a plain line number is 21-mainloop.c; kRec2PerfMark_car + line is 00-car.c, kRec2PerfMark_phil +
+ * line is 60-phil.c (written as car:<line> / phil:<line>) */
+static const char* Rec2PerfMarkName(int pId, char* pBuf, size_t pSize) {
+    if (pId >= kRec2PerfMark_phil) {
+        snprintf(pBuf, pSize, "phil:%d", pId - kRec2PerfMark_phil);
+    } else if (pId >= kRec2PerfMark_car) {
+        snprintf(pBuf, pSize, "car:%d", pId - kRec2PerfMark_car);
+    } else {
+        snprintf(pBuf, pSize, "%d", pId);
+    }
+    return pBuf;
+}
+
+/* TEST-AID: REC2_PERF is set (PHYSSTEP log in 60-phil.c) */
+int C2_HOOK_FASTCALL Rec2PerfEnabled(void) {
+    return Rec2PerfOn();
+}
+
+void C2_HOOK_FASTCALL Rec2PerfMark(int pLine) {
+    unsigned int now;
+    int i;
+
+    if (gPerf_enabled <= 0) {
+        return;
+    }
+    now = (unsigned int)PDGetMicroseconds();
+    if (gPerf_mark_count > 0 && pLine <= gPerf_mark_line[0]) {
+        /* back at the top of the loop: the frame just finished */
+        unsigned int total = now - gPerf_mark_us[0];
+
+        if (total > 60000u && total < 5000000u) {
+            char text[1024];
+            char from[24];
+            char to[24];
+            int len;
+
+            len = snprintf(text, sizeof(text), "LONGFRAME %.1f ms:", total / 1000.0f);
+            for (i = 1; i <= gPerf_mark_count && len < (int)sizeof(text) - 40; i++) {
+                unsigned int t = i < gPerf_mark_count ? gPerf_mark_us[i] : now;
+                unsigned int d = t - gPerf_mark_us[i - 1];
+
+                if (d >= 5000u) {
+                    len += snprintf(text + len, sizeof(text) - len, " %s-%s %.1f",
+                        Rec2PerfMarkName(gPerf_mark_line[i - 1], from, sizeof(from)),
+                        Rec2PerfMarkName(i < gPerf_mark_count ? gPerf_mark_line[i] : pLine, to, sizeof(to)), d / 1000.0f);
+                }
+            }
+            fprintf(gPerf_file, "%s\n", text);
+        }
+        gPerf_mark_count = 0;
+    }
+    if (gPerf_mark_count < 96) {
+        gPerf_mark_line[gPerf_mark_count] = pLine;
+        gPerf_mark_us[gPerf_mark_count] = now;
+        gPerf_mark_count += 1;
+    }
 }
 
 void C2_HOOK_FASTCALL Rec2PerfFrame(void) {

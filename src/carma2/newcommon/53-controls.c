@@ -1515,7 +1515,7 @@ extern tS3_outlet* gCar_outlet;
 // FUNCTION: CARMA2_HW 0x00443e80
 #ifndef REC2_MATCHING
 /*
- * Test aid (non-matching builds only): REC2_AUTOPILOT=1 drives the player car along the AI path
+ * TEST-AID (non-matching builds only): REC2_AUTOPILOT=1 drives the player car along the AI path
  * network. Each frame it finds the nearest path section, walks a look-ahead distance along the
  * path (choosing the best-aligned section at junctions) and steers/throttles towards that point.
  * When the car is stuck it reverses for a moment; if it has not moved 1.5 units away from one spot for
@@ -1523,6 +1523,9 @@ extern tS3_outlet* gCar_outlet;
  */
 #include <math.h>
 #include <stdlib.h>
+#include "27-powerup.h"
+extern tPowerup* gPowerup_array;
+extern int gNumber_of_powerups;
 extern tS16 C2_HOOK_FASTCALL FindNearestPathSection(br_vector3* pActor_coords, br_vector3* pPath_direction, br_vector3* pIntersect, br_scalar* pDistance);
 
 static int gAutopilot = -1;
@@ -1719,59 +1722,825 @@ static void Autopilot(tCar_spec* pCar, tCar_controls* pKeys) {
 }
 
 /*
- * REC2_AUTOPILOT=2: the player's car is driven by the code that drives the opponents. A private tOpponent_spec for the player's
- * car follows the race route (the objective "complete race"); what ProcessFollowPath asks of the car (drive force, brake force
- * and steering curvature) is applied after ControlOurCar has turned the (empty) controls into forces (Rec2AutodriveApply).
+ * TEST-AID: REC2_AUTOPILOT=2: the player's car drives the race route with the code that drives the opponents. A private
+ * tOpponent_spec for the player's car follows the route (the objective "complete race"); what ProcessFollowPath asks
+ * of the car (drive force, brake force and steering curvature) is applied after ControlOurCar has turned the (empty)
+ * controls into forces (Rec2AutodriveApply).
+ *
+ * REC2_AUTOPILOT=3 drives like a player instead of only racing: every 10 to 30 seconds it picks a new goal --
+ *   race   the race route, as with 2
+ *   ram    drive into the nearest opponent car (a new one when it is wasted)
+ *   peds   run over the nearest pedestrians
+ *   stunt  full throttle, handbrake turns, reversing at speed and swerving, off the route
+ * The choices come from a random generator of its own (REC2_AUTOPILOT_SEED, logged), the game's rand() is not touched.
+ *
+ * In both modes a car that does not move while it should reverses for a moment, steering so that the nose turns to
+ * where it wants to go; after three such escapes without getting away, or 12 seconds on the same spot, the car is
+ * recovered (as with the recover key). A ram or peds target the car cannot get to (two escapes or a recovery) is
+ * left alone for 30 s and a new goal is chosen. Goal changes, escapes and recoveries are logged to stderr, and with
+ * REC2_AUTOPILOT_LOG=1 a status line once a second.
  */
 extern tU32 gTime_stamp_for_this_munging;
+extern int gPed_count;
+extern tPedestrian* gPedestrian_array;
+
+enum { kAutodrive_race, kAutodrive_ram, kAutodrive_peds, kAutodrive_powerup, kAutodrive_stunt, kAutodrive_goal_count };
+static const char* const kAutodrive_goal_names[kAutodrive_goal_count] = { "race", "ram", "peds", "powerup", "stunt" };
+
 static tOpponent_spec gAutodrive_spec;
+static int gAutodrive_mode = -1;
+static int gAutodrive_log;
+static tU32 gAutodrive_rng;
 static int gAutodrive_started;
 static int gAutodrive_valid;
 static float gAutodrive_acc;
 static float gAutodrive_brake;
 static float gAutodrive_curvature;
+static int gAutodrive_goal;
+static int gAutodrive_tail_chase; /* TEST-AID: TAIL_TEST */
+static tU32 gAutodrive_goal_until;
+static tCar_spec* gAutodrive_target_car;
+static int gAutodrive_target_ped = -1;
+static tU32 gAutodrive_next_retarget;
+static tCar_spec* gAutodrive_blocked_car; /* a target it could not get to, left alone until gAutodrive_blocked_until */
+static int gAutodrive_blocked_ped = -1;
+static tU32 gAutodrive_blocked_until;
+static br_actor* gAutodrive_target_box; /* power-up box it drives to */
+static br_vector3 gAutodrive_box_pos;
+static br_actor* gAutodrive_blocked_boxes[16]; /* boxes it could not get to, each left alone for 60 s */
+static tU32 gAutodrive_blocked_box_until[16];
+static tU32 gAutodrive_next_use; /* when it next uses the selected power-up from the inventory */
+static int gAutodrive_stunt_action;
+static tU32 gAutodrive_stunt_until;
+static tU32 gAutodrive_slow_since;
+static br_vector3 gAutodrive_slow_pos;
+static tU32 gAutodrive_reverse_until;
+static int gAutodrive_reverse_left;
+static int gAutodrive_escapes;
+static br_vector3 gAutodrive_escape_pos;
+static tU32 gAutodrive_anchor_time;
+static br_vector3 gAutodrive_anchor_pos;
+static tU32 gAutodrive_last_log;
+static int gAutodrive_last_damage[12];
+static int gAutodrive_damage_valid;
 
-static void AutodriveOpponent(tCar_spec* pCar, tCar_controls* pKeys) {
+/* logs the total damage and, when it jumps by 10 or more in one frame, which parts were hit (to see what wastes the car) */
+static int AutodriveDamage(tCar_spec* pCar, tU32 pNow, float pSpeed) {
+    int i;
+    int total = 0;
+    int jump = 0;
+    char parts[128];
+    int len = 0;
+
+    parts[0] = '\0';
+    for (i = 0; i < 12; i++) {
+        int level = pCar->damage_units[i].damage_level;
+
+        total += level;
+        if (gAutodrive_damage_valid && level - gAutodrive_last_damage[i] > 0) {
+            jump += level - gAutodrive_last_damage[i];
+            if (len < (int)sizeof(parts) - 16) {
+                len += sprintf(parts + len, " %d:%d->%d", i, gAutodrive_last_damage[i], level);
+            }
+        }
+        gAutodrive_last_damage[i] = level;
+    }
+    if (gAutodrive_damage_valid && jump >= 10) {
+        const br_vector3* pos = &pCar->car_master_actor->t.t.translate.t;
+
+        fprintf(stderr, "DAMAGE t=%u +%d total=%d speed=%.3f pos=(%.2f %.2f %.2f) parts%s\n", pNow, jump, total, pSpeed,
+            pos->v[0], pos->v[1], pos->v[2], parts);
+    }
+    gAutodrive_damage_valid = 1;
+    return total;
+}
+
+static int AutodriveRandom(int pMin, int pMax) {
+
+    gAutodrive_rng = gAutodrive_rng * 1664525u + 1013904223u;
+    return pMin + (int)((gAutodrive_rng >> 8) % (tU32)(pMax - pMin + 1));
+}
+
+/* > 0: the target is to the right of the car's nose (radians) */
+static float AutodriveAngleTo(tCar_spec* pCar, const br_vector3* pTarget) {
+    const br_matrix34* m = &pCar->car_master_actor->t.t.mat;
+    float hx = -m->m[2][0];
+    float hz = -m->m[2][2];
+    float tx = pTarget->v[0] - m->m[3][0];
+    float tz = pTarget->v[2] - m->m[3][2];
+
+    return (float)atan2(hx * tz - hz * tx, hx * tx + hz * tz);
+}
+
+/* a point a few units ahead on the nearest section of the AI path, in the direction the car is facing */
+static int AutodriveRouteTarget(tCar_spec* pCar, br_vector3* pTarget) {
+    br_vector3 pos = pCar->car_master_actor->t.t.translate.t;
+    br_vector3 dir;
+    br_vector3 point;
+    br_scalar distance;
+    float hx = -pCar->car_master_actor->t.t.mat.m[2][0];
+    float hz = -pCar->car_master_actor->t.t.mat.m[2][2];
+
+    if (FindNearestPathSection(&pos, &dir, &point, &distance) < 0) {
+        return 0;
+    }
+    if (dir.v[0] * hx + dir.v[2] * hz < 0.f) {
+        BrVector3Negate(&dir, &dir);
+    }
+    pTarget->v[0] = point.v[0] + dir.v[0] * 4.f;
+    pTarget->v[1] = point.v[1];
+    pTarget->v[2] = point.v[2] + dir.v[2] * 4.f;
+    return 1;
+}
+
+static float AutodriveDistance2(const br_vector3* pA, const br_vector3* pB) {
+    float dx = pA->v[0] - pB->v[0];
+    float dy = pA->v[1] - pB->v[1];
+    float dz = pA->v[2] - pB->v[2];
+
+    return dx * dx + dy * dy + dz * dz;
+}
+
+static tCar_spec* AutodriveNearestCar(tCar_spec* pCar) {
+    tCar_spec* best = NULL;
+    float best_d2 = 1e30f;
+    int i;
+
+    for (i = 0; i < gProgram_state.AI_vehicles.number_of_opponents; i++) {
+        tCar_spec* other = gProgram_state.AI_vehicles.opponents[i].car_spec;
+        float d2;
+
+        if (other == NULL || other == pCar || other->knackered || other->car_master_actor == NULL
+                || (other == gAutodrive_blocked_car && PDGetTotalTime() < gAutodrive_blocked_until)) {
+            continue;
+        }
+        d2 = AutodriveDistance2(&other->car_master_actor->t.t.translate.t, &pCar->car_master_actor->t.t.translate.t);
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            best = other;
+        }
+    }
+    return best;
+}
+
+static int AutodriveNearestPed(tCar_spec* pCar) {
+    int best = -1;
+    float best_d2 = 60.f * 60.f; /* only pedestrians that can be reached */
+    int i;
+
+    if (gPedestrian_array == NULL) {
+        return -1;
+    }
+    for (i = 0; i < gPed_count; i++) {
+        const tPedestrian* ped = &gPedestrian_array[i];
+        float d2;
+
+        if (ped->hit_points <= 0 || ped->action == ePed_action_dead
+                || (i == gAutodrive_blocked_ped && PDGetTotalTime() < gAutodrive_blocked_until)) {
+            continue;
+        }
+        d2 = AutodriveDistance2(&ped->pos, &pCar->car_master_actor->t.t.translate.t);
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static int AutodriveBoxBlocked(br_actor* pBox, tU32 pNow) {
+    int i;
+
+    for (i = 0; i < (int)(sizeof(gAutodrive_blocked_boxes) / sizeof(gAutodrive_blocked_boxes[0])); i++) {
+        if (gAutodrive_blocked_boxes[i] == pBox && pNow < gAutodrive_blocked_box_until[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void AutodriveBlockBox(br_actor* pBox, tU32 pNow) {
+    int i;
+    int oldest = 0;
+
+    for (i = 0; i < (int)(sizeof(gAutodrive_blocked_boxes) / sizeof(gAutodrive_blocked_boxes[0])); i++) {
+        if (gAutodrive_blocked_box_until[i] < gAutodrive_blocked_box_until[oldest]) {
+            oldest = i;
+        }
+    }
+    gAutodrive_blocked_boxes[oldest] = pBox;
+    gAutodrive_blocked_box_until[oldest] = pNow + 60000;
+}
+
+/* Power-up boxes are actors named "?\xa3NN..." (NN = power-up number), hidden (BR_RSTYLE_NONE) while taken.
+ * Number 14 is a mine: never drive to it. Searches the actor tree below pActor for the nearest visible box. */
+static void AutodriveFindBox(br_actor* pActor, const br_vector3* pFrom, int pDepth, tU32 pNow, br_actor** pBest, float* pBest_d2) {
+    br_actor* a;
+
+    for (a = pActor; a != NULL; a = a->next) {
+        const char* id = a->identifier;
+
+        if (id != NULL && id[0] != '\0' && (tU8)id[1] == 0xa3 && id[2] >= '0' && id[2] <= '9' && id[3] >= '0' && id[3] <= '9'
+                && a->render_style != BR_RSTYLE_NONE && a->model != NULL
+                && 10 * (id[2] - '0') + (id[3] - '0') != 14 && !AutodriveBoxBlocked(a, pNow)) {
+            br_matrix34 m;
+            br_vector3 centre;
+            br_vector3 world;
+            float d2;
+
+            BrActorToActorMatrix34_2(&m, a, gUniverse_actor);
+            centre.v[0] = (a->model->bounds.min.v[0] + a->model->bounds.max.v[0]) * .5f;
+            centre.v[1] = (a->model->bounds.min.v[1] + a->model->bounds.max.v[1]) * .5f;
+            centre.v[2] = (a->model->bounds.min.v[2] + a->model->bounds.max.v[2]) * .5f;
+            BrMatrix34ApplyP(&world, &centre, &m);
+            d2 = AutodriveDistance2(&world, pFrom);
+            /* only boxes at about the car's height: the others sit on ledges and roofs or under water */
+            if (d2 < *pBest_d2 && fabsf(world.v[1] - pFrom->v[1]) < 1.5f) {
+                *pBest_d2 = d2;
+                *pBest = a;
+                gAutodrive_box_pos = world;
+            }
+        }
+        if (a->children != NULL && pDepth < 24) {
+            AutodriveFindBox(a->children, pFrom, pDepth + 1, pNow, pBest, pBest_d2);
+        }
+    }
+}
+
+static br_actor* AutodriveNearestBox(tCar_spec* pCar, tU32 pNow) {
+    br_actor* best = NULL;
+    float best_d2 = 1e30f;
+
+    if (gUniverse_actor != NULL) {
+        AutodriveFindBox(gUniverse_actor->children, &pCar->car_master_actor->t.t.translate.t, 0, pNow, &best, &best_d2);
+    }
+    return best;
+}
+
+static void AutodriveStartRoute(tCar_spec* pCar) {
     tOpponent_spec* spec = &gAutodrive_spec;
 
-    gAutodrive_valid = 0;
-    if (gProgram_state.AI_vehicles.number_of_path_sections <= 0 || gCountdown != 0 || gWait_for_it || gRace_finished || pCar->knackered
-            || pCar->car_master_actor == NULL || pCar->collision_info == NULL) {
-        gAutodrive_started = 0;
+    memset(spec, 0, sizeof(*spec));
+    spec->index = gProgram_state.AI_vehicles.number_of_opponents > 0 ? gProgram_state.AI_vehicles.opponents[0].index : 0;
+    spec->car_spec = pCar;
+    spec->time_last_processed = gTime_stamp_for_this_munging;
+    spec->time_this_objective_started = gTime_stamp_for_this_munging;
+    spec->last_moved_ok = gTime_stamp_for_this_munging;
+    spec->next_out_of_world_check = gTime_stamp_for_this_munging + 500;
+    spec->players_section_when_last_calced_full_path = -1;
+    spec->physics_me = 1;
+    spec->nastiness = 1.f;
+    spec->current_objective = eOOT_complete_race;
+    gAutodrive_curvature = pCar->curvature;
+    ProcessCurrentObjective(spec, ePOC_start);
+    gAutodrive_started = 1;
+}
+
+static void AutodriveChooseGoal(tCar_spec* pCar, tU32 pNow) {
+    int roll = AutodriveRandom(0, 99);
+    int goal = roll < 30 ? kAutodrive_race : roll < 55 ? kAutodrive_ram : roll < 72 ? kAutodrive_peds
+        : roll < 88 ? kAutodrive_powerup : kAutodrive_stunt;
+    int seconds = AutodriveRandom(10, 30);
+    const char* forced = getenv("REC2_AUTOPILOT_GOAL"); /* TEST-AID: AUTOPILOT_GOAL <name> always picks that goal */
+    int i;
+
+    for (i = 0; forced != NULL && i < kAutodrive_goal_count; i++) {
+        if (strcmp(forced, kAutodrive_goal_names[i]) == 0) {
+            goal = i;
+        }
+    }
+    gAutodrive_target_car = NULL;
+    gAutodrive_target_ped = -1;
+    gAutodrive_target_box = NULL;
+    gAutodrive_escapes = 0; /* a new goal starts with a clean count (12 s on one spot still recovers the car) */
+    if (goal == kAutodrive_ram && (gAutodrive_target_car = AutodriveNearestCar(pCar)) == NULL) {
+        goal = kAutodrive_race;
+    }
+    if (goal == kAutodrive_peds && (gAutodrive_target_ped = AutodriveNearestPed(pCar)) < 0) {
+        goal = kAutodrive_race;
+    }
+    if (goal == kAutodrive_powerup && (gAutodrive_target_box = AutodriveNearestBox(pCar, pNow)) == NULL) {
+        goal = kAutodrive_race;
+    }
+    if (goal == kAutodrive_race) {
+        gAutodrive_started = 0; /* the car is somewhere else now: plan the route again */
+    }
+    gAutodrive_goal = goal;
+    gAutodrive_goal_until = pNow + 1000u * (tU32)seconds;
+    gAutodrive_next_retarget = pNow + 1000;
+    gAutodrive_stunt_until = 0;
+    fprintf(stderr, "AUTOPILOT t=%u goal %s for %d s%s%s\n", pNow, kAutodrive_goal_names[goal], seconds,
+        gAutodrive_target_car != NULL ? ", target " : "", gAutodrive_target_car != NULL ? gAutodrive_target_car->driver_name : "");
+    if (gAutodrive_target_box != NULL) {
+        fprintf(stderr, "AUTOPILOT t=%u power-up box %s at (%.2f %.2f %.2f)\n", pNow, gAutodrive_target_box->identifier,
+            gAutodrive_box_pos.v[0], gAutodrive_box_pos.v[1], gAutodrive_box_pos.v[2]);
+    }
+}
+
+static void AutodriveSteer(tCar_controls* pKeys, float pAngle) {
+
+    pKeys->left = pAngle < -0.06f;
+    pKeys->right = pAngle > 0.06f;
+}
+
+/* steers towards pTarget at full throttle, braking for sharp turns */
+static void AutodriveChase(tCar_spec* pCar, tCar_controls* pKeys, const br_vector3* pTarget, float pSpeed) {
+    float angle = AutodriveAngleTo(pCar, pTarget);
+
+    AutodriveSteer(pKeys, angle);
+    if (fabs(angle) > 1.6f && pSpeed > 0.08f) {
+        pKeys->dec = 1;
+    } else {
+        pKeys->acc = 1;
+    }
+}
+
+static void AutodriveStunt(tCar_controls* pKeys, tU32 pNow) {
+
+    if (pNow >= gAutodrive_stunt_until) {
+        gAutodrive_stunt_action = AutodriveRandom(0, 3);
+        gAutodrive_stunt_until = pNow + (tU32)AutodriveRandom(800, 3000);
+        gAutodrive_reverse_left = AutodriveRandom(0, 1);
+        fprintf(stderr, "AUTOPILOT t=%u stunt %s\n", pNow,
+            (const char* const[]) { "full throttle", "handbrake turn", "fast reverse", "swerving" }[gAutodrive_stunt_action]);
+    }
+    switch (gAutodrive_stunt_action) {
+    case 0:
+        pKeys->acc = 1;
+        break;
+    case 1:
+        pKeys->acc = 1;
+        pKeys->brake = 1;
+        pKeys->left = gAutodrive_reverse_left;
+        pKeys->right = !gAutodrive_reverse_left;
+        break;
+    case 2:
+        pKeys->dec = 1;
+        pKeys->left = gAutodrive_reverse_left;
+        pKeys->right = !gAutodrive_reverse_left;
+        break;
+    default:
+        pKeys->acc = 1;
+        pKeys->left = ((pNow / 400) & 1) != 0;
+        pKeys->right = ((pNow / 400) & 1) == 0;
+        break;
+    }
+}
+
+/* ram/peds steer straight at the target: when it is behind a wall the car only runs into the wall again. Leave the
+ * target alone for 30 s and choose a new goal. */
+static void AutodriveGiveUpTarget(tU32 pNow) {
+
+    if (gAutodrive_goal != kAutodrive_ram && gAutodrive_goal != kAutodrive_peds && gAutodrive_goal != kAutodrive_powerup) {
         return;
     }
-    if (!gAutodrive_started) {
-        memset(spec, 0, sizeof(*spec));
-        spec->index = gProgram_state.AI_vehicles.number_of_opponents > 0 ? gProgram_state.AI_vehicles.opponents[0].index : 0;
-        spec->car_spec = pCar;
-        spec->time_last_processed = gTime_stamp_for_this_munging;
-        spec->time_this_objective_started = gTime_stamp_for_this_munging;
-        spec->last_moved_ok = gTime_stamp_for_this_munging;
-        spec->next_out_of_world_check = gTime_stamp_for_this_munging + 500;
-        spec->players_section_when_last_calced_full_path = -1;
-        spec->physics_me = 1;
-        spec->nastiness = 1.f;
-        spec->current_objective = eOOT_complete_race;
-        gAutodrive_curvature = pCar->curvature;
-        ProcessCurrentObjective(spec, ePOC_start);
-        gAutodrive_started = 1;
+    gAutodrive_blocked_car = gAutodrive_goal == kAutodrive_ram ? gAutodrive_target_car : NULL;
+    gAutodrive_blocked_ped = gAutodrive_goal == kAutodrive_peds ? gAutodrive_target_ped : -1;
+    if (gAutodrive_goal == kAutodrive_powerup && gAutodrive_target_box != NULL) {
+        AutodriveBlockBox(gAutodrive_target_box, pNow);
     }
-    if (spec->current_objective != eOOT_complete_race) {
-        /* the route ran out; start over */
-        spec->current_objective = eOOT_complete_race;
-        ProcessCurrentObjective(spec, ePOC_start);
+    gAutodrive_blocked_until = pNow + 30000;
+    fprintf(stderr, "AUTOPILOT t=%u giving up on %s: cannot get there\n", pNow,
+        gAutodrive_blocked_car != NULL ? gAutodrive_blocked_car->driver_name
+        : gAutodrive_goal == kAutodrive_powerup ? "this power-up box" : "this pedestrian");
+    gAutodrive_goal_until = pNow; /* a new goal in the next frame */
+}
+
+static void AutodriveRecover(tCar_spec* pCar, tU32 pNow, const char* pWhy) {
+    const br_vector3* pos = &pCar->car_master_actor->t.t.translate.t;
+
+    fprintf(stderr, "AUTOPILOT t=%u recovering the car (%s) at (%.2f %.2f %.2f)\n", pNow, pWhy, pos->v[0], pos->v[1], pos->v[2]);
+    SetRecovery();
+    AutodriveGiveUpTarget(pNow);
+    gAutodrive_escapes = 0;
+    gAutodrive_anchor_time = 0;
+    gAutodrive_reverse_until = 0;
+    gAutodrive_slow_since = 0;
+    gAutodrive_started = 0;
+}
+
+/*
+ * TEST-AID: power-up sweep. POWERUP_SWEEP <seconds> gives the player's car every power-up in turn, one each <seconds>,
+ * starting at POWERUP_FIRST <index> (default 0), while the autopilot drives. Half a second later a SWEEP line tells what
+ * happened: active (and for how long), instant, stored in the inventory (then used 1.5 s later), or refused.
+ * The POWERUP got/apply/ends lines (27-powerup.c) show the rest.
+ */
+static int gSweep_next = -1;
+static tU32 gSweep_time;
+static int gSweep_check = -1;
+static tU32 gSweep_check_time;
+
+static void AutodriveSweep(tU32 pNow) {
+    const char* sweep = getenv("REC2_POWERUP_SWEEP");
+    tPowerup* powerup;
+    int i;
+
+    if (sweep == NULL || atoi(sweep) <= 0 || gPowerup_array == NULL) {
+        return;
     }
-    spec->new_objective_required = 0;
-    spec->last_in_view = gTime_stamp_for_this_munging;
-    pCar->curvature = gAutodrive_curvature;
-    ProcessCurrentObjective(spec, ePOC_run);
-    gAutodrive_acc = pCar->acc_force;
-    gAutodrive_brake = pCar->brake_force;
-    gAutodrive_curvature = pCar->curvature;
-    gAutodrive_valid = 1;
-    /* the gears of the human car are driven by the keys */
-    pKeys->acc = gAutodrive_acc > 0.f;
-    pKeys->dec = gAutodrive_brake > 0.f && gAutodrive_acc <= 0.f;
+    if (gSweep_next < 0) {
+        const char* first = getenv("REC2_POWERUP_FIRST");
+
+        gSweep_next = first != NULL ? atoi(first) : 0;
+        gSweep_time = pNow + 2000;
+        fprintf(stderr, "SWEEP t=%u start: power-ups %d to %d, one every %d s\n", pNow, gSweep_next, gNumber_of_powerups - 1, atoi(sweep));
+    }
+    if (gSweep_check >= 0 && pNow >= gSweep_check_time) {
+        powerup = &gPowerup_array[gSweep_check];
+        if (powerup->initial_value != 0) {
+            for (i = 0; i < (int)REC2_ASIZE(gInventory) && gInventory[i] != gSweep_check; i++) {
+            }
+            if (i < (int)REC2_ASIZE(gInventory)) {
+                fprintf(stderr, "SWEEP t=%u result %d: in the inventory, slot %d, value %d\n", pNow, gSweep_check, i, powerup->value);
+                gAutodrive_next_use = pNow + 1500;
+            } else {
+                fprintf(stderr, "SWEEP t=%u result %d: refused (not in the inventory)\n", pNow, gSweep_check);
+            }
+        } else if (powerup->got_time != 0) {
+            fprintf(stderr, "SWEEP t=%u result %d: active%s, ends in %d ms\n", pNow, gSweep_check,
+                powerup->type == ePowerup_whole_race ? " for the whole race" : "",
+                powerup->type == ePowerup_timed ? (int)(powerup->lose_time - GetTotalTime()) : -1);
+        } else {
+            fprintf(stderr, "SWEEP t=%u result %d: %s\n", pNow, gSweep_check,
+                powerup->type == ePowerup_instantaneous ? "instant (or refused)" : "not active (refused?)");
+        }
+        gSweep_check = -1;
+    }
+    if (gSweep_next >= gNumber_of_powerups) {
+        if (gSweep_next == gNumber_of_powerups) {
+            fprintf(stderr, "SWEEP t=%u done\n", pNow);
+            gSweep_next += 1;
+        }
+        return;
+    }
+    if (pNow < gSweep_time) {
+        return;
+    }
+    powerup = &gPowerup_array[gSweep_next];
+    fprintf(stderr, "SWEEP t=%u give %d \"%s\" type %d duration %d initial_value %d\n", pNow, gSweep_next, powerup->message,
+        (int)powerup->type, powerup->duration, powerup->initial_value);
+    GotPowerup(&gProgram_state.current_car, gSweep_next);
+    gSweep_check = gSweep_next;
+    gSweep_check_time = pNow + 500;
+    gSweep_next += 1;
+    gSweep_time = pNow + 1000u * (tU32)atoi(sweep);
+}
+
+/* TEST-AID: a power-up number written to /tmp/rec2-give (or $REC2_GIVE_TRIGGER) is given to the player's car, with or without
+ * the autopilot (checked twice a second during a race) */
+static void Rec2GiveTrigger(tCar_spec* pCar) {
+    static tU32 last_check;
+    tU32 now = PDGetTotalTime();
+
+#ifdef __SWITCH__
+    /* on the Switch only with GIVE_TRIGGER set: no SD card access twice a second */
+    if (getenv("REC2_GIVE_TRIGGER") == NULL) {
+        return;
+    }
+#endif
+    if (now - last_check > 500 && gCountdown == 0 && !gRace_finished && gPowerup_array != NULL) {
+        const char* name = getenv("REC2_GIVE_TRIGGER") != NULL ? getenv("REC2_GIVE_TRIGGER") : "/tmp/rec2-give";
+        FILE* f = fopen(name, "rb");
+        int index;
+
+        last_check = now;
+        if (f != NULL) {
+            if (fscanf(f, "%d", &index) == 1 && index >= 0 && index < gNumber_of_powerups) {
+                fprintf(stderr, "GIVE t=%u power-up %d \"%s\" (trigger file); use-power-up key code %d\n", now, index,
+                    gPowerup_array[index].message, gKey_mapping[0x3d]);
+                GotPowerup(pCar, index);
+            }
+            fclose(f);
+            remove(name);
+        }
+    }
+}
+
+static void AutodriveOpponent(tCar_spec* pCar, tCar_controls* pKeys) {
+    tU32 now;
+    br_vector3 pos;
+    br_vector3 target;
+    float speed;
+    int damage;
+    int have_target = 0;
+
+    gAutodrive_valid = 0;
+    gRec2_autopilot_key = -1; /* the use key is held for one frame only */
+    if (gAutodrive_mode < 0) {
+        const char* seed = getenv("REC2_AUTOPILOT_SEED");
+
+        gAutodrive_mode = atoi(getenv("REC2_AUTOPILOT"));
+        gAutodrive_log = getenv("REC2_AUTOPILOT_LOG") != NULL;
+        gAutodrive_rng = seed != NULL ? (tU32)strtoul(seed, NULL, 0) : (tU32)PDGetTotalTime() ^ 0x5eedu;
+        fprintf(stderr, "AUTOPILOT mode %d seed %u\n", gAutodrive_mode, gAutodrive_rng);
+    }
+    if (gProgram_state.AI_vehicles.number_of_path_sections <= 0 || gCountdown != 0 || gWait_for_it || gRace_finished
+            || pCar->knackered || pCar->car_master_actor == NULL || pCar->collision_info == NULL) {
+        gAutodrive_started = 0;
+        gAutodrive_goal_until = 0;
+        gAutodrive_slow_since = 0;
+        gAutodrive_reverse_until = 0;
+        gAutodrive_anchor_time = 0;
+        return;
+    }
+    now = PDGetTotalTime();
+    pos = pCar->car_master_actor->t.t.translate.t;
+    target = pos;
+    speed = BrVector3Length(&pCar->collision_info->v);
+    damage = AutodriveDamage(pCar, now, speed);
+    {
+        /* TEST-AID: repair like a player now and then (as a double tap on the repair key: auto repair until whole) */
+        extern int gAuto_repair;
+        static tU32 last_repair;
+        int worst = 0;
+        int i;
+
+        for (i = 0; i < 12; i++) {
+            if (pCar->damage_units[i].damage_level > worst) {
+                worst = pCar->damage_units[i].damage_level;
+            }
+        }
+        if (gAutodrive_mode >= 3 && !gAuto_repair && (worst >= 60 || damage >= 300) && now - last_repair > 20000) {
+            last_repair = now;
+            gAuto_repair = 1;
+            fprintf(stderr, "AUTOPILOT t=%u repair (worst unit %d, total damage %d)\n", now, worst, damage);
+        }
+    }
+    {
+        /* TEST-AID: logs a sudden upward speed (the car thrown or jumping), with the power-ups active at that moment */
+        static tU32 last_jump;
+        float up = pCar->collision_info->v.v[1];
+
+        if (up > 2.f && now - last_jump > 2000) {
+            char active[160];
+            int len = 0;
+            int i;
+
+            last_jump = now;
+            active[0] = '\0';
+            for (i = 0; i < gNumber_of_powerups && len < (int)sizeof(active) - 8; i++) {
+                if (gPowerup_array[i].got_time != 0) {
+                    len += sprintf(active + len, " %d", i);
+                }
+            }
+            fprintf(stderr, "JUMP t=%u up=%.2f speed=%.2f pos=(%.2f %.2f %.2f) damage=%d active power-ups:%s\n", now, up, speed,
+                pos.v[0], pos.v[1], pos.v[2], damage, len != 0 ? active : " none");
+        }
+    }
+    {
+        /* TEST-AID: REC2_RACE_TIME=<seconds> sets the race clock once when the race starts, to get to the end of a race quickly */
+        static int race_time_set;
+        const char* race_time = getenv("REC2_RACE_TIME");
+
+        if (!race_time_set && race_time != NULL && atoi(race_time) > 0) {
+            race_time_set = 1;
+            gTimer = 1000u * (tU32)atoi(race_time);
+            fprintf(stderr, "AUTOPILOT t=%u race clock set to %s s\n", now, race_time);
+        }
+    }
+
+    if (gAutodrive_mode >= 3) {
+        if (gAutodrive_goal_until == 0 || now >= gAutodrive_goal_until) {
+            AutodriveChooseGoal(pCar, now);
+        }
+    } else {
+        gAutodrive_goal = kAutodrive_race;
+    }
+    if (gAutodrive_goal == kAutodrive_ram) {
+        if (gAutodrive_target_car == NULL || gAutodrive_target_car->knackered) {
+            if (gAutodrive_target_car != NULL) {
+                fprintf(stderr, "AUTOPILOT t=%u %s is wasted\n", now, gAutodrive_target_car->driver_name);
+            }
+            gAutodrive_target_car = AutodriveNearestCar(pCar);
+            if (gAutodrive_target_car == NULL) {
+                gAutodrive_goal_until = now; /* nobody left: next goal */
+                return;
+            }
+            fprintf(stderr, "AUTOPILOT t=%u ramming %s\n", now, gAutodrive_target_car->driver_name);
+        }
+        target = gAutodrive_target_car->car_master_actor->t.t.translate.t;
+        have_target = 1;
+    } else if (gAutodrive_goal == kAutodrive_peds) {
+        if (now >= gAutodrive_next_retarget || gAutodrive_target_ped < 0 || gAutodrive_target_ped >= gPed_count
+                || gPedestrian_array[gAutodrive_target_ped].hit_points <= 0) {
+            gAutodrive_target_ped = AutodriveNearestPed(pCar);
+            gAutodrive_next_retarget = now + 1000;
+            if (gAutodrive_target_ped < 0) {
+                gAutodrive_goal_until = now; /* nobody near: next goal */
+                return;
+            }
+        }
+        target = gAutodrive_target_ped >= 0 ? gPedestrian_array[gAutodrive_target_ped].pos : pos;
+        have_target = 1;
+    } else if (gAutodrive_goal == kAutodrive_powerup) {
+        /* keep the box until it is taken or given up (switching every second made it dither between neighbours) */
+        if (gAutodrive_target_box == NULL || gAutodrive_target_box->render_style == BR_RSTYLE_NONE || AutodriveBoxBlocked(gAutodrive_target_box, now)) {
+            if (gAutodrive_target_box != NULL && gAutodrive_target_box->render_style == BR_RSTYLE_NONE) {
+                fprintf(stderr, "AUTOPILOT t=%u power-up box %s taken\n", now, gAutodrive_target_box->identifier);
+            }
+            gAutodrive_target_box = AutodriveNearestBox(pCar, now);
+            if (gAutodrive_target_box == NULL) {
+                gAutodrive_goal_until = now; /* none left: next goal */
+                return;
+            }
+            fprintf(stderr, "AUTOPILOT t=%u power-up box %s at (%.2f %.2f %.2f)\n", now, gAutodrive_target_box->identifier,
+                gAutodrive_box_pos.v[0], gAutodrive_box_pos.v[1], gAutodrive_box_pos.v[2]);
+        }
+        target = gAutodrive_box_pos;
+        have_target = 1;
+    } else if (gAutodrive_goal == kAutodrive_race) {
+        have_target = AutodriveRouteTarget(pCar, &target);
+    }
+    {
+        /* TEST-AID: REC2_TAIL_TEST=<s> (TAIL_TEST in test-config.txt): for <s> seconds after the mutant tail was cut off,
+         * drive into the loose tail (it caused 200-300 ms physics frames when the car stayed near it) */
+        extern int gMutant_tail_state;
+        extern tPhysics_object* gMutant_tail_first_collision_info;
+        extern tU32 gINT_00705b70;
+        static tU32 tail_last_log;
+        const char* tail_test = getenv("REC2_TAIL_TEST");
+
+        static tU32 tail_grown_at;
+        static tU32 tail_first_seen;
+        static int tail_cycle;
+
+        gAutodrive_tail_chase = 0;
+        if (tail_test != NULL && atoi(tail_test) > 0) {
+            /* repeat: grow the tail, cut it off 4 s later, chase it for <s> seconds, grow it again */
+            if (tail_first_seen == 0) {
+                tail_first_seen = now;
+            }
+            if (gMutant_tail_state == 2 && tail_grown_at != 0 && now - tail_grown_at > 4000) {
+                tail_grown_at = 0;
+                fprintf(stderr, "TAILTEST t=%u cycle %d: cut\n", now, tail_cycle);
+                CutOffTail(&gPowerup_array[95], pCar);
+            } else if ((gMutant_tail_state == 0 && now - tail_first_seen > 10000)
+                    || (gMutant_tail_state == 1 && GetTotalTime() - gINT_00705b70 >= 1000u * (tU32)atoi(tail_test))) {
+                tail_cycle += 1;
+                tail_grown_at = now;
+                fprintf(stderr, "TAILTEST t=%u cycle %d: grow\n", now, tail_cycle);
+                GrowATail(&gPowerup_array[94], pCar);
+            }
+        }
+        if (tail_test != NULL && gMutant_tail_state == 1 && gMutant_tail_first_collision_info != NULL
+                && gMutant_tail_first_collision_info->actor != NULL
+                && GetTotalTime() - gINT_00705b70 < 1000u * (tU32)atoi(tail_test)) {
+            const br_matrix34* m = &gMutant_tail_first_collision_info->actor->t.t.mat;
+
+            BrVector3Set(&target, m->m[3][0], m->m[3][1], m->m[3][2]);
+            have_target = 1;
+            gAutodrive_tail_chase = 1;
+            if (now - tail_last_log >= 1000) {
+                tail_last_log = now;
+                fprintf(stderr, "TAILTEST t=%u tail=(%.2f %.2f %.2f) car=(%.2f %.2f %.2f) dist=%.2f\n", now, target.v[0],
+                    target.v[1], target.v[2], pos.v[0], pos.v[1], pos.v[2], sqrtf(AutodriveDistance2(&pos, &target)));
+            }
+        }
+    }
+    AutodriveSweep(now);
+    /* use the power-up selected in the inventory now and then (one frame on the use key; sometimes pick another first) */
+    if (gAutodrive_mode >= 3 && gInventory_selected >= 0) {
+        if (gAutodrive_next_use == 0) {
+            gAutodrive_next_use = now + (tU32)AutodriveRandom(3000, 10000);
+        } else if (now >= gAutodrive_next_use) {
+            if (AutodriveRandom(0, 2) == 0) {
+                RightInventory();
+            }
+            if (gInventory_selected >= 0) {
+                fprintf(stderr, "AUTOPILOT t=%u using power-up %d \"%s\" from the inventory\n", now, gInventory[gInventory_selected],
+                    gPowerup_array[gInventory[gInventory_selected]].message);
+                gRec2_autopilot_key = 0x3d;
+            }
+            gAutodrive_next_use = 0;
+        }
+    }
+
+    /* stuck: less than 0.6 units in 2 s although it should drive (stunts excepted, they stop on purpose). The distance
+     * and not the speed: pressed against a wall or a car the speed jitters above any small threshold. */
+    if (gAutodrive_reverse_until != 0 || gAutodrive_goal == kAutodrive_stunt || gAutodrive_slow_since == 0
+            || AutodriveDistance2(&pos, &gAutodrive_slow_pos) > 0.6f * 0.6f) {
+        gAutodrive_slow_since = now;
+        gAutodrive_slow_pos = pos;
+    } else if (now - gAutodrive_slow_since > 2000) {
+        if (gAutodrive_escapes == 0) {
+            gAutodrive_escape_pos = pos;
+        }
+        gAutodrive_escapes += 1;
+        gAutodrive_slow_since = 0;
+        if (gAutodrive_escapes > 3) {
+            AutodriveRecover(pCar, now, "three escapes did not help");
+            return;
+        }
+        gAutodrive_reverse_until = now + (tU32)AutodriveRandom(1000, 1600);
+        /* reversing turns the nose the other way than the wheels point */
+        gAutodrive_reverse_left = have_target ? AutodriveAngleTo(pCar, &target) > 0.f : AutodriveRandom(0, 1);
+        fprintf(stderr, "AUTOPILOT t=%u stuck at (%.2f %.2f %.2f), reversing with %s lock (escape %d)\n", now,
+            pos.v[0], pos.v[1], pos.v[2], gAutodrive_reverse_left ? "left" : "right", gAutodrive_escapes);
+        if (gAutodrive_escapes >= 2) {
+            AutodriveGiveUpTarget(now);
+        }
+    }
+    /* escapes count until the car gets well away from where it first got stuck (not just backs up and runs in again) */
+    if (gAutodrive_escapes != 0 && AutodriveDistance2(&pos, &gAutodrive_escape_pos) > 8.f * 8.f) {
+        gAutodrive_escapes = 0;
+    }
+    /* no progress: 12 s within 1.5 units of the same spot (not while doing stunts: spins stay on the spot) */
+    if (gAutodrive_anchor_time == 0 || gAutodrive_goal == kAutodrive_stunt
+            || AutodriveDistance2(&pos, &gAutodrive_anchor_pos) > 1.5f * 1.5f) {
+        gAutodrive_anchor_pos = pos;
+        gAutodrive_anchor_time = now;
+    } else if (now - gAutodrive_anchor_time > 12000) {
+        AutodriveRecover(pCar, now, "no progress for 12 s");
+        return;
+    }
+
+    pKeys->left = 0;
+    pKeys->right = 0;
+    pKeys->acc = 0;
+    pKeys->dec = 0;
+    pKeys->brake = 0;
+    if (gAutodrive_reverse_until != 0) {
+        if (now < gAutodrive_reverse_until) {
+            pKeys->dec = 1;
+            pKeys->left = gAutodrive_reverse_left;
+            pKeys->right = !gAutodrive_reverse_left;
+        } else {
+            gAutodrive_reverse_until = 0;
+            gAutodrive_started = 0; /* plan the route again from here */
+        }
+    } else if (gAutodrive_tail_chase) { /* TEST-AID: TAIL_TEST */
+        AutodriveChase(pCar, pKeys, &target, speed);
+    } else {
+        switch (gAutodrive_goal) {
+        case kAutodrive_ram:
+        case kAutodrive_peds:
+        case kAutodrive_powerup:
+            AutodriveChase(pCar, pKeys, &target, speed);
+            break;
+        case kAutodrive_stunt:
+            AutodriveStunt(pKeys, now);
+            break;
+        default:
+            if (!gAutodrive_started) {
+                AutodriveStartRoute(pCar);
+            }
+            if (gAutodrive_spec.current_objective != eOOT_complete_race) {
+                /* the route ran out; start over */
+                gAutodrive_spec.current_objective = eOOT_complete_race;
+                ProcessCurrentObjective(&gAutodrive_spec, ePOC_start);
+            }
+            gAutodrive_spec.new_objective_required = 0;
+            gAutodrive_spec.last_in_view = gTime_stamp_for_this_munging;
+            pCar->curvature = gAutodrive_curvature;
+            ProcessCurrentObjective(&gAutodrive_spec, ePOC_run);
+            gAutodrive_acc = pCar->acc_force;
+            gAutodrive_brake = pCar->brake_force;
+            gAutodrive_curvature = pCar->curvature;
+            gAutodrive_valid = 1;
+            /* the gears of the human car are driven by the keys */
+            pKeys->acc = gAutodrive_acc > 0.f;
+            pKeys->dec = gAutodrive_brake > 0.f && gAutodrive_acc <= 0.f;
+            break;
+        }
+    }
+    if (gAutodrive_log && now - gAutodrive_last_log >= 1000) {
+        gAutodrive_last_log = now;
+        fprintf(stderr, "AUTOPILOT t=%u goal=%s pos=(%.2f %.2f %.2f) speed=%.3f damage=%d keys=%c%c%c%c%c%s\n", now,
+            kAutodrive_goal_names[gAutodrive_goal], pos.v[0], pos.v[1], pos.v[2], speed, damage,
+            pKeys->acc ? 'A' : '-', pKeys->dec ? 'B' : '-', pKeys->left ? 'L' : '-', pKeys->right ? 'R' : '-',
+            pKeys->brake ? 'H' : '-', gAutodrive_reverse_until != 0 ? " reversing" : "");
+    }
+}
+
+/* TEST-AID: the autopilot's goal, target and seconds left at the left of the screen, under the frame rate (also in screenshots) */
+void C2_HOOK_FASTCALL Rec2DrawAutopilot(void) {
+    static const char* const stunts[] = { "FULL THROTTLE", "HANDBRAKE TURN", "FAST REVERSE", "SWERVING" };
+    char text[96];
+    const char* target = "";
+    tU32 now;
+    int left;
+    int i;
+
+    if (gAutodrive_mode < 2 || gAutodrive_goal_until == 0 || gRace_finished) {
+        return;
+    }
+    now = PDGetTotalTime();
+    left = gAutodrive_goal_until > now ? (int)((gAutodrive_goal_until - now) / 1000) : 0;
+    if (gAutodrive_goal == kAutodrive_ram && gAutodrive_target_car != NULL) {
+        target = gAutodrive_target_car->driver_name;
+    } else if (gAutodrive_goal == kAutodrive_powerup && gAutodrive_target_box != NULL) {
+        target = "BOX";
+    } else if (gAutodrive_goal == kAutodrive_stunt && gAutodrive_stunt_action >= 0 && gAutodrive_stunt_action < 4) {
+        target = stunts[gAutodrive_stunt_action];
+    }
+    snprintf(text, sizeof(text), "AUTOPILOT %s %s %dS%s", kAutodrive_goal_names[gAutodrive_goal], target, left,
+        gAutodrive_reverse_until != 0 ? " REVERSING" : "");
+    for (i = 0; text[i] != '\0'; i++) {
+        if (text[i] >= 'a' && text[i] <= 'z') {
+            text[i] -= 'a' - 'A';
+        }
+    }
+    DRPixelmapText(gRender_screen, 8, 124, &gFonts[4], text, 400);
 }
 
 void C2_HOOK_FASTCALL Rec2AutodriveApply(void) {
@@ -1931,9 +2700,17 @@ void C2_HOOK_FASTCALL PollCarControls(void) {
         }
     }
 #ifndef REC2_MATCHING
+    /* TEST-AID: autopilot */
     Rec2PerfBegin(kRec2Perf_autopilot);
-    if (getenv("REC2_AUTOPILOT") != NULL && atoi(getenv("REC2_AUTOPILOT")) == 2) {
+    Rec2GiveTrigger(c);
+    if (getenv("REC2_AUTOPILOT") != NULL && atoi(getenv("REC2_AUTOPILOT")) >= 2) {
         AutodriveOpponent(c, &keys);
+        /* the autopilot drives with keys only: a gamepad's released triggers (0) would count as zero throttle once the
+           car reverses (acc and dec swap) and the car would not move backwards */
+        joystick.left = -1;
+        joystick.right = -1;
+        joystick.acc = -1;
+        joystick.dec = -1;
     } else {
         Autopilot(c, &keys);
     }

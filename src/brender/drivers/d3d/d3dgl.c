@@ -1729,8 +1729,13 @@ static void screenshot_key_check(void) {
     int down = keys != NULL && keys[SDL_SCANCODE_F12];
     static int frames = 0;
 
-    /* no keyboard available (VM): touch /tmp/rec2-shot (or $REC2_SHOT_TRIGGER) and the next frames save a screenshot */
+    /* TEST-AID: no keyboard available (VM): touch /tmp/rec2-shot (or $REC2_SHOT_TRIGGER) and the next frames save a screenshot */
+#ifdef __SWITCH__
+    /* on the Switch only with SHOT_TRIGGER set: no SD card access every few frames */
+    if ((++frames % 8) == 0 && getenv("REC2_SHOT_TRIGGER") != NULL) {
+#else
     if ((++frames % 8) == 0) {
+#endif
         const char* trigger = getenv("REC2_SHOT_TRIGGER");
         FILE* t = fopen(trigger != NULL ? trigger : "/tmp/rec2-shot", "rb");
 

@@ -1,4 +1,8 @@
 #include "24-loadsave.h"
+#ifndef REC2_MATCHING
+#include <stdio.h> /* TEST-AID */
+#include <stdlib.h> /* TEST-AID */
+#endif
 
 #include "globvars.h"
 #include "rec2_macros.h"
@@ -78,6 +82,13 @@ void C2_HOOK_FASTCALL DoSaveGame(void) {
 
     C2_HOOK_BUG_ON(sizeof(tSave_game) != 0x328);
 
+#ifndef REC2_MATCHING
+    /* TEST-AID: test runs with the autopilot never write the save game (the player's own save stays as it is) */
+    if (getenv("REC2_AUTOPILOT") != NULL) {
+        fprintf(stderr, "SAVE skipped (autopilot test run)\n");
+        return;
+    }
+#endif
     if (gNet_mode != eNet_mode_none) {
         return;
     }

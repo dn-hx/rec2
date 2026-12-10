@@ -605,6 +605,7 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
         DoPSPowerupHeadups();
     }
     Rec2DrawFps();
+    Rec2DrawAutopilot(); /* TEST-AID */
     MapStuffAfterRender();
     if (gNet_mode != eNet_mode_none) {
         DisplayUserMessage();

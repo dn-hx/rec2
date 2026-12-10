@@ -104,7 +104,7 @@ char gExtendedAsciiToNormalAscii[128] = {
 };
 
 /*
- * Test aid: REC2_INPUT_SCRIPT=<file> injects input. Each line is "<milliseconds since start> <verb> <a> <b>":
+ * TEST-AID: REC2_INPUT_SCRIPT=<file> injects input. Each line is "<milliseconds since start> <verb> <a> <b>":
  *   move <x> <y>       move the mouse
  *   click <x> <y>      move, press the left button, release it 150 ms later
  *   keydown <scancode> 0   hold a key (SDL scancode, Return is 40)

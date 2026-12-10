@@ -5303,6 +5303,11 @@ void C2_HOOK_FASTCALL MungeNapalm(void) {
 
                     Explode(&gNapalmed_ped_animation, GetCharacterActorPtr(bolt->ped->character), &bolt->ped->character->personality->bb, &bolt->ped->character->personality->form->simple_physicing[bolt->ped->character->field_0x5].collision_info->cmpos);
                     bolt->ped->field_0x0c->field_0x98 = the_time + 15000;
+#ifndef REC2_MATCHING
+                    /* TEST-AID: napalm log */
+                    fprintf(stderr, "NAPALM t=%u hit ped %p hp %d, burns until %u\n", the_time, (void*)bolt->ped, bolt->ped->hit_points,
+                        the_time + 15000);
+#endif
                     character_actor = GetCharacterActorPtr(bolt->ped->character);
                     bolt->ped->field_0x0c->field_0xc0 = bolt->field_0x68;
                     bolt->ped->field_0x0c->field_0x2e |= 0x20;
@@ -7224,6 +7229,12 @@ void C2_HOOK_FASTCALL MungePedestrians(void) {
                 } else {
                     ped->field_0x0c->field_0x94 = 0;
                 }
+#ifndef REC2_MATCHING
+                /* TEST-AID: napalm log (the burn time of a ped is over) */
+                if (ped->field_0x0c->field_0x98 > 0 && the_time >= (tU32)ped->field_0x0c->field_0x98) {
+                    fprintf(stderr, "NAPALM t=%u burn over for ped %p hp %d immortal %d\n", the_time, (void*)ped, ped->hit_points, gImmortal_peds);
+                }
+#endif
                 if (ped->field_0x0c->field_0x98 > 0 && ped->hit_points > 0) {
                     if (the_time >= (tU32)ped->field_0x0c->field_0x98 && !gImmortal_peds) {
                         KillPedestrian(ped, NULL);

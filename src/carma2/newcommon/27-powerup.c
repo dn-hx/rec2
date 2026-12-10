@@ -1,4 +1,7 @@
 #include "27-powerup.h"
+#ifndef REC2_MATCHING
+#include <stdio.h> /* TEST-AID: power-up log */
+#endif
 
 #include "16-graphics1.h"
 #include "32-spark.h"
@@ -1446,6 +1449,13 @@ int C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage,
     char* p;
 
     index = -1;
+#ifndef REC2_MATCHING
+    /* TEST-AID: every power-up the player's car picks up (or gets from a cheat) */
+    if (pCar != NULL && pCar->driver == eDriver_local_human && pIndex >= 0 && pIndex < gNumber_of_powerups) {
+        fprintf(stderr, "POWERUP t=%u got %d \"%s\" (to inventory %d)\n", GetTotalTime(), pIndex, gPowerup_array[pIndex].message,
+            pSelect_inventory);
+    }
+#endif
     if (pIndex >= gNumber_of_powerups) {
         return;
     }
@@ -1599,6 +1609,12 @@ int C2_HOOK_FASTCALL GotPowerupX(tCar_spec* pCar, int pIndex, int pArg3, int pMe
 
     index = pIndex;
     car = pCar;
+#ifndef REC2_MATCHING
+    /* TEST-AID: a power-up takes effect (picked up, or used from the inventory) */
+    if (pCar != NULL && pCar->driver == eDriver_local_human && pIndex >= 0 && pIndex < gNumber_of_powerups) {
+        fprintf(stderr, "POWERUP t=%u apply %d \"%s\"\n", GetTotalTime(), pIndex, gPowerup_array[pIndex].message);
+    }
+#endif
     if (index >= gNumber_of_powerups) {
         goto fail;
     }
@@ -2931,6 +2947,12 @@ void C2_HOOK_FASTCALL LosePowerupX(tPowerup* pPowerup, int pArg2) {
     tHeadup_icon* picked_up_powerup;
     tU32 total_time;
 
+#ifndef REC2_MATCHING
+    /* TEST-AID: a power-up of the player's car ends */
+    if (pPowerup->got_time != 0 && pPowerup->car != NULL && pPowerup->car->driver == eDriver_local_human) {
+        fprintf(stderr, "POWERUP t=%u ends %d \"%s\"\n", GetTotalTime(), (int)(pPowerup - gPowerup_array), pPowerup->message);
+    }
+#endif
     if (pPowerup->got_time != 0 && pPowerup->lose_proc != NULL) {
         pPowerup->lose_proc(pPowerup, pPowerup->car);
     }
@@ -2974,6 +2996,10 @@ __inline static void C2_HOOK_FASTCALL LosePowerup(tPowerup* pPowerup) {
     tHeadup_icon* picked_up_powerup;
     tU32 total_time;
 
+#ifndef REC2_MATCHING
+    /* TEST-AID: a power-up runs out (timed, or used up) */
+    fprintf(stderr, "POWERUP t=%u ends %d \"%s\" (ran out)\n", GetTotalTime(), (int)(pPowerup - gPowerup_array), pPowerup->message);
+#endif
     if (pPowerup->lose_proc != NULL) {
         pPowerup->lose_proc(pPowerup, pPowerup->car);
     }

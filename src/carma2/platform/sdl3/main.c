@@ -1,3 +1,6 @@
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* fopencookie (TEST-AID: network log) */
+#endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
@@ -508,10 +511,97 @@ static int LoadEnvFile(const char* pFile) {
     return 1;
 }
 
+/*
+ * TEST-AID: LOG_HOST <address>:<port> in test-config.txt (environment variable REC2_LOG_HOST) sends everything the game
+ * writes to stderr -- its diagnostics, the autopilot and the performance log -- as UDP packets, one line each, to a PC
+ * (receiver: netlog.py). Nothing is written to the SD card for it. Without LOG_HOST nothing is sent.
+ */
+int gRec2_net_log;
+#if !defined(_WIN32)
+#include <stdlib.h>
+#include <string.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static int gNet_log_socket = -1;
+
+static ssize_t NetLogWrite(void* pCookie, const char* pBuffer, size_t pSize) {
+    size_t done = 0;
+
+    (void)pCookie;
+    while (done < pSize) {
+        /* one line per packet; the stream is line buffered, longer chunks are split */
+        size_t n = pSize - done;
+        const char* nl = memchr(pBuffer + done, '\n', n);
+
+        if (nl != NULL) {
+            n = (size_t)(nl - (pBuffer + done)) + 1;
+        }
+        if (n > 1200) {
+            n = 1200;
+        }
+        send(gNet_log_socket, pBuffer + done, n, 0);
+        done += n;
+    }
+    return (ssize_t)pSize;
+}
+
+static void StartNetLog(void) {
+    const char* host = getenv("REC2_LOG_HOST");
+    char address[64];
+    const char* colon;
+    struct sockaddr_in to;
+    cookie_io_functions_t functions;
+    FILE* f;
+
+    if (host == NULL || (colon = strchr(host, ':')) == NULL || (size_t)(colon - host) >= sizeof(address)) {
+        return;
+    }
+    memcpy(address, host, (size_t)(colon - host));
+    address[colon - host] = '\0';
+    memset(&to, 0, sizeof(to));
+    to.sin_family = AF_INET;
+    to.sin_port = htons((unsigned short)atoi(colon + 1));
+    if (inet_pton(AF_INET, address, &to.sin_addr) != 1) {
+        return;
+    }
+#ifdef SDL_PLATFORM_SWITCH
+    if (R_FAILED(socketInitializeDefault())) {
+        return;
+    }
+#endif
+    gNet_log_socket = socket(AF_INET, SOCK_DGRAM, 0);
+    if (gNet_log_socket < 0 || connect(gNet_log_socket, (struct sockaddr*)&to, sizeof(to)) != 0) {
+        return;
+    }
+    memset(&functions, 0, sizeof(functions));
+    functions.write = NetLogWrite;
+    f = fopencookie(NULL, "w", functions);
+    if (f == NULL) {
+        return;
+    }
+    setvbuf(f, NULL, _IOLBF, 2048);
+    stderr = f;
+    stdout = f;
+    gRec2_net_log = 1;
+#ifdef SDL_PLATFORM_SWITCH
+    SDL_SetLogOutputFunction(SwitchLogOutput, NULL);
+    SDL_SetLogPriorities(SDL_LOG_PRIORITY_INFO);
+#endif
+    fprintf(stderr, "rec2: network log started\n");
+}
+#else
+static void StartNetLog(void) {
+}
+#endif
+
 static void LoadCustomGraphics(void) {
 
     /* measurement and test settings (REC2_PERF, REC2_AUTOPILOT, REC2_SPARK_TEST, ...), only read when the file exists */
     LoadEnvFile("test-config.txt");
+    StartNetLog();
     if (!LoadEnvFile("custom-graphics.txt")) {
         /* first start: create the file with everything off */
         Rec2GfxInit();

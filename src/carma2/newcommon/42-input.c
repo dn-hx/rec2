@@ -527,11 +527,22 @@ tU32* C2_HOOK_FASTCALL KevKeyService(void) {
     return return_val;
 }
 
+#ifndef REC2_MATCHING
+/* TEST-AID: a key index the autopilot holds down (-1: none) */
+int gRec2_autopilot_key = -1;
+#endif
+
 // FUNCTION: CARMA2_HW 0x00483040
 int C2_HOOK_FASTCALL KeyIsDown(int pKey_index) {
     int i;
 
     CheckKeysForMouldiness();
+#ifndef REC2_MATCHING
+    /* TEST-AID: the autopilot presses a key */
+    if (pKey_index >= 0 && pKey_index == gRec2_autopilot_key) {
+        return 1;
+    }
+#endif
     if (pKey_index == -2) {
         return 1;
     } else if (pKey_index == -1) {

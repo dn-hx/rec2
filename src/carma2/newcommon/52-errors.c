@@ -273,6 +273,7 @@ void C2_HOOK_FASTCALL CloseDiagnostics(void) {
 #ifdef __SWITCH__
 /* Set in platform/sdl3/main.c when sdmc:/switch/rec2/debug_log exists; logging to the SD card is otherwise off. */
 extern _Bool gSwitch_debug_log;
+extern int gRec2_net_log; /* TEST-AID: network log (platform/sdl3/main.c): diagnostics go to stderr only */
 #endif
 
 // FUNCTION: CARMA2_HW 0x0044c580
@@ -303,7 +304,8 @@ void C2_HOOK_CDECL dr_dprintf(const char* fmt_string, ...) {
     tU32 the_time;
 
 #ifdef __SWITCH__
-    if (!gSwitch_debug_log) {
+    /* TEST-AID: gRec2_net_log (network log) */
+    if (!gSwitch_debug_log && !gRec2_net_log) {
         return;
     }
 #endif

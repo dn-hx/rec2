@@ -61,6 +61,9 @@ extern int C2_HOOK_FASTCALL AnyKeyDown(void);
 extern tU32* C2_HOOK_FASTCALL KevKeyService(void);
 
 extern int C2_HOOK_FASTCALL KeyIsDown(int pKey_index);
+#ifndef REC2_MATCHING
+extern int gRec2_autopilot_key; /* TEST-AID */
+#endif
 
 extern int C2_HOOK_FASTCALL KeyIsDownNoMouldiness(int pKey_index);
 

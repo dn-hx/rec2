@@ -744,6 +744,16 @@ void C2_HOOK_FASTCALL RaceCompleted(tRace_over_reason pReason) {
         ChangeAmbientPratcam(34);
     }
     gRace_over_reason = pReason;
+#ifndef REC2_MATCHING
+    {
+        /* TEST-AID: the test runners stop a run on this line (network log, see platform/sdl3/main.c) */
+        static const char* const reasons[] = { "laps or checkpoints done", "all pedestrians killed", "all opponents wasted",
+            "smash target reached", "abandoned", "out of time", "player wasted", "other (7)", "other (8)", "other (9)" };
+
+        fprintf(stderr, "RACE OVER reason=%d (%s) time=%u\n", (int)pReason,
+            (unsigned)pReason < sizeof(reasons) / sizeof(reasons[0]) ? reasons[pReason] : "?", (unsigned)GetTotalTime());
+    }
+#endif
     if (gMap_view == 2) {
         ToggleMap();
     }
@@ -1155,6 +1165,29 @@ static void DoGame(void) {
         return;
     }
     PrintMemoryDump(0, "BEFORE START RACE SCREEN");
+#ifndef REC2_MATCHING
+    {
+        /* TEST-AID: REC2_RACE=<index> plays that race (0 .. number of races - 1), locked or not */
+        const char* race = getenv("REC2_RACE");
+
+        if (gNet_mode == eNet_mode_none && race != NULL && atoi(race) >= 0 && atoi(race) < gNumber_of_races) {
+            gProgram_state.current_race_index = atoi(race);
+            gCurrent_race_group = gRace_list[gProgram_state.current_race_index].group;
+        }
+        fprintf(stderr, "RACE SELECT index %d of %d \"%s\"\n", gProgram_state.current_race_index, gNumber_of_races,
+            gRace_list[gProgram_state.current_race_index].name);
+    }
+    {
+        /* TEST-AID: REC2_CAR=<index> (CAR in test-config.txt) drives that car of the opponent list, owned or not */
+        const char* car = getenv("REC2_CAR");
+
+        if (gNet_mode == eNet_mode_none && car != NULL && atoi(car) >= 0 && atoi(car) < gNumber_of_racers) {
+            gProgram_state.current_car_index = atoi(car);
+        }
+        fprintf(stderr, "CAR SELECT index %d of %d \"%s\" (%s)\n", gProgram_state.current_car_index, gNumber_of_racers,
+            gOpponents[gProgram_state.current_car_index].car_name, gOpponents[gProgram_state.current_car_index].car_file_name);
+    }
+#endif
     LoadRaceInfo(gProgram_state.current_race_index, &gCurrent_race);
     SelectOpponents(&gCurrent_race);
     if (gNet_mode != eNet_mode_none) {
