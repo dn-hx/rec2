@@ -313,6 +313,10 @@ tPed_anim_seq_2 gCalm_ped_anim_sequence = {
     2, { 0, 99 },
 };
 
+// GLOBAL: CARMA2_HW 0x0065e468
+/* the move a ped hit by a napalm bolt panics with (MungeNapalm picks one at random) */
+int gNapalmed_ped_moves[8] = { 2, 2, 2, 2, 2, 2, 3, 4 };
+
 // GLOBAL: CARMA2_HW 0x0065e4d8
 const tU8 gScare_ped_anim_sequence[8] = { 4, 1, 2, 1, 99 };
 
@@ -5211,6 +5215,17 @@ static __inline void MungeNapalm_KillBolt(tNapalm_bolt* pBolt) {
     pBolt->ped = NULL;
 }
 
+/* after a hit the original (0x4ced7a) only hides the flames and frees the bolt: field_0x98 keeps the burn end time just set
+ * (zeroing it there, as MungeNapalm_KillBolt does for a vanished ped, left burnt peds alive) */
+static __inline void MungeNapalm_FreeBolt(tNapalm_bolt* pBolt) {
+    int j;
+
+    for (j = 0; j < (int)REC2_ASIZE(pBolt->actors); j++) {
+        pBolt->actors[j]->render_style = BR_RSTYLE_NONE;
+    }
+    pBolt->ped = NULL;
+}
+
 // (reference only)
 // FUNCTION: CARMA2_HW 0x004ce7d0
 void C2_HOOK_FASTCALL MungeNapalm(void) {
@@ -5291,13 +5306,43 @@ void C2_HOOK_FASTCALL MungeNapalm(void) {
                     character_actor = GetCharacterActorPtr(bolt->ped->character);
                     bolt->ped->field_0x0c->field_0xc0 = bolt->field_0x68;
                     bolt->ped->field_0x0c->field_0x2e |= 0x20;
+                    /* the burning ped panics and screams (original 0x4cebf4..0x4cece7; this block was missing, the peds
+                     * burnt standing still) */
+                    if (bolt->ped->action != ePed_action_getting_up) {
+                        tPedestrian* ped = bolt->ped;
+                        tPed_character_instance* character;
+                        int bone_index;
+                        int pose;
+
+                        SetPedMove(ped, gNapalmed_ped_moves[IRandomBetween(0, 7)], -1, 0, 1, the_time, ePed_action_panicking);
+                        MakePedNoise(ped, 6, 0, NULL);
+                        if (ped->hit_points > 0 && ped->field_0x0c != NULL) {
+                            ped->field_0x0c->field_0x1c = (const tPed_anim_seq*)gScare_ped_anim_sequence;
+                            ped->field_0x0c->field_0x78 = the_time;
+                            ped->field_0x0c->field_0x1a = 0;
+                            pose = ped->field_0x0c->field_0x1c->poses[0];
+                            character = ped->character;
+                            bone_index = character->personality->form->index_head_bone;
+                            if (character->field_0x4 >= 0) {
+                                if (bone_index < 0) {
+                                    PipeSinglePedModelChange(character->ped, bone_index, NULL, -1, GetCharacterModelSet(character), 0);
+                                    SetCharacterAllBonesModel(character, pose, 0);
+                                } else {
+                                    PipeSinglePedModelChange(character->ped, bone_index, GetCharacterBoneModel(character, bone_index), pose,
+                                        GetCharacterModelSet(character), 0);
+                                    SetCharacterBoneModel(character, bone_index, pose, 0);
+                                }
+                            }
+                        }
+                    }
+                    bolt->ped->field_0x28 = the_time;
                     CreateSmokeColumn2(2, character_actor, NULL, bolt->ped->character->personality->form->simple_physicing[bolt->ped->character->field_0x5].collision_info, 0, IRandomBetween(0, character_actor->model->prepared->groups->nvertices), 25000);
                     DRS3StartSound3D(gPedestrians_outlet, eSoundId_NapalmHitCrackls,
                         &bolt->ped->pos, &gZero_v__car, 1, 255, BR_FIXED_INT(1), BR_FIXED_INT(1));
                     if (bolt->ped->hit_points > 0 && bolt->field_0x68 != NULL && bolt->field_0x68->driver == eDriver_local_human) {
                         PipeSinglePedIncident(bolt->ped, bolt->field_0x68->collision_info->actor);
                     }
-                    MungeNapalm_KillBolt(bolt);
+                    MungeNapalm_FreeBolt(bolt);
                 }
             }
         }
@@ -5315,10 +5360,12 @@ void C2_HOOK_FASTCALL MungeNapalm(void) {
                     if (j != 0) {
                         int vert_index;
 
-                        if (time < bolt->field_0x28) {
+                        /* signed, as in the original (JL; IMUL/SAR division): unsigned, a bolt updated just now gave a
+                         * huge index into field_0x2c (crash with the pedestrian flame-thrower) */
+                        if ((int)time < (int)bolt->field_0x28) {
                             break;
                         }
-                        vert_index = (bolt->field_0x24 - time) / 50;
+                        vert_index = (int)(bolt->field_0x24 - time) / 50;
                         vert_index = vert_index >= 0 ? vert_index : 0;
                         actor->t.t.translate.t.v[0] = bolt->actors[j - 1]->t.t.translate.t.v[0] - bolt->field_0x2c[vert_index].v[0] * .036f;
                         actor->t.t.translate.t.v[1] = bolt->actors[j - 1]->t.t.translate.t.v[1] - bolt->field_0x2c[vert_index].v[1] * .036f;
@@ -5328,7 +5375,9 @@ void C2_HOOK_FASTCALL MungeNapalm(void) {
                 } else if (actor->render_style != BR_RSTYLE_FACES) {
                     break;
                 }
-                actor->t = gCamera->t;
+                /* only the camera's rotation (the original copies 9 floats, 0x4cee8d): the flame faces the camera and keeps its
+                 * own position. Copying the whole transform put every flame sprite at the camera (napalm bolts invisible). */
+                memcpy(&actor->t.t.mat.m[0][0], &gCamera->t.t.mat.m[0][0], 9 * sizeof(br_scalar));
                 BrMatrix34PreScale(&actor->t.t.mat,
                     (float)actor->material->colour_map->width * gFlamed_ped_flame_scales[j] / 128.f,
                     (float)actor->material->colour_map->height * gFlamed_ped_flame_scales[j] / 128.f,
@@ -7042,7 +7091,16 @@ void C2_HOOK_FASTCALL MungePedestrians(void) {
                         ped->field_0x0c->field_0x98 = 0;
                         MakePedVanish(ped);
                     } else {
+                        /* field_0x98 = -(bolt index) - 1 while a napalm bolt flies at the ped (GotNapalm, 27-powerup.c).
+                         * The original (0x4d564a) zeroes it first and then reads it again: it always kills bolt 1.
+                         * Without the zeroing this went past the end of gNapalm_bolts (crash with the flame-thrower). */
+#ifdef REC2_FIX_BUGS
+                        KillNapalmBolt(&gNapalm_bolts[-ped->field_0x0c->field_0x98 - 1]);
+                        ped->field_0x0c->field_0x98 = 0;
+#else
+                        ped->field_0x0c->field_0x98 = 0;
                         KillNapalmBolt(&gNapalm_bolts[-ped->field_0x0c->field_0x98 + 1]);
+#endif
                     }
                 }
             }
@@ -7136,7 +7194,14 @@ void C2_HOOK_FASTCALL MungePedestrians(void) {
             if (!gAction_replay_mode) {
                 if (MUNGE_PED_COLLISION_OBJECT(ped)->last_special_volume != NULL && MUNGE_PED_COLLISION_OBJECT(ped)->last_special_volume->gravity_multiplier < 1.f) {
                     if (ped->field_0x0c->field_0x98 < 0) {
+                        /* as above (original 0x4d3d53: zeroed first, so always bolt 1) */
+#ifdef REC2_FIX_BUGS
+                        KillNapalmBolt(&gNapalm_bolts[-ped->field_0x0c->field_0x98 - 1]);
+                        ped->field_0x0c->field_0x98 = 0;
+#else
+                        ped->field_0x0c->field_0x98 = 0;
                         KillNapalmBolt(&gNapalm_bolts[1 - ped->field_0x0c->field_0x98]);
+#endif
                     } else if (ped->field_0x0c->field_0x98 > 0) {
                         StopObjectSmokingInstantly(ped->character->personality->form->simple_physicing[ped->character->field_0x5].collision_info);
                         ped->field_0x0c->field_0x98 = 0;
