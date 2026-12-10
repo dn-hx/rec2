@@ -1574,6 +1574,10 @@ int C2_HOOK_FASTCALL MakeCharacterCollideworthy2(tPed_character_instance* pChara
     br_actor* actor;
     char cVar1;
 
+#ifndef REC2_MATCHING
+    /* a bone without child keeps the previous bone's value (as in the original); the first one would read garbage */
+    local_8 = NULL;
+#endif
     if (((pCharacter->field_0x14 & 1) != 0 && pArg2 == 0) || ((pCharacter->field_0x14 & 2) != 0 && pArg2 != 0)) {
         return 0x17;
     }
@@ -7730,6 +7734,9 @@ void C2_HOOK_FASTCALL FindNearestPed(void) {
         return;
     }
     best = 1e7f;
+#ifndef REC2_MATCHING
+    nearest = gSelected_ped; /* no ped nearer than 1e7: keep the selection (the original stores a garbage index) */
+#endif
     for (i = 0; i < gPed_count; i++) {
         ped = &gPedestrian_array[i];
         d = (ped->pos.v[0] - gProgram_state.current_car.pos.v[0]) * (ped->pos.v[0] - gProgram_state.current_car.pos.v[0])

@@ -544,6 +544,9 @@ int C2_HOOK_FASTCALL PFfseek(FILE* pF, int offset, int whence) {
     case SEEK_CUR:
         newpos = twtFile->pos + offset;
         break;
+    default:
+        twtFile->error = -1;
+        return -1;
     }
     if (newpos >= twtFile->start && newpos <= twtFile->end) {
         twtFile->pos = newpos;

@@ -576,7 +576,17 @@ void C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
         if (r == 0 && sg != NULL) {
             model->stored = (br_object*)sg;
 
+#ifdef REC2_MATCHING
             r = sg->dispatch->_query((br_object*)sg, (br_uint_32 *)&b, BRT_SHARED_B);
+#else
+            {
+                /* the query stores a whole br_value_slot (uintptr_t: 8 bytes on 64-bit), more than the br_boolean holds */
+                br_value_slot slot = 0;
+
+                r = sg->dispatch->_query((br_object*)sg, &slot, BRT_SHARED_B);
+                b = (br_boolean)slot;
+            }
+#endif
 
             if (r == 0 && !b) {
                 BrResFree(model->prepared);

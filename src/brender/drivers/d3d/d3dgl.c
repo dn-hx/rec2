@@ -863,10 +863,6 @@ static uint8_t expand_channel(DWORD value, int bits) {
     return (uint8_t)((value * 255) / ((1u << bits) - 1));
 }
 
-static uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
-    return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-}
-
 /* ---- Framebuffer synchronisation ---- */
 
 
@@ -942,7 +938,7 @@ static void read_back_shadow(void) {
     for (i = 0; i < D3DGL_WIDTH * D3DGL_HEIGHT; i++) {
         uint32_t p = shadow_rgba[i];
 
-        /* same truncation as pack565() */
+        /* RGBA8888 to RGB565 by truncation */
         G.shadow[i] = (uint16_t)(((p & 0xf8u) << 8) | ((p >> 5) & 0x7e0u) | ((p >> 19) & 0x1fu));
     }
     G.shadow_valid = 1;

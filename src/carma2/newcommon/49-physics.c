@@ -213,6 +213,10 @@ int C2_HOOK_FASTCALL GetPointSample(br_model* pModel, int pCount_vertices, int* 
         float sum2;
 
         min_distance = 3.4028235e+38f;
+#ifndef REC2_MATCHING
+        index1 = -1;
+        index2 = -1;
+#endif
         for (i = 0; i < count_vertices; i++) {
             if (removed[i] == 0) {
                 int j;
@@ -238,6 +242,17 @@ int C2_HOOK_FASTCALL GetPointSample(br_model* pModel, int pCount_vertices, int* 
             }
         }
 
+#ifndef REC2_MATCHING
+        if (index1 < 0) {
+            /* no pair closer than FLT_MAX (NaN or huge vertex positions): the original goes on with garbage indices
+             * and writes removed[] out of range. Drop the first vertex that is still in instead. */
+            for (i = 0; removed[i] != 0; i++) {
+            }
+            removed[i] = 1;
+            remove_count--;
+            continue;
+        }
+#endif
         sum1 = 0.0f;
         sum2 = 0.0f;
         for (i = 0; i < count_vertices; i++) {
@@ -5993,6 +6008,10 @@ void C2_HOOK_FASTCALL MakeMatrix(br_scalar* pMatrix, int pStride, tPhysics_joint
   tPhysics_object* pObject_local_e0;
   tPhysics_object* pObject_local_68;
 
+#ifndef REC2_MATCHING
+  /* set only for a torque hinge with a second object; the original reads its stack slot regardless (stale or garbage) */
+  pObject_local_6c = NULL;
+#endif
   local_74 = 0;
   if (0 < pCount) {
     do {

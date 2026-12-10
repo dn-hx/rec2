@@ -1172,6 +1172,10 @@ tS3_error_codes C2_HOOK_FASTCALL S3PlayCDA(tS3_channel* pChannel) {
 int C2_HOOK_FASTCALL S3StopCDAChannel(tS3_channel* pChannel) {
     int result;
 
+#ifndef REC2_MATCHING
+    /* the original returns an uninitialised local when CD audio is off; the callers read it as an error code */
+    result = 0;
+#endif
     if (gS3_CDA_enabled) {
         result = PDS3StopCDAChannel(pChannel);
     }
