@@ -7398,12 +7398,14 @@ static int RqLcpSolve(const br_scalar* A, int stride, const br_scalar* b, double
     char inS[100];
     double w[100], xs[100], rs[100], dx[100], dw[100], col[100];
     int ns, i, j, k, drive, iter, inner, blk;
+    int stalled;
     double t, tb, ax;
 
     for (i = 0; i < n; i++) {
         x[i] = 0.0;
         inS[i] = (i < nj);
     }
+    stalled = 0;
     for (iter = 0; iter < 20 * n + 100; iter++) {
         ns = 0;
         for (i = 0; i < n; i++) {
@@ -7470,6 +7472,15 @@ static int RqLcpSolve(const br_scalar* A, int stride, const br_scalar* b, double
                 x[blk] = 0.0;
             } else {
                 inS[blk] = 1;
+            }
+        }
+        if (inner >= 2 * n + 10) {
+            /* the pivoting cycles without bringing the driving variable in (degenerate system, e.g. the cut-off
+             * mutant tail lying on the ground). The outer loop then repeats the same cycle until its limit: up to
+             * 20000 eliminations, 200-300 ms on the Switch, and still returns -1. Give up after three such cycles. */
+            stalled += 1;
+            if (stalled >= 3) {
+                return -1;
             }
         }
     }
