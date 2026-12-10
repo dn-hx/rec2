@@ -513,8 +513,9 @@ void C2_HOOK_FASTCALL DRPixelmapRectangleMaskedCopy(br_pixelmap* pDest, br_int_1
             return;
         }
         dest_y = 0;
-        source_ptr -= dest_y * source_row_bytes / 2;
-        dest_ptr -= dest_y * dest_row_bytes / 2;
+        /* the original adjusts by the parameter, not the zeroed local (0x47bb19) */
+        source_ptr -= pDest_y * source_row_bytes / 2;
+        dest_ptr -= pDest_y * dest_row_bytes / 2;
     }
     if (dest_y < dest_height) {
         if (pHeight + dest_y > dest_height) {
@@ -526,10 +527,11 @@ void C2_HOOK_FASTCALL DRPixelmapRectangleMaskedCopy(br_pixelmap* pDest, br_int_1
                 return;
             }
             dest_x = 0;
-            source_ptr -= source_x;
-            dest_ptr -= source_x;
-            source_row_wrap -= source_x;
-            dest_row_wrap -= dest_x;
+            /* the original adjusts by the parameter pDest_x (0x47bb88) */
+            source_ptr -= pDest_x;
+            dest_ptr -= pDest_x;
+            source_row_wrap -= pDest_x;
+            dest_row_wrap -= pDest_x;
         }
         if (dest_x < dest_width) {
             if (pWidth + dest_x > dest_width) {
