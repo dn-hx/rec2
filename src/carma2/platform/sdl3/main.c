@@ -486,6 +486,9 @@ static void SwitchShowLoadingScreen(SDL_Window* window, bool restricted) {
  *   YON_SCALE 2     multiplies the draw distance (default 1)
  *   FOG 1           the game's fog on every track (also when "depth cueing" is off in the options)
  *   FILTER 1        bilinear scaling of the 640x480 frame to the screen (0 = nearest)
+ *   MIPMAP 1        mipmaps for the game textures: less shimmer on distant textures (0 = off)
+ *   ANISO 8         anisotropic filtering (2..16, needs MIPMAP): sharper textures at flat angles, e.g. the road ahead
+ *   TEX_LINEAR 1    bilinear filtering also for the textures the game draws point-sampled (0 = as the game asks)
  * Each key becomes the environment variable REC2_<KEY> unless that is already set.
  */
 /* Reads "KEY value" lines into REC2_<KEY> environment variables; variables that are already set win. */

@@ -52,6 +52,9 @@ typedef struct {
     int fps;
     int sky_fog;
     int sky_level; /* 0..4 = 20%..100% */
+    int mipmap;    /* read by the OpenGL driver at start; only carried through the file here */
+    int aniso;
+    int tex_linear;
 } tRec2_gfx;
 
 extern tRec2_gfx gRec2_gfx;

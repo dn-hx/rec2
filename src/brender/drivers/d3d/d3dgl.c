@@ -170,7 +170,10 @@ typedef struct {
     X(void, glFramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint))                                        \
     X(GLenum, glCheckFramebufferStatus, (GLenum))                                                               \
     X(void, glActiveTexture, (GLenum))                                                                          \
-    X(void, glProvokingVertex, (GLenum))
+    X(void, glProvokingVertex, (GLenum))                                                                        \
+    X(void, glGenerateMipmap, (GLenum))                                                                         \
+    X(void, glTexParameterf, (GLenum, GLenum, GLfloat))                                                         \
+    X(GLenum, glGetError, (void))
 
 #define X(ret, name, args) static ret(*p_##name) args;
 GL_FUNCTIONS(X)
@@ -235,7 +238,17 @@ static struct {
     tGLVertex* vertex_buffer;
     int vertex_buffer_size;
     GLsizeiptr vbo_pos; /* write offset (bytes) into the streaming ring buffer */
+    int mipmap;         /* REC2_MIPMAP: game textures get mipmaps and are minified through them */
+    float aniso;        /* REC2_ANISO: anisotropic filtering level (0 = off) */
+    int tex_linear;     /* REC2_TEX_LINEAR: bilinear filtering also for the textures the game draws point-sampled */
 } G;
+
+#ifndef GL_TEXTURE_MAX_ANISOTROPY
+#define GL_TEXTURE_MAX_ANISOTROPY 0x84FE
+#endif
+#ifndef GL_MAX_TEXTURE_MAX_ANISOTROPY
+#define GL_MAX_TEXTURE_MAX_ANISOTROPY 0x84FF
+#endif
 
 static int find_handle(d3dgl_object* obj) {
     int i;
@@ -823,6 +836,34 @@ static int ensure_gl(void) {
     G.clear_color[3] = 1.0f;
     G.viewport.dwWidth = D3DGL_WIDTH;
     G.viewport.dwHeight = D3DGL_HEIGHT;
+    {
+        /*
+         * REC2_MIPMAP=1: mipmaps for the game textures, so distant textures are filtered instead of sampled one texel per
+         * pixel (that shimmers while moving, very visible on a TV). REC2_ANISO=<n>: anisotropic filtering, n = 2..16,
+         * needs MIPMAP; clamped to what the GPU offers and ignored without GL_EXT_texture_filter_anisotropic.
+         */
+        const char* text = getenv("REC2_MIPMAP");
+        GLint max_aniso = 0;
+
+        G.mipmap = (text != NULL && atoi(text) != 0);
+        text = getenv("REC2_TEX_LINEAR");
+        G.tex_linear = (text != NULL && atoi(text) != 0);
+        text = getenv("REC2_ANISO");
+        G.aniso = (G.mipmap && text != NULL) ? (float)atof(text) : 0.0f;
+        if (G.aniso > 1.0f) {
+            while (p_glGetError() != GL_NO_ERROR) {
+            }
+            p_glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &max_aniso);
+            if (p_glGetError() != GL_NO_ERROR || max_aniso <= 1) {
+                G.aniso = 0.0f;
+            } else if (G.aniso > (float)max_aniso) {
+                G.aniso = (float)max_aniso;
+            }
+        } else {
+            G.aniso = 0.0f;
+        }
+        fprintf(stderr, "d3dgl: mipmap %d, anisotropic filtering %.0f (GPU max %d), all textures bilinear %d\n", G.mipmap, G.aniso, (int)max_aniso, G.tex_linear);
+    }
 
     G.ready = 1;
     G.failed = 0;
@@ -1103,6 +1144,45 @@ static void upload_texture(d3dgl_object* tex) {
             }
         }
     }
+    if (G.mipmap) {
+        /* The smaller mip levels average transparent texels in: give them the colour of their visible neighbours, so the
+         * key colour does not bleed into the edges of fences, trees and windows. */
+        for (y = 0; y < tex->height; y++) {
+            for (x = 0; x < tex->width; x++) {
+                uint8_t* dst = rgba + 4 * ((size_t)y * tex->width + x);
+                unsigned sum[3] = { 0, 0, 0 };
+                unsigned n = 0;
+                int k;
+                static const int dx[4] = { -1, 1, 0, 0 };
+                static const int dy[4] = { 0, 0, -1, 1 };
+
+                if (dst[3] != 0) {
+                    continue;
+                }
+                for (k = 0; k < 4; k++) {
+                    long nx = (long)x + dx[k];
+                    long ny = (long)y + dy[k];
+                    const uint8_t* q;
+
+                    if (nx < 0 || ny < 0 || nx >= (long)tex->width || ny >= (long)tex->height) {
+                        continue;
+                    }
+                    q = rgba + 4 * ((size_t)ny * tex->width + (size_t)nx);
+                    if (q[3] != 0) {
+                        sum[0] += q[0];
+                        sum[1] += q[1];
+                        sum[2] += q[2];
+                        n++;
+                    }
+                }
+                if (n != 0) {
+                    dst[0] = (uint8_t)(sum[0] / n);
+                    dst[1] = (uint8_t)(sum[1] / n);
+                    dst[2] = (uint8_t)(sum[2] / n);
+                }
+            }
+        }
+    }
     {
         /* Debugging aid: REC2_DUMP_TEX=<handle> writes that texture's colour and alpha as PPM files */
         static int dump_handle = -2;
@@ -1147,6 +1227,12 @@ static void upload_texture(d3dgl_object* tex) {
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     p_glBindTexture(GL_TEXTURE_2D, tex->gl_tex);
     p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)tex->width, (GLsizei)tex->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    if (G.mipmap) {
+        p_glGenerateMipmap(GL_TEXTURE_2D);
+        if (G.aniso > 1.0f) {
+            p_glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY, G.aniso);
+        }
+    }
     free(rgba);
     tex->gl_dirty = 0;
 }
@@ -2381,12 +2467,16 @@ static void apply_render_state(void) {
         }
         entry = texcache_get(texture);
         p_glBindTexture(GL_TEXTURE_2D, entry->tex);
-        filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2) ? GL_LINEAR : GL_NEAREST;
+        filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2 || G.tex_linear) ? GL_LINEAR : GL_NEAREST;
         if (entry->mag != filter) {
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
             entry->mag = filter;
         }
-        filter = (G.state[D3DRENDERSTATE_TEXTUREMIN] == 2) ? GL_LINEAR : GL_NEAREST;
+        filter = (G.state[D3DRENDERSTATE_TEXTUREMIN] == 2 || G.tex_linear) ? GL_LINEAR : GL_NEAREST;
+        if (G.mipmap) {
+            /* blend between the two nearest mip levels in either case; the game's choice still decides within a level */
+            filter = (filter == GL_LINEAR) ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR;
+        }
         if (entry->min != filter) {
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
             p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);

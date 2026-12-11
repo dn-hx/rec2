@@ -62,6 +62,9 @@ void C2_HOOK_FASTCALL Rec2GfxInit(void) {
             gRec2_gfx.sky_level = level[0] - 'a';
         }
     }
+    gRec2_gfx.mipmap = Rec2GfxEnvFloat("REC2_MIPMAP", 0.0f) != 0.0f;
+    gRec2_gfx.aniso = (int)Rec2GfxEnvFloat("REC2_ANISO", 0.0f);
+    gRec2_gfx.tex_linear = Rec2GfxEnvFloat("REC2_TEX_LINEAR", 0.0f) != 0.0f;
     gRec2_filter = gRec2_gfx.filter;
 }
 
@@ -88,6 +91,12 @@ void C2_HOOK_FASTCALL Rec2GfxSave(void) {
     fprintf(f, "SKY_FOG %d\n", gRec2_gfx.sky_fog);
     fprintf(f, "# SKY_LEVEL: strength of the sky fog in percent, 20 (thin strip at the horizon) to 100 (almost fully fogged)\n");
     fprintf(f, "SKY_LEVEL %d\n", 20 * (gRec2_gfx.sky_level + 1));
+    fprintf(f, "# MIPMAP: 1 = mipmaps for the textures, less shimmer on distant textures (0 = off). Takes effect at the next start.\n");
+    fprintf(f, "MIPMAP %d\n", gRec2_gfx.mipmap);
+    fprintf(f, "# ANISO: anisotropic filtering, 2 to 16, sharper textures at flat angles (0 = off, needs MIPMAP). Takes effect at the next start.\n");
+    fprintf(f, "ANISO %d\n", gRec2_gfx.aniso);
+    fprintf(f, "# TEX_LINEAR: 1 = bilinear filtering also for the textures the game draws point-sampled (0 = as the game asks). Takes effect at the next start.\n");
+    fprintf(f, "TEX_LINEAR %d\n", gRec2_gfx.tex_linear);
     fclose(f);
 }
 
