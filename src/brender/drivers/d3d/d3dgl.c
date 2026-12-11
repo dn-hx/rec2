@@ -100,6 +100,8 @@ typedef struct {
     float x, y, z, rhw;
     uint8_t r, g, b, a;
     float u, v;
+    float layer; /* layer of the texture in its pool (array texture) */
+    float keyed; /* 1 = colour-keyed texture: texels with alpha < 0.5 are left out */
 } tGLVertex;
 
 /* Streaming vertex ring buffer size in bytes; must be a multiple of sizeof(tGLVertex). */
@@ -173,7 +175,9 @@ typedef struct {
     X(void, glProvokingVertex, (GLenum))                                                                        \
     X(void, glGenerateMipmap, (GLenum))                                                                         \
     X(void, glTexParameterf, (GLenum, GLenum, GLfloat))                                                         \
-    X(GLenum, glGetError, (void))
+    X(GLenum, glGetError, (void))                                                                               \
+    X(void, glTexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
+    X(void, glTexSubImage3D, (GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei, GLenum, GLenum, const void*))
 
 #define X(ret, name, args) static ret(*p_##name) args;
 GL_FUNCTIONS(X)
@@ -211,7 +215,6 @@ static struct {
     GLuint white_tex;
     GLint u_size;
     GLint u_textured;
-    GLint u_keyed;
     GLint u_flat;
     GLint u_blendmode;
     GLint u_specular;
@@ -241,6 +244,19 @@ static struct {
     int mipmap;         /* REC2_MIPMAP: game textures get mipmaps and are minified through them */
     float aniso;        /* REC2_ANISO: anisotropic filtering level (0 = off) */
     int tex_linear;     /* REC2_TEX_LINEAR: bilinear filtering also for the textures the game draws point-sampled */
+    int batching;       /* REC2_BATCH (default 1): consecutive draws with the same state go to the GPU as one draw */
+    tGLVertex* batch_buf;
+    int batch_size;     /* capacity of batch_buf in vertices */
+    int batch_count;    /* vertices waiting in batch_buf (0 = no open batch) */
+    GLenum batch_mode;
+    DWORD batch_state[64];
+    float batch_fog[10];
+    int batch_pool;     /* texture pool of the open batch (-1 = untextured) */
+    GLuint batch_array; /* array texture the open batch samples */
+    struct tTexCacheEntry_s* cur_entry; /* texture of the draw being prepared (NULL = untextured) */
+    float cur_layer;
+    float cur_keyed;
+    GLuint white_array; /* 1x1 white array texture for untextured draws */
 } G;
 
 #ifndef GL_TEXTURE_MAX_ANISOTROPY
@@ -304,10 +320,12 @@ static const char* kSceneVertex =
     "in vec4 a_pos;\n"
     "in vec4 a_col;\n"
     "in vec2 a_uv;\n"
+    "in vec2 a_tex;\n"
     "uniform vec2 u_size;\n"
     "out vec4 v_col;\n"
     "flat out vec4 v_colf;\n"
     "out vec2 v_uv;\n"
+    "flat out vec2 v_tex;\n"
     "out float v_w;\n"
     "void main() {\n"
     "    float w = a_pos.w > 1e-9 ? 1.0 / a_pos.w : 1e9;\n"
@@ -317,6 +335,7 @@ static const char* kSceneVertex =
     "    v_col = a_col;\n"
     "    v_colf = a_col;\n"
     "    v_uv = a_uv;\n"
+    "    v_tex = a_tex;\n"
     "    v_w = w;\n"
     "}\n";
 
@@ -325,9 +344,9 @@ static const char* kSceneFragment =
     "in vec4 v_col;\n"
     "flat in vec4 v_colf;\n"
     "in vec2 v_uv;\n"
-    "uniform sampler2D u_tex;\n"
+    "flat in vec2 v_tex;\n"
+    "uniform sampler2DArray u_tex;\n"
     "uniform int u_textured;\n"
-    "uniform int u_keyed;\n"
     "uniform int u_flat;\n"
     "uniform int u_blendmode;\n"
     "uniform int u_fog;\n"
@@ -361,8 +380,8 @@ static const char* kSceneFragment =
     "void main() {\n"
     "    vec4 c = (u_flat != 0) ? v_colf : v_col;\n"
     "    if (u_textured != 0) {\n"
-    "        vec4 t = texture(u_tex, v_uv);\n"
-    "        if (u_keyed != 0 && t.a < 0.5) {\n"
+    "        vec4 t = texture(u_tex, vec3(v_uv, v_tex.x));\n"
+    "        if (v_tex.y > 0.5 && t.a < 0.5) {\n"
     "            discard;\n"
     "        }\n"
     "        if (u_blendmode == 1) {\n"
@@ -458,6 +477,7 @@ static GLuint link_program(const char* vertex_source, const char* fragment_sourc
         p_glBindAttribLocation(program, 0, "a_pos");
         p_glBindAttribLocation(program, 1, "a_col");
         p_glBindAttribLocation(program, 2, "a_uv");
+        p_glBindAttribLocation(program, 3, "a_tex");
     }
     p_glLinkProgram(program);
     p_glGetProgramiv(program, GL_LINK_STATUS, &ok);
@@ -666,6 +686,12 @@ static void glc_BlendFunc(GLenum s, GLenum d) {
 #define p_glCullFace(a) glc_CullFace(a)
 #define p_glBlendFunc(a, b) glc_BlendFunc(a, b)
 
+static void batch_flush(void);
+/* Texture surfaces are not part of the picture: collected draws use their copy in the texture pools, so locking,
+ * writing or releasing a texture does not need the open batch sent first */
+#define is_texture_object(pObj) ((pObj) != NULL && (pObj)->kind == KIND_SURFACE && (pObj)->is_texture)
+static void bind_array(GLuint tex);
+
 static void reset_render_state(void) {
     int i;
 
@@ -726,7 +752,6 @@ static int ensure_gl(void) {
     }
     G.u_size = p_glGetUniformLocation(G.scene_prog, "u_size");
     G.u_textured = p_glGetUniformLocation(G.scene_prog, "u_textured");
-    G.u_keyed = p_glGetUniformLocation(G.scene_prog, "u_keyed");
     G.u_flat = p_glGetUniformLocation(G.scene_prog, "u_flat");
     G.u_blendmode = p_glGetUniformLocation(G.scene_prog, "u_blendmode");
     G.u_fog = p_glGetUniformLocation(G.scene_prog, "u_fog");
@@ -750,6 +775,8 @@ static int ensure_gl(void) {
     p_glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(tGLVertex), (const void*)offsetof(tGLVertex, r));
     p_glEnableVertexAttribArray(2);
     p_glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(tGLVertex), (const void*)offsetof(tGLVertex, u));
+    p_glEnableVertexAttribArray(3);
+    p_glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(tGLVertex), (const void*)offsetof(tGLVertex, layer));
 
     p_glGenTextures(1, &G.color_tex);
     p_glBindTexture(GL_TEXTURE_2D, G.color_tex);
@@ -828,6 +855,10 @@ static int ensure_gl(void) {
     p_glBindTexture(GL_TEXTURE_2D, white);
     p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, kWhite);
     G.white_tex = white;
+    p_glGenTextures(1, &G.white_array);
+    bind_array(G.white_array);
+    p_glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, kWhite);
+    p_glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 0);
 
     p_glProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
     p_glFrontFace(GL_CCW);
@@ -846,6 +877,8 @@ static int ensure_gl(void) {
         GLint max_aniso = 0;
 
         G.mipmap = (text != NULL && atoi(text) != 0);
+        text = getenv("REC2_BATCH");
+        G.batching = (text == NULL || atoi(text) != 0);
         text = getenv("REC2_TEX_LINEAR");
         G.tex_linear = (text != NULL && atoi(text) != 0);
         text = getenv("REC2_ANISO");
@@ -862,7 +895,7 @@ static int ensure_gl(void) {
         } else {
             G.aniso = 0.0f;
         }
-        fprintf(stderr, "d3dgl: mipmap %d, anisotropic filtering %.0f (GPU max %d), all textures bilinear %d\n", G.mipmap, G.aniso, (int)max_aniso, G.tex_linear);
+        fprintf(stderr, "d3dgl: mipmap %d, anisotropic filtering %.0f (GPU max %d), all textures bilinear %d, draw batching %d\n", G.mipmap, G.aniso, (int)max_aniso, G.tex_linear, G.batching);
     }
 
     G.ready = 1;
@@ -1111,7 +1144,166 @@ static void make_shadow_current(void) {
 
 /* ---- Textures ---- */
 
-static void upload_texture(d3dgl_object* tex) {
+#ifndef GL_TEXTURE_2D_ARRAY
+#define GL_TEXTURE_2D_ARRAY 0x8C1A
+#endif
+
+/*
+ * Texture pools: the game textures live as layers of array textures, one pool per texture size. Draws whose textures
+ * share a pool differ only in the layer, which travels with the vertices, so consecutive draws with the same render
+ * state go to the GPU as one draw even when the texture changes (see batch_flush).
+ */
+typedef struct {
+    GLuint tex;
+    DWORD width;
+    DWORD height;
+    int layers;
+    int levels;
+    int free_count;
+    unsigned char* used;
+    GLint mag;
+    GLint min;
+} tTexPool;
+
+#define TEXPOOL_MAX 512
+static tTexPool texpool[TEXPOOL_MAX];
+static int texpool_count;
+static GLuint texpool_bound; /* array texture bound to unit 0 (0 = unknown) */
+
+static void bind_array(GLuint tex) {
+    if (texpool_bound != tex) {
+        p_glActiveTexture(GL_TEXTURE0);
+        p_glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
+        texpool_bound = tex;
+    }
+}
+
+static int mip_levels(DWORD width, DWORD height) {
+    int levels = 1;
+
+    while (width > 1 || height > 1) {
+        width = width > 1 ? width / 2 : 1;
+        height = height > 1 ? height / 2 : 1;
+        levels++;
+    }
+    return levels;
+}
+
+/* Finds a free layer for a texture of this size, creating a new pool when all are full. Returns 0 on failure. */
+static int texpool_alloc(DWORD width, DWORD height, int* pool_out, int* layer_out) {
+    int i;
+    int l;
+    tTexPool* pool;
+    DWORD w;
+    DWORD h;
+
+    for (i = 0; i < texpool_count; i++) {
+        pool = &texpool[i];
+        if (pool->width == width && pool->height == height && pool->free_count > 0) {
+            for (l = 0; l < pool->layers; l++) {
+                if (!pool->used[l]) {
+                    pool->used[l] = 1;
+                    pool->free_count--;
+                    *pool_out = i;
+                    *layer_out = l;
+                    return 1;
+                }
+            }
+        }
+    }
+    if (texpool_count >= TEXPOOL_MAX) {
+        return 0;
+    }
+    pool = &texpool[texpool_count];
+    memset(pool, 0, sizeof(*pool));
+    pool->width = width;
+    pool->height = height;
+    /* about 2 million texels per pool: 32 layers of 256x256, 512 of 64x64 (clamped to 256) */
+    pool->layers = (int)((2u * 1024u * 1024u) / (width * height));
+    pool->layers = pool->layers < 8 ? 8 : pool->layers > 256 ? 256 : pool->layers;
+    pool->levels = G.mipmap ? mip_levels(width, height) : 1;
+    pool->used = calloc((size_t)pool->layers, 1);
+    if (pool->used == NULL) {
+        return 0;
+    }
+    p_glGenTextures(1, &pool->tex);
+    bind_array(pool->tex);
+    w = width;
+    h = height;
+    for (l = 0; l < pool->levels; l++) {
+        p_glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, (GLsizei)w, (GLsizei)h, pool->layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
+    }
+    p_glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, pool->levels - 1);
+    p_glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    p_glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    if (G.mipmap && G.aniso > 1.0f) {
+        p_glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY, G.aniso);
+    }
+    pool->free_count = pool->layers - 1;
+    pool->used[0] = 1;
+    *pool_out = texpool_count;
+    *layer_out = 0;
+    texpool_count++;
+    return 1;
+}
+
+static void texpool_free(int pool, int layer) {
+    if (pool >= 0 && pool < texpool_count && texpool[pool].used[layer]) {
+        texpool[pool].used[layer] = 0;
+        texpool[pool].free_count++;
+    }
+}
+
+/* Uploads RGBA8 pixels into a pool layer, with the smaller mip levels made on the CPU (2x2 box filter) */
+static void texpool_upload(int pool, int layer, uint8_t* rgba, DWORD width, DWORD height) {
+    int level;
+    DWORD w = width;
+    DWORD h = height;
+    uint8_t* cur = rgba;
+    uint8_t* next = NULL;
+
+    bind_array(texpool[pool].tex);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, (GLsizei)w, (GLsizei)h, 1, GL_RGBA, GL_UNSIGNED_BYTE, cur);
+    for (level = 1; level < texpool[pool].levels; level++) {
+        DWORD nw = w > 1 ? w / 2 : 1;
+        DWORD nh = h > 1 ? h / 2 : 1;
+        DWORD x;
+        DWORD y;
+        int c;
+
+        next = malloc((size_t)nw * nh * 4);
+        if (next == NULL) {
+            break;
+        }
+        for (y = 0; y < nh; y++) {
+            for (x = 0; x < nw; x++) {
+                DWORD x0 = w > 1 ? 2 * x : 0;
+                DWORD y0 = h > 1 ? 2 * y : 0;
+                DWORD x1 = w > 1 ? x0 + 1 : x0;
+                DWORD y1 = h > 1 ? y0 + 1 : y0;
+
+                for (c = 0; c < 4; c++) {
+                    next[4 * (y * nw + x) + c] = (uint8_t)((cur[4 * (y0 * w + x0) + c] + cur[4 * (y0 * w + x1) + c] + cur[4 * (y1 * w + x0) + c] + cur[4 * (y1 * w + x1) + c] + 2) / 4);
+                }
+            }
+        }
+        p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, (GLsizei)nw, (GLsizei)nh, 1, GL_RGBA, GL_UNSIGNED_BYTE, next);
+        if (cur != rgba) {
+            free(cur);
+        }
+        cur = next;
+        w = nw;
+        h = nh;
+    }
+    if (cur != rgba) {
+        free(cur);
+    }
+}
+
+static void upload_texture(d3dgl_object* tex, int pool, int layer) {
     int rs, rb, gs, gb, bs, bb, as, ab;
     DWORD x;
     DWORD y;
@@ -1221,18 +1413,7 @@ static void upload_texture(d3dgl_object* tex) {
                 (unsigned)tex->height, (unsigned)tex->pf.dwRBitMask, (unsigned)tex->pf.dwGBitMask, (unsigned)tex->pf.dwBBitMask, (unsigned)tex->pf.dwRGBAlphaBitMask, tex->has_key);
         }
     }
-    if (tex->gl_tex == 0) {
-        p_glGenTextures(1, &tex->gl_tex);
-    }
-    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    p_glBindTexture(GL_TEXTURE_2D, tex->gl_tex);
-    p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)tex->width, (GLsizei)tex->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-    if (G.mipmap) {
-        p_glGenerateMipmap(GL_TEXTURE_2D);
-        if (G.aniso > 1.0f) {
-            p_glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY, G.aniso);
-        }
-    }
+    texpool_upload(pool, layer, rgba, tex->width, tex->height);
     free(rgba);
     tex->gl_dirty = 0;
 }
@@ -1269,6 +1450,9 @@ static void free_object(d3dgl_object* obj) {
 }
 
 ULONG d3dgl_Release(d3dgl_object* obj) {
+    if (!is_texture_object(obj)) {
+        batch_flush();
+    }
     if (obj == NULL) {
         return 0;
     }
@@ -1288,6 +1472,7 @@ ULONG d3dgl_Release(d3dgl_object* obj) {
 }
 
 HRESULT d3dgl_QueryInterface(d3dgl_object* obj, REFIID iid, LPVOID* out) {
+    batch_flush();
     if (obj == NULL || out == NULL) {
         return DDERR_GENERIC;
     }
@@ -1340,6 +1525,7 @@ HRESULT d3dgl_DirectDrawEnumerateA(LPDDENUMCALLBACKA callback, LPVOID context) {
 /* ---- IDirectDraw ---- */
 
 HRESULT d3dgl_dd_GetCaps(d3dgl_object* dd, LPDDCAPS driver_caps, LPDDCAPS hel_caps) {
+    batch_flush();
     (void)dd;
     driver_caps->dwCaps = 0;
     driver_caps->dwCaps2 = 0;
@@ -1349,6 +1535,7 @@ HRESULT d3dgl_dd_GetCaps(d3dgl_object* dd, LPDDCAPS driver_caps, LPDDCAPS hel_ca
 }
 
 HRESULT d3dgl_dd_SetCooperativeLevel(d3dgl_object* dd, HWND window, DWORD flags) {
+    batch_flush();
     (void)dd;
     (void)flags;
     if (window != NULL) {
@@ -1358,6 +1545,7 @@ HRESULT d3dgl_dd_SetCooperativeLevel(d3dgl_object* dd, HWND window, DWORD flags)
 }
 
 HRESULT d3dgl_dd_EnumDisplayModes(d3dgl_object* dd, DWORD flags, LPDDSURFACEDESC desc, LPVOID context, LPDDENUMMODESCALLBACK callback) {
+    batch_flush();
     DDSURFACEDESC mode;
 
     (void)dd;
@@ -1379,6 +1567,7 @@ HRESULT d3dgl_dd_EnumDisplayModes(d3dgl_object* dd, DWORD flags, LPDDSURFACEDESC
 }
 
 HRESULT d3dgl_dd_SetDisplayMode(d3dgl_object* dd, DWORD width, DWORD height, DWORD bpp, DWORD refresh, DWORD flags) {
+    batch_flush();
     (void)dd;
     (void)width;
     (void)height;
@@ -1389,6 +1578,7 @@ HRESULT d3dgl_dd_SetDisplayMode(d3dgl_object* dd, DWORD width, DWORD height, DWO
 }
 
 HRESULT d3dgl_dd_FlipToGDISurface(d3dgl_object* dd) {
+    batch_flush();
     (void)dd;
     return DD_OK;
 }
@@ -1404,6 +1594,9 @@ static void fill_pixel_format_565(DDPIXELFORMAT* pf) {
 }
 
 HRESULT d3dgl_dd_CreateSurface(d3dgl_object* dd, LPDDSURFACEDESC desc, LPDIRECTDRAWSURFACE* out, IUnknown* outer) {
+    if (desc == NULL || !(desc->ddsCaps.dwCaps & DDSCAPS_TEXTURE)) {
+        batch_flush(); /* a new texture does not touch the picture */
+    }
     d3dgl_object* surface;
 
     (void)dd;
@@ -1478,6 +1671,9 @@ HRESULT d3dgl_dd_CreateSurface(d3dgl_object* dd, LPDDSURFACEDESC desc, LPDIRECTD
 /* ---- IDirectDrawSurface ---- */
 
 HRESULT d3dgl_surf_Lock(d3dgl_object* surface, LPRECT rect, LPDDSURFACEDESC desc, DWORD flags, HANDLE event) {
+    if (!is_texture_object(surface)) {
+        batch_flush();
+    }
     d3dgl_object* target = surface;
 
     (void)rect;
@@ -1511,6 +1707,9 @@ HRESULT d3dgl_surf_Lock(d3dgl_object* surface, LPRECT rect, LPDDSURFACEDESC desc
 }
 
 HRESULT d3dgl_surf_Unlock(d3dgl_object* surface, LPVOID rect) {
+    if (!is_texture_object(surface)) {
+        batch_flush();
+    }
     d3dgl_object* target = surface;
 
     (void)rect;
@@ -1529,6 +1728,9 @@ HRESULT d3dgl_surf_Unlock(d3dgl_object* surface, LPVOID rect) {
 }
 
 HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFACE src, LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
+    if (!is_texture_object(surface)) {
+        batch_flush();
+    }
     d3dgl_object* target = surface;
     DWORD y;
     DWORD x;
@@ -1586,6 +1788,7 @@ HRESULT d3dgl_surf_Blt(d3dgl_object* surface, LPRECT dst_rect, LPDIRECTDRAWSURFA
 
 
 HRESULT d3dgl_surf_SetColorKey(d3dgl_object* surface, DWORD flags, LPDDCOLORKEY key) {
+    batch_flush();
     (void)flags;
     if (key == NULL) {
         surface->has_key = 0;
@@ -1598,16 +1801,19 @@ HRESULT d3dgl_surf_SetColorKey(d3dgl_object* surface, DWORD flags, LPDDCOLORKEY 
 }
 
 HRESULT d3dgl_surf_Restore(d3dgl_object* surface) {
+    batch_flush();
     (void)surface;
     return DD_OK;
 }
 
 HRESULT d3dgl_surf_GetPixelFormat(d3dgl_object* surface, LPDDPIXELFORMAT format) {
+    batch_flush();
     *format = surface->pf;
     return DD_OK;
 }
 
 HRESULT d3dgl_surf_GetAttachedSurface(d3dgl_object* surface, LPDDSCAPS caps, LPDIRECTDRAWSURFACE* out) {
+    batch_flush();
     if ((caps->dwCaps & DDSCAPS_BACKBUFFER) && surface->back != NULL) {
         surface->back->refs += 1;
         *out = surface->back;
@@ -1617,6 +1823,7 @@ HRESULT d3dgl_surf_GetAttachedSurface(d3dgl_object* surface, LPDDSCAPS caps, LPD
 }
 
 HRESULT d3dgl_surf_AddAttachedSurface(d3dgl_object* surface, LPDIRECTDRAWSURFACE attached) {
+    batch_flush();
     surface->depth = attached;
     return DD_OK;
 }
@@ -1947,6 +2154,7 @@ static HRESULT surf_flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_sur
 }
 
 HRESULT d3dgl_surf_Flip(d3dgl_object* surface, LPDIRECTDRAWSURFACE override_surface, DWORD flags) {
+    batch_flush();
     Uint64 t0 = PERF_T();
     HRESULT r = surf_flip(surface, override_surface, flags);
 
@@ -1979,6 +2187,7 @@ static void describe_device(D3DDEVICEDESC* desc, int hardware) {
 }
 
 HRESULT d3dgl_d3d_EnumDevices(d3dgl_object* d3d, LPD3DENUMDEVICESCALLBACK callback, LPVOID context) {
+    batch_flush();
     D3DDEVICEDESC hardware;
     D3DDEVICEDESC software;
     GUID guid = IID_IDirect3DHALDevice;
@@ -1993,6 +2202,7 @@ HRESULT d3dgl_d3d_EnumDevices(d3dgl_object* d3d, LPD3DENUMDEVICESCALLBACK callba
 }
 
 HRESULT d3dgl_d3d_CreateDevice(d3dgl_object* d3d, REFCLSID guid, LPDIRECTDRAWSURFACE surface, LPDIRECT3DDEVICE2* out) {
+    batch_flush();
     d3dgl_object* device;
 
     (void)d3d;
@@ -2010,6 +2220,7 @@ HRESULT d3dgl_d3d_CreateDevice(d3dgl_object* d3d, REFCLSID guid, LPDIRECTDRAWSUR
 }
 
 HRESULT d3dgl_d3d_CreateViewport(d3dgl_object* d3d, LPDIRECT3DVIEWPORT2* out, IUnknown* outer) {
+    batch_flush();
     d3dgl_object* viewport;
 
     (void)d3d;
@@ -2023,6 +2234,7 @@ HRESULT d3dgl_d3d_CreateViewport(d3dgl_object* d3d, LPDIRECT3DVIEWPORT2* out, IU
 }
 
 HRESULT d3dgl_d3d_CreateMaterial(d3dgl_object* d3d, LPDIRECT3DMATERIAL2* out, IUnknown* outer) {
+    batch_flush();
     d3dgl_object* material;
 
     (void)d3d;
@@ -2038,28 +2250,33 @@ HRESULT d3dgl_d3d_CreateMaterial(d3dgl_object* d3d, LPDIRECT3DMATERIAL2* out, IU
 /* ---- IDirect3DDevice2 ---- */
 
 HRESULT d3dgl_dev_BeginScene(d3dgl_object* device) {
+    batch_flush();
     (void)device;
     return D3D_OK;
 }
 
 HRESULT d3dgl_dev_EndScene(d3dgl_object* device) {
+    batch_flush();
     (void)device;
     return D3D_OK;
 }
 
 HRESULT d3dgl_dev_SetCurrentViewport(d3dgl_object* device, LPDIRECT3DVIEWPORT2 viewport) {
+    batch_flush();
     (void)device;
     (void)viewport;
     return D3D_OK;
 }
 
 HRESULT d3dgl_dev_AddViewport(d3dgl_object* device, LPDIRECT3DVIEWPORT2 viewport) {
+    batch_flush();
     (void)device;
     (void)viewport;
     return D3D_OK;
 }
 
 HRESULT d3dgl_dev_EnumTextureFormats(d3dgl_object* device, LPD3DENUMTEXTUREFORMATSCALLBACK callback, LPVOID context) {
+    batch_flush();
     DDSURFACEDESC desc;
 
     (void)device;
@@ -2161,14 +2378,14 @@ static GLenum compare_function(DWORD d3d_value) {
  * The game destroys and recreates its device textures whenever a texture flips between the opaque and the blended
  * pass, so the same pixels reach Texture::Load again and again. Re-converting and re-uploading them dominated the
  * frame time on the Switch. GL textures are therefore found by a hash of the contents and shared. */
-typedef struct {
+typedef struct tTexCacheEntry_s {
     uint64_t hash;
     GLuint tex;
     DWORD width;
     DWORD height;
     unsigned last_use;
-    GLint mag;
-    GLint min;
+    int pool;  /* texture pool and layer holding the pixels */
+    int layer;
 } tTexCacheEntry;
 
 #define TEXCACHE_MAX 2048
@@ -2206,10 +2423,9 @@ static uint64_t texture_content_hash(const d3dgl_object* t) {
 }
 
 static void texcache_evict(int index) {
-    GLuint tex = texcache[index].tex;
-
+    batch_flush(); /* the open batch may still use this layer */
     texcache_pixels -= (unsigned long)texcache[index].width * texcache[index].height;
-    p_glDeleteTextures(1, &tex);
+    texpool_free(texcache[index].pool, texcache[index].layer);
     texcache[index].tex = 0;
 }
 
@@ -2272,23 +2488,22 @@ static tTexCacheEntry* texcache_get(d3dgl_object* t) {
             slot = oldest;
         }
     }
-    t->gl_tex = 0;
+    if (!texpool_alloc(t->width, t->height, &texcache[slot].pool, &texcache[slot].layer)) {
+        return NULL;
+    }
     {
         Uint64 t0 = PERF_T();
 
-        upload_texture(t);
+        upload_texture(t, texcache[slot].pool, texcache[slot].layer);
         gRec2_gl_cnt[5]++;
         PERF_ADD(8, t0);
     }
     texcache[slot].hash = t->content_hash;
-    texcache[slot].tex = t->gl_tex;
+    texcache[slot].tex = 1; /* in use */
     texcache[slot].width = t->width;
     texcache[slot].height = t->height;
     texcache[slot].last_use = texcache_clock;
-    texcache[slot].mag = 0;
-    texcache[slot].min = 0;
     texcache_pixels += pixels;
-    t->gl_tex = 0; /* owned by the cache entry */
     t->cache_hint = slot;
     return &texcache[slot];
 }
@@ -2392,19 +2607,16 @@ static void apply_distance_fog(void) {
 }
 
 static void apply_render_state(void) {
-    d3dgl_object* texture;
-    DWORD handle;
     int textured = 0;
-    int keyed = 0;
 
-    static int last_flat = -1, last_textured = -1, last_keyed = -1, last_blendmode = -1, size_set = 0;
+    static int last_flat = -1, last_textured = -1, last_blendmode = -1, size_set = 0;
     static GLuint last_scene_prog = GLC_UNKNOWN;
     int flat;
 
     p_glUseProgram(G.scene_prog);
     if (last_scene_prog != G.scene_prog) {
         last_scene_prog = G.scene_prog;
-        last_flat = last_textured = last_keyed = last_blendmode = -1;
+        last_flat = last_textured = last_blendmode = -1;
         size_set = 0;
     }
     if (!size_set) {
@@ -2448,53 +2660,33 @@ static void apply_render_state(void) {
         p_glUniform1i(G.u_flat, flat);
     }
 
-    handle = G.state[D3DRENDERSTATE_TEXTUREHANDLE];
-    texture = (handle != 0 && handle <= (DWORD)G.count_handles) ? G.handles[handle] : NULL;
-    p_glActiveTexture(GL_TEXTURE0);
-    if (texture != NULL && texture->kind == KIND_SURFACE && texture->pixels != NULL) {
+    /* the texture of the draw was resolved before its vertices were built (resolve_texture) */
+    if (G.cur_entry != NULL) {
+        tTexPool* pool = &texpool[G.cur_entry->pool];
         GLint filter;
-        tTexCacheEntry* entry;
 
-        if (texture->gl_dirty || !texture->hash_valid) {
-            Uint64 t0 = PERF_T();
-
-            texture->content_hash = texture_content_hash(texture);
-            gRec2_gl_cnt[4]++;
-            gRec2_gl_cnt[8] += texture->width * texture->height * 2 / 1024;
-            PERF_ADD(7, t0);
-            texture->hash_valid = 1;
-            texture->gl_dirty = 0;
-        }
-        entry = texcache_get(texture);
-        p_glBindTexture(GL_TEXTURE_2D, entry->tex);
+        bind_array(pool->tex);
         filter = (G.state[D3DRENDERSTATE_TEXTUREMAG] == 2 || G.tex_linear) ? GL_LINEAR : GL_NEAREST;
-        if (entry->mag != filter) {
-            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-            entry->mag = filter;
+        if (pool->mag != filter) {
+            p_glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, filter);
+            pool->mag = filter;
         }
         filter = (G.state[D3DRENDERSTATE_TEXTUREMIN] == 2 || G.tex_linear) ? GL_LINEAR : GL_NEAREST;
         if (G.mipmap) {
             /* blend between the two nearest mip levels in either case; the game's choice still decides within a level */
             filter = (filter == GL_LINEAR) ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR;
         }
-        if (entry->min != filter) {
-            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            entry->min = filter;
+        if (pool->min != filter) {
+            p_glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, filter);
+            pool->min = filter;
         }
         textured = 1;
-        keyed = texture->has_key;
     } else {
-        p_glBindTexture(GL_TEXTURE_2D, G.white_tex);
+        bind_array(G.white_array);
     }
     if (textured != last_textured) {
         last_textured = textured;
         p_glUniform1i(G.u_textured, textured);
-    }
-    if (keyed != last_keyed) {
-        last_keyed = keyed;
-        p_glUniform1i(G.u_keyed, keyed);
     }
     if ((int)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND] != last_blendmode) {
         last_blendmode = (int)G.state[D3DRENDERSTATE_TEXTUREMAPBLEND];
@@ -2515,6 +2707,8 @@ static void put_vertex(tGLVertex* out, const D3DTLVERTEX* in) {
     out->a = (uint8_t)(in->color >> 24);
     out->u = in->tu;
     out->v = in->tv;
+    out->layer = G.cur_layer;
+    out->keyed = G.cur_keyed;
 }
 
 /* Debugging aid: REC2_TRACE_DRAWS=1 logs a window of draw calls */
@@ -2525,6 +2719,74 @@ static int trace_draws(void) {
         enabled = (getenv("REC2_TRACE_DRAWS") != NULL);
     }
     return enabled || gRec2_trace_frame >= 0;
+}
+
+/* Finds (uploading if needed) the texture of the coming draw: G.cur_entry, G.cur_layer, G.cur_keyed */
+/* The render state equals the open batch's, apart from the texture handle (the texture travels with the vertices) */
+static int same_state_but_texture(void) {
+    DWORD saved = G.batch_state[D3DRENDERSTATE_TEXTUREHANDLE];
+    int same;
+
+    G.batch_state[D3DRENDERSTATE_TEXTUREHANDLE] = G.state[D3DRENDERSTATE_TEXTUREHANDLE];
+    same = memcmp(G.state, G.batch_state, sizeof(G.state)) == 0;
+    G.batch_state[D3DRENDERSTATE_TEXTUREHANDLE] = saved;
+    return same;
+}
+
+static void resolve_texture(void) {
+    DWORD handle = G.state[D3DRENDERSTATE_TEXTUREHANDLE];
+    d3dgl_object* texture = (handle != 0 && handle <= (DWORD)G.count_handles) ? G.handles[handle] : NULL;
+
+    G.cur_entry = NULL;
+    G.cur_layer = 0.0f;
+    G.cur_keyed = 0.0f;
+    if (texture == NULL || texture->kind != KIND_SURFACE || texture->pixels == NULL) {
+        return;
+    }
+    if (texture->gl_dirty || !texture->hash_valid) {
+        Uint64 t0 = PERF_T();
+
+        texture->content_hash = texture_content_hash(texture);
+        gRec2_gl_cnt[4]++;
+        gRec2_gl_cnt[8] += texture->width * texture->height * 2 / 1024;
+        PERF_ADD(7, t0);
+        texture->hash_valid = 1;
+        texture->gl_dirty = 0;
+    }
+    G.cur_entry = texcache_get(texture);
+    if (G.cur_entry != NULL) {
+        G.cur_layer = (float)G.cur_entry->layer;
+        G.cur_keyed = texture->has_key ? 1.0f : 0.0f;
+    }
+}
+
+/* Sends the open batch of draws (one state, consecutive draws) to the GPU as one draw. Every driver entry point except
+ * SetRenderState and DrawIndexedPrimitive calls this first, so the GPU sees everything in the game's order. */
+static void batch_flush(void) {
+    Uint64 t0;
+    GLsizeiptr bytes;
+
+    if (G.batch_count == 0) {
+        return;
+    }
+    t0 = PERF_T();
+    /* uploading a texture for a later draw may have bound another pool since the batch started */
+    bind_array(G.batch_array);
+    p_glBindVertexArray(G.vao);
+    p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
+    bytes = (GLsizeiptr)(sizeof(tGLVertex) * G.batch_count);
+    if (G.vbo_pos + bytes > D3DGL_VBO_RING_SIZE) {
+        /* ring full: orphan the storage (the GPU keeps the old one until it is done with it) and restart */
+        p_glBufferData(GL_ARRAY_BUFFER, D3DGL_VBO_RING_SIZE, NULL, GL_STREAM_DRAW);
+        G.vbo_pos = 0;
+    }
+    p_glBufferSubData(GL_ARRAY_BUFFER, G.vbo_pos, bytes, G.batch_buf);
+    p_glDrawArrays(G.batch_mode, (GLint)(G.vbo_pos / (GLsizeiptr)sizeof(tGLVertex)), G.batch_count);
+    G.vbo_pos += bytes;
+    gRec2_gl_cnt[0]++;
+    gRec2_gl_cnt[1] += G.batch_count;
+    G.batch_count = 0;
+    PERF_ADD(4, t0);
 }
 
 static HRESULT draw_indexed_primitive(d3dgl_object* device, D3DPRIMITIVETYPE type, D3DVERTEXTYPE vertex_type, LPVOID vertices, DWORD vertex_count, LPWORD indices, DWORD index_count, DWORD flags) {
@@ -2552,6 +2814,7 @@ static HRESULT draw_indexed_primitive(d3dgl_object* device, D3DPRIMITIVETYPE typ
         }
     }
 
+    resolve_texture();
     t0 = PERF_T();
     switch (type) {
     case D3DPT_TRIANGLELIST:
@@ -2649,6 +2912,16 @@ static HRESULT draw_indexed_primitive(d3dgl_object* device, D3DPRIMITIVETYPE typ
         }
     }
 
+    if (G.batch_count != 0 && mode == G.batch_mode && mode != GL_LINE_STRIP && G.batch_count + out_count <= G.batch_size
+        && (G.cur_entry != NULL ? G.cur_entry->pool : -1) == G.batch_pool && same_state_but_texture()
+        && memcmp(gRec2_distance_fog, G.batch_fog, sizeof(G.batch_fog)) == 0) {
+        /* same state as the open batch: only append the vertices */
+        memcpy(G.batch_buf + G.batch_count, G.vertex_buffer, sizeof(tGLVertex) * (size_t)out_count);
+        G.batch_count += out_count;
+        G.shadow_valid = 0;
+        return D3D_OK;
+    }
+    batch_flush();
     t0 = PERF_T();
     make_gpu_current();
     bind_draw_target();
@@ -2658,25 +2931,33 @@ static HRESULT draw_indexed_primitive(d3dgl_object* device, D3DPRIMITIVETYPE typ
     t0 = PERF_T();
     apply_render_state();
     PERF_ADD(3, t0);
-    t0 = PERF_T();
-    p_glBindVertexArray(G.vao);
-    p_glBindBuffer(GL_ARRAY_BUFFER, G.vbo);
-    {
-        GLsizeiptr bytes = (GLsizeiptr)(sizeof(tGLVertex) * out_count);
+    if (G.batch_size < out_count || G.batch_size < 4096) {
+        int size = out_count > 4096 ? out_count : 4096;
 
-        if (G.vbo_pos + bytes > D3DGL_VBO_RING_SIZE) {
-            /* ring full: orphan the storage (the GPU keeps the old one until it is done with it) and restart */
-            p_glBufferData(GL_ARRAY_BUFFER, D3DGL_VBO_RING_SIZE, NULL, GL_STREAM_DRAW);
-            G.vbo_pos = 0;
+        if (size < G.batch_size * 2) {
+            size = G.batch_size * 2;
         }
-        p_glBufferSubData(GL_ARRAY_BUFFER, G.vbo_pos, bytes, G.vertex_buffer);
-        p_glDrawArrays(mode, (GLint)(G.vbo_pos / (GLsizeiptr)sizeof(tGLVertex)), out_count);
-        G.vbo_pos += bytes;
-        gRec2_gl_cnt[0]++;
-        gRec2_gl_cnt[1] += out_count;
+        if (size > (int)(D3DGL_VBO_RING_SIZE / (GLsizeiptr)sizeof(tGLVertex))) {
+            size = (int)(D3DGL_VBO_RING_SIZE / (GLsizeiptr)sizeof(tGLVertex));
+        }
+        free(G.batch_buf);
+        G.batch_buf = malloc(sizeof(tGLVertex) * (size_t)size);
+        G.batch_size = G.batch_buf != NULL ? size : 0;
+        if (G.batch_buf == NULL || out_count > size) {
+            return D3DERR_GENERIC;
+        }
     }
-    PERF_ADD(4, t0);
+    memcpy(G.batch_buf, G.vertex_buffer, sizeof(tGLVertex) * (size_t)out_count);
+    G.batch_count = out_count;
+    G.batch_mode = mode;
+    memcpy(G.batch_state, G.state, sizeof(G.state));
+    G.batch_pool = G.cur_entry != NULL ? G.cur_entry->pool : -1;
+    G.batch_array = G.cur_entry != NULL ? texpool[G.cur_entry->pool].tex : G.white_array;
+    memcpy(G.batch_fog, gRec2_distance_fog, sizeof(G.batch_fog));
     G.shadow_valid = 0;
+    if (!G.batching) {
+        batch_flush();
+    }
     return D3D_OK;
 }
 
@@ -2692,18 +2973,21 @@ HRESULT d3dgl_dev_DrawIndexedPrimitive(d3dgl_object* device, D3DPRIMITIVETYPE ty
 /* ---- IDirect3DViewport2 ---- */
 
 HRESULT d3dgl_vp_SetViewport(d3dgl_object* viewport, LPD3DVIEWPORT desc) {
+    batch_flush();
     viewport->viewport = *desc;
     G.viewport = *desc;
     return D3D_OK;
 }
 
 HRESULT d3dgl_vp_SetBackground(d3dgl_object* viewport, D3DMATERIALHANDLE material) {
+    batch_flush();
     (void)viewport;
     G.background_handle = material;
     return D3D_OK;
 }
 
 HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWORD flags) {
+    batch_flush();
     d3dgl_object* material;
     DWORD i;
     GLbitfield mask = 0;
@@ -2759,11 +3043,13 @@ HRESULT d3dgl_vp_Clear(d3dgl_object* viewport, DWORD count, LPD3DRECT rects, DWO
 /* ---- IDirect3DMaterial2 ---- */
 
 HRESULT d3dgl_mat_SetMaterial(d3dgl_object* material, LPD3DMATERIAL desc) {
+    batch_flush();
     material->diffuse = desc->diffuse;
     return D3D_OK;
 }
 
 HRESULT d3dgl_mat_GetHandle(d3dgl_object* material, LPDIRECT3DDEVICE2 device, LPD3DMATERIALHANDLE handle) {
+    batch_flush();
     int index;
 
     (void)device;
@@ -2778,6 +3064,9 @@ HRESULT d3dgl_mat_GetHandle(d3dgl_object* material, LPDIRECT3DDEVICE2 device, LP
 /* ---- IDirect3DTexture2 ---- */
 
 HRESULT d3dgl_tex_GetHandle(d3dgl_object* texture, LPDIRECT3DDEVICE2 device, LPD3DTEXTUREHANDLE handle) {
+    if (!is_texture_object(texture)) {
+        batch_flush();
+    }
     int index;
 
     (void)device;
@@ -2791,6 +3080,9 @@ HRESULT d3dgl_tex_GetHandle(d3dgl_object* texture, LPDIRECT3DDEVICE2 device, LPD
 }
 
 HRESULT d3dgl_tex_Load(d3dgl_object* texture, LPDIRECT3DTEXTURE2 source) {
+    if (!is_texture_object(texture)) {
+        batch_flush();
+    }
     size_t size;
 
     if (texture == source) {
