@@ -828,8 +828,15 @@ void C2_HOOK_FASTCALL FlipUpCar(tCar_spec* pCar_spec) {
 
     if (pCar_spec != NULL && pCar_spec->driver == eDriver_local_human && gNet_mode == eNet_mode_none) {
         FadePaletteDown();
+#ifdef REC2_MATCHING
         while (KeyIsDown(0x3c)) {
         }
+#else
+        /* The original waits here until the recover key is up. The key array is only refreshed by
+         * CheckKeysForMouldiness after 500 ms, so a recovery froze the game for half a second, which the
+         * original hid behind its blacked-out palette (FadePaletteDown is empty here). The race loop
+         * itself keeps a held key from recovering twice, so the native build does not wait. */
+#endif
     }
 
     if (pCar_spec->car_crush_spec != NULL && pCar_spec->car_crush_spec->field_0x4b8) {
