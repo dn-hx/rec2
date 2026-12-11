@@ -89,7 +89,7 @@ extern void C2_HOOK_FASTCALL Rec2PerfFrame(void);
 /* TEST-AID: time stamp at a source line of the main loop; a frame over 60 ms logs the stretches between the marks (LONGFRAME) */
 extern void C2_HOOK_FASTCALL Rec2PerfMark(int pLine);
 /* TEST-AID: mark id offsets for marks outside 21-mainloop.c (Rec2PerfMark(kRec2PerfMark_car + __LINE__)) */
-enum { kRec2PerfMark_car = 100000, kRec2PerfMark_phil = 600000 };
+enum { kRec2PerfMark_car = 100000, kRec2PerfMark_gfx = 300000, kRec2PerfMark_ctl = 400000, kRec2PerfMark_phil = 600000 };
 /* TEST-AID: REC2_PERF is set */
 extern int C2_HOOK_FASTCALL Rec2PerfEnabled(void);
 /* REC2_AUTOPILOT=2: applies what the opponents' driving code asked of the player's car; call it after ControlOurCar */

@@ -1076,9 +1076,12 @@ tRace_result C2_HOOK_FASTCALL MainGameLoop(void) {
             UpdateFramePeriod(&gCamera_period);
         }
         frame_start_time = GetTotalTime();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         CyclePollKeys();
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         InitSmashQueue();
         CheckSystemKeys(1);
+        Rec2PerfMark(__LINE__); /* TEST-AID */
         InitialiseExtraRenders();
         NetReceiveAndProcessMessages();
         Rec2PerfMark(__LINE__); /* TEST-AID */

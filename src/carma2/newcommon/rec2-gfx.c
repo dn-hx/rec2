@@ -352,17 +352,23 @@ static void Rec2SparkTest(void) {
     CreateSparks(&pos, &v, &force, 3.0f, &gProgram_state.current_car);
 }
 
-/* TEST-AID: LONGFRAME log (with REC2_PERF): the main loop marks source lines; a frame over 60 ms logs every stretch
- * between two marks that took 5 ms or more, so a stall can be pinned to a few calls */
-static int gPerf_mark_line[96];
-static unsigned int gPerf_mark_us[96];
+/* TEST-AID: LONGFRAME log (with REC2_PERF): the main loop marks source lines; a frame over 60 ms (LONGFRAME_MS <ms> in
+ * test-config.txt) logs every stretch between two marks that took 5 ms or more (2 ms below a 60 ms limit), so a stall
+ * can be pinned to a few calls */
+static int gPerf_mark_line[256];
+static unsigned int gPerf_mark_us[256];
 static int gPerf_mark_count;
 
 /* TEST-AID: mark ids: a plain line number is 21-mainloop.c; kRec2PerfMark_car + line is 00-car.c, kRec2PerfMark_phil +
- * line is 60-phil.c (written as car:<line> / phil:<line>) */
+ * line is 60-phil.c, kRec2PerfMark_gfx + line is 16-graphics1.c, kRec2PerfMark_ctl + line is 53-controls.c (written as
+ * car:<line> / phil:<line> / gfx:<line> / ctl:<line>) */
 static const char* Rec2PerfMarkName(int pId, char* pBuf, size_t pSize) {
     if (pId >= kRec2PerfMark_phil) {
         snprintf(pBuf, pSize, "phil:%d", pId - kRec2PerfMark_phil);
+    } else if (pId >= kRec2PerfMark_ctl) {
+        snprintf(pBuf, pSize, "ctl:%d", pId - kRec2PerfMark_ctl);
+    } else if (pId >= kRec2PerfMark_gfx) {
+        snprintf(pBuf, pSize, "gfx:%d", pId - kRec2PerfMark_gfx);
     } else if (pId >= kRec2PerfMark_car) {
         snprintf(pBuf, pSize, "car:%d", pId - kRec2PerfMark_car);
     } else {
@@ -387,8 +393,16 @@ void C2_HOOK_FASTCALL Rec2PerfMark(int pLine) {
     if (gPerf_mark_count > 0 && pLine <= gPerf_mark_line[0]) {
         /* back at the top of the loop: the frame just finished */
         unsigned int total = now - gPerf_mark_us[0];
+        static unsigned int limit_us;
+        static unsigned int stretch_us;
 
-        if (total > 60000u && total < 5000000u) {
+        if (limit_us == 0) {
+            const char* text = getenv("REC2_LONGFRAME_MS");
+
+            limit_us = (text != NULL && atoi(text) > 0) ? (unsigned int)atoi(text) * 1000u : 60000u;
+            stretch_us = limit_us < 60000u ? 2000u : 5000u;
+        }
+        if (total > limit_us && total < 5000000u) {
             char text[1024];
             char from[24];
             char to[24];
@@ -399,7 +413,7 @@ void C2_HOOK_FASTCALL Rec2PerfMark(int pLine) {
                 unsigned int t = i < gPerf_mark_count ? gPerf_mark_us[i] : now;
                 unsigned int d = t - gPerf_mark_us[i - 1];
 
-                if (d >= 5000u) {
+                if (d >= stretch_us) {
                     len += snprintf(text + len, sizeof(text) - len, " %s-%s %.1f",
                         Rec2PerfMarkName(gPerf_mark_line[i - 1], from, sizeof(from)),
                         Rec2PerfMarkName(i < gPerf_mark_count ? gPerf_mark_line[i] : pLine, to, sizeof(to)), d / 1000.0f);
@@ -409,7 +423,7 @@ void C2_HOOK_FASTCALL Rec2PerfMark(int pLine) {
         }
         gPerf_mark_count = 0;
     }
-    if (gPerf_mark_count < 96) {
+    if (gPerf_mark_count < 256) {
         gPerf_mark_line[gPerf_mark_count] = pLine;
         gPerf_mark_us[gPerf_mark_count] = now;
         gPerf_mark_count += 1;

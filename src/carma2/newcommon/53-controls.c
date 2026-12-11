@@ -839,9 +839,11 @@ void C2_HOOK_FASTCALL FlipUpCar(tCar_spec* pCar_spec) {
 #endif
     }
 
+    Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
     if (pCar_spec->car_crush_spec != NULL && pCar_spec->car_crush_spec->field_0x4b8) {
         WeldCar(pCar_spec);
     }
+    Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
     SetHierarchyDoingNothingFlag(pCar_spec->collision_info, 0);
     EnableCar(pCar_spec);
 
@@ -860,6 +862,7 @@ void C2_HOOK_FASTCALL FlipUpCar(tCar_spec* pCar_spec) {
         BrMatrix34Copy(&pCar_spec->collision_info->transform_matrix, &pCar_spec->last_safe_positions[new_pos]);
         BrMatrix34Copy(&pCar_spec->old_frame_mat, &pCar_spec->last_safe_positions[new_pos]);
         BrVector3Set(&dir, 0.f, 0.28985506f, 0.f);
+        Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
         FindFace(&pCar_spec->car_master_actor->t.t.translate.t, &dir, &nor, &t, &mat);
         if (t > 1.f) {
             BrVector3Accumulate(&pCar_spec->car_master_actor->t.t.translate.t, &dir);
@@ -876,14 +879,17 @@ void C2_HOOK_FASTCALL FlipUpCar(tCar_spec* pCar_spec) {
                 BrMatrix34Copy(&pCar_spec->last_safe_positions[k], &pCar_spec->last_safe_positions[k + 1]);
             }
         }
+        Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
         AlignChildrenStatic(pCar_spec->collision_info);
         PositionChildren(pCar_spec->collision_info);
+        Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
         for (j = 0; !TestForCarInSensiblePlace(pCar_spec, &p) && j < 10; j++) {
             BrVector3InvScale(&p, &p, 2.f * WORLD_SCALE);
             BrVector3Accumulate(&pCar_spec->car_master_actor->t.t.translate.t, &p);
             BrVector3Copy((br_vector3*)pCar_spec->collision_info->transform_matrix.m[3], &pCar_spec->car_master_actor->t.t.translate.t);
             BrVector3Copy((br_vector3*)pCar_spec->old_frame_mat.m[3], &pCar_spec->car_master_actor->t.t.translate.t);
         }
+        Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
         i++;
     } while (j == 10 && i < 3);
     BrVector3Copy((br_vector3*)pCar_spec->collision_info->transform_matrix.m[3],
@@ -899,6 +905,7 @@ void C2_HOOK_FASTCALL FlipUpCar(tCar_spec* pCar_spec) {
         InitialiseExternalCamera();
         PositionExternalCamera(pCar_spec, 100);
     }
+    Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
 }
 
 
@@ -1026,6 +1033,7 @@ void C2_HOOK_FASTCALL CheckSystemKeys(int pRacing) {
         }
     }
     if (pRacing && !gAction_replay_mode) {
+        Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
         CheckOtherRacingKeys();
     }
 }
@@ -1132,6 +1140,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
         }
     }
 
+    Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
     if (gNet_mode == eNet_mode_none) {
         if (gProgram_state.current_car.keys.horn && gProgram_state.current_car.horn_sound_tag == 0) {
             gProgram_state.current_car.horn_sound_tag = DRS3StartSound(gEffects_outlet, eSoundId_Horn);
@@ -1150,6 +1159,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
         }
     }
 
+    Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
     the_time = PDGetTotalTime();
     skip_fall_checks = 0;
     if (gProgram_state.current_car.disabled) {
@@ -1234,6 +1244,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
         if (gProgram_state.current_car.car_crush_spec != NULL && gProgram_state.current_car.car_crush_spec->field_0x4b8 != 0) {
             FlipUpCar(&gProgram_state.current_car);
         }
+        Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
         if (!gAuto_repair && gRepair_last_time == 0 && GetTotalTime() - gLast_repair_time < 1200) {
             gAuto_repair = 1;
         }
@@ -1418,6 +1429,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
         PipeSingleSpecial(ePipe_special_fade);
     }
     gRecover_car = 0;
+    Rec2PerfMark(kRec2PerfMark_ctl + __LINE__); /* TEST-AID */
 }
 
 #ifdef REC2_MATCHING

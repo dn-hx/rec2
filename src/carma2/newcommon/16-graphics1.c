@@ -580,21 +580,27 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
     }
     gRendering_mirror = 0;
     for (i = 0; i < 1; i++) {
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         DoACompleteRenderPass(0, &gCamera_to_world, gCamera, gRender_screen, gDepth_buffer);
     }
     gCamera->t.t.mat = old_camera_matrix;
     if (gMirror_on__graphics) {
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         DoACompleteRenderPass(1, &gRearview_camera_to_world, gRearview_camera, gRearview_screen, gRearview_depth_buffer);
         gRearview_camera->t.t.mat = old_mirror_cam_matrix;
     }
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     RenderTintedPolys();
     Rec2HudOverlayWindow(!gAction_replay_mode);
     if (gMap_view != 2) {
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         DimAFewBits();
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         DoDamageScreen(the_time);
         if (!gAction_replay_mode || gAR_fudge_headups) {
             DoHeadups(the_time);
         }
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         DoInstruments(the_time);
         if (!gAction_replay_mode || gAR_fudge_headups) {
             DrawPowerups(the_time);
@@ -606,6 +612,7 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
     }
     Rec2DrawFps();
     Rec2DrawAutopilot(); /* TEST-AID */
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     MapStuffAfterRender();
     if (gNet_mode != eNet_mode_none) {
         DisplayUserMessage();
@@ -617,6 +624,7 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
     if (gAction_replay_mode && !gAR_fudge_headups) {
         DoActionReplayHeadups();
     }
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     StopRenderingHeadups();
     if (gAction_replay_mode) {
         SynchronizeActionReplay();
@@ -625,6 +633,7 @@ void C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
     }
     gRender_screen->pixels = old_pixels;
     if (!gPalette_fade_time || GetRaceTime() > gPalette_fade_time + 500u) {
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         PDScreenBufferSwap(0);
     }
     if (gAction_replay_mode) {
@@ -965,8 +974,10 @@ void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_p
             BrPixelmapFill(sky_pixelmap, bgnd_col);
         }
     }
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     DoSpecialCameraEffect(pCamera, pMat34);
     if (pShadows) {
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         RenderShadows(gUniverse_actor, &gProgram_state.track_spec, pCamera, pMat34);
     }
     BrZbsSceneRenderBegin(gUniverse_actor, pCamera, pColour, pDepth);
@@ -977,16 +988,24 @@ void C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_p
         }
     }
     BrSetScreenZOffset(0);
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     ProcessTrack(gUniverse_actor, &gProgram_state.track_spec, pCamera, pMat34);
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     BrZbsSceneRenderAdd(gNon_track_actor);
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     RenderLimbs();
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     RenderLollipops(pColour, pDepth, pCamera, pMat34);
     if (pEffects) {
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         RenderSparks(pColour, pDepth, pCamera, pMat34, gFrame_period);
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         RenderSmoke(pColour, pDepth, pCamera, pMat34, gFrame_period);
+        Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
         RenderElectroBastardRays(pColour, pDepth, pCamera, pMat34, gFrame_period);
     }
     BrZbsSceneRenderEnd();
+    Rec2PerfMark(kRec2PerfMark_gfx + __LINE__); /* TEST-AID */
     Rec2TraceWheelsEnd();
     camera_data->yon_z = original_yon;
 }
