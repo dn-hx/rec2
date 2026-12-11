@@ -71,7 +71,7 @@ typedef struct {
 } tStruct_10015898;
 
 extern LPDIRECTDRAWSURFACE gAttached_surface;
-extern tStruct_1001dcc0 gBuffered_textures[128];
+extern tStruct_1001dcc0 gBuffered_textures[2048];
 extern DDPIXELFORMAT gAttached_surface_pixel_format;
 extern int gCount_queued_render_states;
 extern DWORD gRegister_flags;

@@ -50,7 +50,7 @@ LPDIRECTDRAW2 gDirectDraw2;
 HMODULE gModule_ddraw;
 
 // GLOBAL: D3D 0x1001dcc0
-tStruct_1001dcc0 gBuffered_textures[128]; /* FIXME: unknown size */
+tStruct_1001dcc0 gBuffered_textures[2048]; /* 0x34 bytes each; StartTextureCache reports "of 2048 Entries" */
 
 // GLOBAL: D3D 0x10038900
 tDirectDrawCreate* gDirectDrawCreate;
@@ -1405,6 +1405,7 @@ int C2_HOOK_CDECL StartTextureCache(void) {
                         gStruct_10015898_ARRAY[i].count += gStruct_10015898_ARRAY[i].field_0x8;
                     }
                 }
+                count += gStruct_10015898_ARRAY[i].field_0x4;
             }
         }
         if (second_loop || count != 0) {
