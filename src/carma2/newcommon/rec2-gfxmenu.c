@@ -35,6 +35,7 @@ extern br_actor* gFrontend_actor;
 
 enum {
     kSlider_msaa,
+    kSlider_mip,
     kSlider_yon,
     kSlider_fogdist,
     kSlider_skylevel,
@@ -48,6 +49,7 @@ enum {
     kItem_title,
     kItem_ok,
     SLIDER_ITEMS(kItem_msaa),
+    SLIDER_ITEMS(kItem_mip),
     SLIDER_ITEMS(kItem_yon),
     kItem_fog_label,
     kItem_fog_first, /* 2 choices */
@@ -72,17 +74,19 @@ enum {
 };
 
 static const int kMsaa_values[] = { 0, 2, 4, 8 };
-static const float kYon_values[] = { 1.0f, 2.0f, 3.0f, 4.0f, 6.0f };
-static const float kFogDist_values[] = { 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f };
+static const int kAniso_values[] = { 0, 2, 4, 8 }; /* mipmaps on for every step but OFF */
+static const float kYon_values[] = { 1.0f, 1.25f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f };
+static const float kFogDist_values[] = { 0.5f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f, 4.0f };
 static const char* const kMsaa_text[] = { "OFF", "2X", "4X", "8X" };
-static const char* const kYon_text[] = { "1X", "2X", "3X", "4X", "6X" };
-static const char* const kFogDist_text[] = { "0.5X", "1X", "1.5X", "2X", "3X", "4X" };
+static const char* const kMip_text[] = { "OFF", "ON + 2X", "ON + 4X", "ON + 8X" };
+static const char* const kYon_text[] = { "1X", "1.25X", "1.5X", "2X", "3X", "4X", "6X" };
+static const char* const kFogDist_text[] = { "0.5X", "1X", "1.25X", "1.5X", "2X", "3X", "4X" };
 static const char* const kLevel_text[] = { "20%", "40%", "60%", "80%", "100%" };
 
-/* Draw distance and fog distance share one scale (0.5X 1X 1.5X 2X 3X 4X 6X), so that the same factor fills the same
- * part of both sliders; draw distance has no 0.5X and fog distance no 6X. */
-static const float kYon_positions[] = { 1.0f / 6, 3.0f / 6, 4.0f / 6, 5.0f / 6, 1.0f };
-static const float kFogDist_positions[] = { 0.0f, 1.0f / 6, 2.0f / 6, 3.0f / 6, 4.0f / 6, 5.0f / 6 };
+/* Draw distance and fog distance share one scale (0.5X 1X 1.25X 1.5X 2X 3X 4X 6X), so that the same factor fills the
+ * same part of both sliders; draw distance has no 0.5X and fog distance no 6X. */
+static const float kYon_positions[] = { 1.0f / 7, 2.0f / 7, 3.0f / 7, 4.0f / 7, 5.0f / 7, 6.0f / 7, 1.0f };
+static const float kFogDist_positions[] = { 0.0f, 1.0f / 7, 2.0f / 7, 3.0f / 7, 4.0f / 7, 5.0f / 7, 6.0f / 7 };
 
 /* tFrontend_slider first, so that the slider callback can find the rest */
 typedef struct {
@@ -96,8 +100,9 @@ typedef struct {
 
 static tRec2_step_slider gStep_sliders[kSlider_count] = {
     { { 0 }, 4, 0, kItem_msaa_label, kMsaa_text, NULL },
-    { { 0 }, 5, 0, kItem_yon_label, kYon_text, kYon_positions },
-    { { 0 }, 6, 1, kItem_fogdist_label, kFogDist_text, kFogDist_positions },
+    { { 0 }, 4, 0, kItem_mip_label, kMip_text, NULL },
+    { { 0 }, 7, 0, kItem_yon_label, kYon_text, kYon_positions },
+    { { 0 }, 7, 1, kItem_fogdist_label, kFogDist_text, kFogDist_positions },
     { { 0 }, 5, 3, kItem_skylevel_label, kLevel_text, NULL },
 };
 
@@ -127,6 +132,7 @@ tFrontend_spec gFrontend_CUSTOM_GRAPHICS = {
     {
         LABEL,
         { 7, temp, (void*)1, 0, 0, 0, 0, 0, 0, 0, 1, 1, },
+        SLIDER_ROW,
         SLIDER_ROW,
         SLIDER_ROW,
         LABEL, CHOICE, CHOICE,
@@ -174,7 +180,7 @@ static void WriteSlider(FILE* f, int pY, int pGroup) {
     WriteItem(f, "XXX", SLIDER_X, pY, 8, 16, 0, 1, 11, 1, pGroup, 1, pGroup);
     WriteItem(f, "XXX", SLIDER_X + 8, pY, 4, 16, 0, 1, 14, 1, pGroup, 1, pGroup);
     WriteItem(f, "XXX", SLIDER_X + 12, pY, 8, 16, 0, 1, 12, 1, pGroup, 1, pGroup);
-    WriteElement(f, "X", SLIDER_X + SLIDER_WIDTH + 28, pY, 64, 16, 0, 0, 0, 0);
+    WriteElement(f, "X", SLIDER_X + SLIDER_WIDTH + 28, pY, 96, 16, 0, 0, 0, 0);
 }
 
 static void WriteRadio(FILE* f, int pGroup, int pFirst, int pCount) {
@@ -196,17 +202,18 @@ static void Rec2CustomGfx_WriteLayoutFile(void) {
     WriteElement(f, "X", 60, 60, 256, 32, 5, 5, 0, 0);
     WriteElement(f, "OK", 540, 337, 128, 32, 6, 7, 1, 0);
     WriteSlider(f, 138, 11);
-    WriteSlider(f, 158, 12);
-    WriteLabel(f, 178);
-    WriteChoices(f, 2, 178, SLIDER_X, 50, 1);
-    WriteSlider(f, 198, 13);
-    WriteLabel(f, 218);
-    WriteChoices(f, 2, 218, SLIDER_X, 50, 2);
-    WriteSlider(f, 238, 14);
-    WriteLabel(f, 258);
-    WriteChoices(f, 2, 258, SLIDER_X, 50, 3);
+    WriteSlider(f, 158, 15);
+    WriteSlider(f, 178, 12);
+    WriteLabel(f, 198);
+    WriteChoices(f, 2, 198, SLIDER_X, 50, 1);
+    WriteSlider(f, 218, 13);
+    WriteLabel(f, 238);
+    WriteChoices(f, 2, 238, SLIDER_X, 50, 2);
+    WriteSlider(f, 258, 14);
     WriteLabel(f, 278);
-    WriteChoices(f, 2, 278, SLIDER_X, 50, 4);
+    WriteChoices(f, 2, 278, SLIDER_X, 50, 3);
+    WriteLabel(f, 298);
+    WriteChoices(f, 2, 298, SLIDER_X, 50, 4);
     WriteElement(f, "X", 60, 96, 490, 16, 3, 3, 0, 0);
     WriteElement(f, "X", 60, 112, 490, 16, 3, 3, 0, 0);
     /* the hints sit low in the panel, clear of the notch at its bottom left */
@@ -497,6 +504,7 @@ static void Rec2CustomGfx_Fill(tFrontend_spec* pFrontend) {
 
     Rec2CustomGfx_SetText(pFrontend, kItem_title, "CUSTOM");
     Rec2CustomGfx_SetText(pFrontend, kItem_msaa_label, "ANTI-ALIASING:");
+    Rec2CustomGfx_SetText(pFrontend, kItem_mip_label, "MIPMAP + ANISO:");
     Rec2CustomGfx_SetText(pFrontend, kItem_yon_label, "DRAW DISTANCE:");
     Rec2CustomGfx_SetText(pFrontend, kItem_fog_label, "FOG:");
     Rec2CustomGfx_SetText(pFrontend, kItem_fogdist_label, "FOG DISTANCE:");
@@ -506,7 +514,7 @@ static void Rec2CustomGfx_Fill(tFrontend_spec* pFrontend) {
     Rec2CustomGfx_SetText(pFrontend, kItem_fps_label, "FPS COUNTER:");
     Rec2CustomGfx_SetText(pFrontend, kItem_note, "OPTIONAL CUSTOM GRAPHICS SETTINGS THAT ARE NOT");
     Rec2CustomGfx_SetText(pFrontend, kItem_note2, "AVAILABLE IN THE ORIGINAL GAME.");
-    Rec2CustomGfx_SetText(pFrontend, kItem_note3, "ANTI-ALIASING NEEDS A RESTART OF THE GAME");
+    Rec2CustomGfx_SetText(pFrontend, kItem_note3, "ANTI-ALIASING + MIPMAP NEED A GAME RESTART");
     Rec2CustomGfx_SetText(pFrontend, kItem_note4, "FOG ON/OFF APPLIES FROM THE NEXT RACE");
     Rec2CustomGfx_SetText(pFrontend, kItem_note5, "SKY FOG NEEDS SKY TEXTURE AND ACTIVE FOG");
     Rec2CustomGfx_SetText(pFrontend, kItem_fog_first, "ON");
@@ -524,8 +532,10 @@ static void Rec2CustomGfx_Fill(tFrontend_spec* pFrontend) {
             gStep_sliders[kSlider_msaa].index = i;
         }
     }
-    gStep_sliders[kSlider_yon].index = Rec2CustomGfx_Nearest(kYon_values, 5, gRec2_gfx.yon_scale);
-    gStep_sliders[kSlider_fogdist].index = Rec2CustomGfx_Nearest(kFogDist_values, 6, gRec2_gfx.fog_distance);
+    /* mipmaps without anisotropic filtering is not a step of the slider: shown as ON + 2X */
+    gStep_sliders[kSlider_mip].index = !gRec2_gfx.mipmap ? 0 : gRec2_gfx.aniso < 3 ? 1 : gRec2_gfx.aniso < 6 ? 2 : 3;
+    gStep_sliders[kSlider_yon].index = Rec2CustomGfx_Nearest(kYon_values, 7, gRec2_gfx.yon_scale);
+    gStep_sliders[kSlider_fogdist].index = Rec2CustomGfx_Nearest(kFogDist_values, 7, gRec2_gfx.fog_distance);
     gStep_sliders[kSlider_skylevel].index = gRec2_gfx.sky_level;
     for (i = 0; i < kSlider_count; i++) {
         tFrontend_slider* slider = &gStep_sliders[i].slider;
@@ -575,6 +585,8 @@ static int C2_HOOK_FASTCALL Rec2CustomGfx_Outfunc(tFrontend_spec* pFrontend) {
     Rec2CustomGfx_ShowPanel(0);
     gCurrent_frontend_scrollbars = NULL;
     gRec2_gfx.msaa = kMsaa_values[gStep_sliders[kSlider_msaa].index];
+    gRec2_gfx.mipmap = gStep_sliders[kSlider_mip].index != 0;
+    gRec2_gfx.aniso = kAniso_values[gStep_sliders[kSlider_mip].index];
     gRec2_gfx.yon_scale = kYon_values[gStep_sliders[kSlider_yon].index];
     gRec2_gfx.fog_distance = kFogDist_values[gStep_sliders[kSlider_fogdist].index];
     gRec2_gfx.sky_level = gStep_sliders[kSlider_skylevel].index;
