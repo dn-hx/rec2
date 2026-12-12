@@ -49,6 +49,9 @@
 #include "61-pedestrn.h"
 #include "62-graphics3.h"
 #include "63-loading3.h"
+#ifndef REC2_MATCHING
+#include "rec2-gfx.h"
+#endif
 #include "66-tintedpoly.h"
 #include "67-lighting.h"
 #include "72-interface.h"
@@ -1240,6 +1243,9 @@ static void DoGame(void) {
     FogificateMaterials(1);
     EnableAutoFogification();
     RecordAPOAndCredits();
+#ifndef REC2_MATCHING
+    Rec2GfxPrewarmTextures(); /* native GL driver: upload the race textures behind the loading screen */
+#endif
     race_result = DoRace();
     DisableAutoFogification();
     DisposeRace();

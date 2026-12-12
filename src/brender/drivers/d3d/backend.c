@@ -14,6 +14,12 @@
 #include <d3d.h>
 #include <ddraw.h>
 #endif
+#if !defined(_WIN32) && !defined(REC2_MATCHING)
+#include "plib.h" /* PrimitiveLibraryD3D: texture prewarm */
+#include <SDL3/SDL.h>
+extern void (*gRec2_prewarm_hook)(void); /* rec2-gfx.c */
+void Rec2PrewarmTextures(void);
+#endif
 
 typedef HRESULT WINAPI tDirectDrawCreate(GUID FAR *lpGUID, LPDIRECTDRAW FAR *lplpDD, IUnknown FAR *pUnkOuter );
 typedef HRESULT WINAPI tDirectDrawEnumerateA(LPDDENUMCALLBACKA lpCallback, LPVOID lpContext);
@@ -1435,6 +1441,9 @@ int C2_HOOK_CDECL InitD3D(void) {
     D3DMATERIAL black_material;
     DDBLTFX blt_fx;
 
+#if !defined(_WIN32) && !defined(REC2_MATCHING)
+    gRec2_prewarm_hook = Rec2PrewarmTextures;
+#endif
     g640x480x16_display_mode_flags = 0;
 
     gCount_display_modes = 0;
@@ -2319,6 +2328,49 @@ int C2_HOOK_CDECL d3d_update_texture(int index, render_buffer_d3d* buffer, int a
     gBuffered_textures[index].field_0x24 = gFlip_count;
     return 0;
 }
+
+#if !defined(_WIN32) && !defined(REC2_MATCHING)
+extern int d3dgl_warm_texture(DWORD handle); /* d3dgl.c: uploads the texture behind handle now, 1 = it was uploaded */
+extern br_buffer_stored_dispatch bufferStoredD3DDispatch;
+
+/* Loads every stored texture buffer once and has the OpenGL driver upload it, so the race does not upload textures
+ * when they first come into view (each GL upload costs about 2 ms on the Switch). The GL side keeps textures by
+ * content, so the later loads of the game find them there. The slots used here are marked old again, so the
+ * prewarm never runs out of slots and never displaces anything the frame needs. REC2_PREWARM=0 turns it off. */
+void Rec2PrewarmTextures(void) {
+    object_list* hl = (object_list*)PrimitiveLibraryD3D.object_list;
+    object_list_entry* he;
+    const char* env = getenv("REC2_PREWARM");
+    Uint64 t0 = SDL_GetPerformanceCounter();
+    int seen = 0;
+    int loaded = 0;
+    int uploaded = 0;
+
+    if (hl == NULL || (env != NULL && atoi(env) == 0)) {
+        return;
+    }
+    for (he = (object_list_entry*)hl->l.head; he != NULL; he = (object_list_entry*)he->n.next) {
+        br_buffer_stored_d3d* sb = (br_buffer_stored_d3d*)he->h;
+        int slot;
+
+        if (sb == NULL || sb->dispatch != &bufferStoredD3DDispatch || sb->buffer.field_0x68 == NULL) {
+            continue;
+        }
+        seen++;
+        if (d3d_load(&sb->buffer, -1) != 0) {
+            continue;
+        }
+        loaded++;
+        uploaded += d3dgl_warm_texture(gDWORD_1001bbb0);
+        slot = sb->buffer.field_0x4c;
+        if (slot >= 0 && slot < gSize_texture_cache) {
+            gBuffered_textures[slot].field_0x24 = gFlip_count - 1;
+        }
+    }
+    fprintf(stderr, "PREWARM %d texture buffers, %d loaded, %d uploaded, %.0f ms\n", seen, loaded, uploaded,
+        (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency());
+}
+#endif
 
 // FUNCTION: D3D 0x10003bd0
 int C2_HOOK_CDECL d3d_load(render_buffer_d3d* buffer, int arg2) {

@@ -17,6 +17,16 @@
 
 tRec2_gfx gRec2_gfx = { -1, 1.0f, 0, 0, 1.0f, 0, 0, 3 };
 int gRec2_filter;
+void (*gRec2_prewarm_hook)(void);
+
+/* Called at the end of the race loading, while the loading screen is still shown: the OpenGL driver uploads all
+ * textures of the race now instead of on first sight. On the Switch each upload costs about 2 ms, so the textures
+ * that came into view while the start camera swings down made 70-120 ms frames. */
+void C2_HOOK_FASTCALL Rec2GfxPrewarmTextures(void) {
+    if (gRec2_prewarm_hook != NULL) {
+        gRec2_prewarm_hook();
+    }
+}
 
 /* read by the OpenGL driver: multisampling only while a race runs */
 int Rec2GfxRacing(void) {
@@ -273,7 +283,7 @@ void C2_HOOK_FASTCALL Rec2SkyFogOff(void) {
 extern int gRec2_cnt[8];
 /* filled by the OpenGL driver (d3dgl.c) where it is used; stay 0 elsewhere */
 int gRec2_gl_cnt[12];
-unsigned long long gRec2_gl_t[10];
+unsigned long long gRec2_gl_t[11];
 unsigned long long gRec2_gl_tick_hz;
 static int gPerf_enabled = -1;
 
@@ -486,9 +496,9 @@ void C2_HOOK_FASTCALL Rec2PerfFrame(void) {
         if (gRec2_gl_tick_hz != 0) {
             float k = 1000.0f / (float)gRec2_gl_tick_hz / n;
 
-            fprintf(gPerf_file, "  gl ms per frame: dip=%.2f vtx=%.2f bind=%.2f state=%.2f draw=%.2f shadowup=%.2f readback=%.2f hash=%.2f texup=%.2f flip=%.2f\n",
+            fprintf(gPerf_file, "  gl ms per frame: dip=%.2f vtx=%.2f bind=%.2f state=%.2f draw=%.2f shadowup=%.2f readback=%.2f hash=%.2f texup=%.2f flip=%.2f texgl=%.2f\n",
                 gRec2_gl_t[0] * k, gRec2_gl_t[1] * k, gRec2_gl_t[2] * k, gRec2_gl_t[3] * k, gRec2_gl_t[4] * k,
-                gRec2_gl_t[5] * k, gRec2_gl_t[6] * k, gRec2_gl_t[7] * k, gRec2_gl_t[8] * k, gRec2_gl_t[9] * k);
+                gRec2_gl_t[5] * k, gRec2_gl_t[6] * k, gRec2_gl_t[7] * k, gRec2_gl_t[8] * k, gRec2_gl_t[9] * k, gRec2_gl_t[10] * k);
         }
         memset(gRec2_gl_t, 0, sizeof(gRec2_gl_t));
         memset(gRec2_cnt, 0, sizeof(gRec2_cnt));

@@ -34,7 +34,7 @@
  */
 extern int gRec2_gl_cnt[12];                /* defined in rec2-gfx.c */
 extern int Rec2GfxRacing(void);             /* rec2-gfx.c: a race is running (multisampling allowed) */
-extern unsigned long long gRec2_gl_t[10];
+extern unsigned long long gRec2_gl_t[11];
 extern unsigned long long gRec2_gl_tick_hz;
 #define PERF_T() SDL_GetPerformanceCounter()
 #define PERF_ADD(pIndex, pStart) (gRec2_gl_t[pIndex] += PERF_T() - (pStart))
@@ -1268,59 +1268,152 @@ static void texpool_free(int pool, int layer) {
     }
 }
 
-/* Uploads RGBA8 pixels into a pool layer, with the smaller mip levels made on the CPU (2x2 box filter) */
+/* Uploads RGBA8 pixels into a pool layer, with the smaller mip levels made on the CPU (2x2 box filter). Two scratch
+ * buffers are reused for all levels; the common case (both sides > 1) runs without per-texel branches. */
 static void texpool_upload(int pool, int layer, uint8_t* rgba, DWORD width, DWORD height) {
     int level;
+    int levels = texpool[pool].levels;
     DWORD w = width;
     DWORD h = height;
     uint8_t* cur = rgba;
-    uint8_t* next = NULL;
+    uint8_t* scratch[2] = { NULL, NULL };
+    size_t half;
 
     bind_array(texpool[pool].tex);
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, (GLsizei)w, (GLsizei)h, 1, GL_RGBA, GL_UNSIGNED_BYTE, cur);
-    for (level = 1; level < texpool[pool].levels; level++) {
+    {
+        Uint64 tg = PERF_T(); /* TEST-AID: time of the GL upload calls alone (texgl) */
+
+        p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, (GLsizei)w, (GLsizei)h, 1, GL_RGBA, GL_UNSIGNED_BYTE, cur);
+        PERF_ADD(10, tg);
+    }
+    if (levels <= 1) {
+        return;
+    }
+    half = (size_t)(w > 1 ? w / 2 : 1) * (h > 1 ? h / 2 : 1) * 4;
+    scratch[0] = malloc(half);
+    scratch[1] = malloc(half);
+    if (scratch[0] == NULL || scratch[1] == NULL) {
+        free(scratch[0]);
+        free(scratch[1]);
+        return;
+    }
+    for (level = 1; level < levels; level++) {
         DWORD nw = w > 1 ? w / 2 : 1;
         DWORD nh = h > 1 ? h / 2 : 1;
+        uint8_t* next = scratch[level & 1];
         DWORD x;
         DWORD y;
         int c;
 
-        next = malloc((size_t)nw * nh * 4);
-        if (next == NULL) {
-            break;
-        }
-        for (y = 0; y < nh; y++) {
-            for (x = 0; x < nw; x++) {
-                DWORD x0 = w > 1 ? 2 * x : 0;
-                DWORD y0 = h > 1 ? 2 * y : 0;
-                DWORD x1 = w > 1 ? x0 + 1 : x0;
-                DWORD y1 = h > 1 ? y0 + 1 : y0;
+        if (w > 1 && h > 1) {
+            for (y = 0; y < nh; y++) {
+                const uint8_t* r0 = cur + (size_t)(2 * y) * w * 4;
+                const uint8_t* r1 = r0 + (size_t)w * 4;
+                uint8_t* d = next + (size_t)y * nw * 4;
 
-                for (c = 0; c < 4; c++) {
-                    next[4 * (y * nw + x) + c] = (uint8_t)((cur[4 * (y0 * w + x0) + c] + cur[4 * (y0 * w + x1) + c] + cur[4 * (y1 * w + x0) + c] + cur[4 * (y1 * w + x1) + c] + 2) / 4);
+                for (x = 0; x < nw; x++) {
+                    for (c = 0; c < 4; c++) {
+                        d[c] = (uint8_t)((r0[c] + r0[4 + c] + r1[c] + r1[4 + c] + 2) >> 2);
+                    }
+                    r0 += 8;
+                    r1 += 8;
+                    d += 4;
+                }
+            }
+        } else {
+            for (y = 0; y < nh; y++) {
+                for (x = 0; x < nw; x++) {
+                    DWORD x0 = w > 1 ? 2 * x : 0;
+                    DWORD y0 = h > 1 ? 2 * y : 0;
+                    DWORD x1 = w > 1 ? x0 + 1 : x0;
+                    DWORD y1 = h > 1 ? y0 + 1 : y0;
+
+                    for (c = 0; c < 4; c++) {
+                        next[4 * (y * nw + x) + c] = (uint8_t)((cur[4 * (y0 * w + x0) + c] + cur[4 * (y0 * w + x1) + c] + cur[4 * (y1 * w + x0) + c] + cur[4 * (y1 * w + x1) + c] + 2) / 4);
+                    }
                 }
             }
         }
-        p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, (GLsizei)nw, (GLsizei)nh, 1, GL_RGBA, GL_UNSIGNED_BYTE, next);
-        if (cur != rgba) {
-            free(cur);
+        {
+            Uint64 tg = PERF_T(); /* TEST-AID: texgl */
+
+            p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, (GLsizei)nw, (GLsizei)nh, 1, GL_RGBA, GL_UNSIGNED_BYTE, next);
+            PERF_ADD(10, tg);
         }
         cur = next;
         w = nw;
         h = nh;
     }
-    if (cur != rgba) {
-        free(cur);
+    free(scratch[0]);
+    free(scratch[1]);
+}
+
+/* 16-bit texel -> RGBA8 tables, one per pixel format + colour key (a race uses only a few); built on first use and
+ * kept, so converting a texture is one table lookup per texel. */
+#define TEXLUT_MAX 8
+typedef struct {
+    DDPIXELFORMAT pf;
+    int has_key;
+    DWORD key_lo;
+    DWORD key_hi;
+    uint8_t* rgba; /* 65536 * 4 bytes */
+} tTexLut;
+static tTexLut texlut[TEXLUT_MAX];
+static int texlut_next;
+
+static const uint8_t* texlut_get(const d3dgl_object* tex) {
+    int i;
+    int rs, rb, gs, gb, bs, bb, as, ab;
+    DWORD p;
+    tTexLut* l;
+    DWORD key_lo = tex->has_key ? tex->key.dwColorSpaceLowValue : 0;
+    DWORD key_hi = tex->has_key ? tex->key.dwColorSpaceHighValue : 0;
+
+    for (i = 0; i < TEXLUT_MAX; i++) {
+        l = &texlut[i];
+        if (l->rgba != NULL && l->pf.dwRBitMask == tex->pf.dwRBitMask && l->pf.dwGBitMask == tex->pf.dwGBitMask && l->pf.dwBBitMask == tex->pf.dwBBitMask
+            && l->pf.dwRGBAlphaBitMask == tex->pf.dwRGBAlphaBitMask && l->has_key == tex->has_key && l->key_lo == key_lo && l->key_hi == key_hi) {
+            return l->rgba;
+        }
     }
+    l = &texlut[texlut_next];
+    texlut_next = (texlut_next + 1) % TEXLUT_MAX;
+    if (l->rgba == NULL) {
+        l->rgba = malloc(65536u * 4u);
+        if (l->rgba == NULL) {
+            return NULL;
+        }
+    }
+    l->pf = tex->pf;
+    l->has_key = tex->has_key;
+    l->key_lo = key_lo;
+    l->key_hi = key_hi;
+    mask_info(tex->pf.dwRBitMask, &rs, &rb);
+    mask_info(tex->pf.dwGBitMask, &gs, &gb);
+    mask_info(tex->pf.dwBBitMask, &bs, &bb);
+    mask_info(tex->pf.dwRGBAlphaBitMask, &as, &ab);
+    for (p = 0; p < 65536u; p++) {
+        uint8_t* dst = l->rgba + 4 * p;
+
+        dst[0] = expand_channel((p & tex->pf.dwRBitMask) >> rs, rb);
+        dst[1] = expand_channel((p & tex->pf.dwGBitMask) >> gs, gb);
+        dst[2] = expand_channel((p & tex->pf.dwBBitMask) >> bs, bb);
+        dst[3] = expand_channel((p & tex->pf.dwRGBAlphaBitMask) >> as, ab);
+        if (tex->has_key && p >= key_lo && p <= key_hi) {
+            dst[3] = 0;
+        }
+    }
+    return l->rgba;
 }
 
 static void upload_texture(d3dgl_object* tex, int pool, int layer) {
-    int rs, rb, gs, gb, bs, bb, as, ab;
     DWORD x;
     DWORD y;
     uint8_t* rgba;
     const uint16_t* src;
+    const uint8_t* lut;
+    int any_clear = 0;
 
     if (tex->pixels == NULL || tex->width == 0 || tex->height == 0) {
         return;
@@ -1329,26 +1422,27 @@ static void upload_texture(d3dgl_object* tex, int pool, int layer) {
     if (rgba == NULL) {
         return;
     }
-    mask_info(tex->pf.dwRBitMask, &rs, &rb);
-    mask_info(tex->pf.dwGBitMask, &gs, &gb);
-    mask_info(tex->pf.dwBBitMask, &bs, &bb);
-    mask_info(tex->pf.dwRGBAlphaBitMask, &as, &ab);
+    lut = texlut_get(tex);
+    if (lut == NULL) {
+        free(rgba);
+        return;
+    }
     for (y = 0; y < tex->height; y++) {
+        uint8_t* dst = rgba + 4 * (size_t)y * tex->width;
+
         src = (const uint16_t*)(tex->pixels + y * tex->pitch);
         for (x = 0; x < tex->width; x++) {
-            DWORD p = src[x];
-            uint8_t* dst = rgba + 4 * ((size_t)y * tex->width + x);
+            const uint8_t* e = lut + 4 * (DWORD)src[x];
 
-            dst[0] = expand_channel((p & tex->pf.dwRBitMask) >> rs, rb);
-            dst[1] = expand_channel((p & tex->pf.dwGBitMask) >> gs, gb);
-            dst[2] = expand_channel((p & tex->pf.dwBBitMask) >> bs, bb);
-            dst[3] = expand_channel((p & tex->pf.dwRGBAlphaBitMask) >> as, ab);
-            if (tex->has_key && p >= tex->key.dwColorSpaceLowValue && p <= tex->key.dwColorSpaceHighValue) {
-                dst[3] = 0;
-            }
+            dst[0] = e[0];
+            dst[1] = e[1];
+            dst[2] = e[2];
+            dst[3] = e[3];
+            any_clear |= e[3] == 0;
+            dst += 4;
         }
     }
-    if (G.mipmap) {
+    if (G.mipmap && any_clear) {
         /* The smaller mip levels average transparent texels in: give them the colour of their visible neighbours, so the
          * key colour does not bleed into the edges of fences, trees and windows. */
         for (y = 0; y < tex->height; y++) {
@@ -2770,6 +2864,24 @@ static void resolve_texture(void) {
         G.cur_layer = (float)G.cur_entry->layer;
         G.cur_keyed = texture->has_key ? 1.0f : 0.0f;
     }
+}
+
+/* Used by the texture prewarm at the start of a race (backend.c): makes sure the texture behind handle is in the
+ * texture cache, uploading it now if needed. Returns 1 when it had to be uploaded. */
+int d3dgl_warm_texture(DWORD handle) {
+    d3dgl_object* texture = (handle != 0 && handle <= (DWORD)G.count_handles) ? G.handles[handle] : NULL;
+    int before = gRec2_gl_cnt[5];
+
+    if (texture == NULL || texture->kind != KIND_SURFACE || texture->pixels == NULL) {
+        return 0;
+    }
+    if (texture->gl_dirty || !texture->hash_valid) {
+        texture->content_hash = texture_content_hash(texture);
+        texture->hash_valid = 1;
+        texture->gl_dirty = 0;
+    }
+    texcache_get(texture);
+    return gRec2_gl_cnt[5] != before;
 }
 
 /* Sends the open batch of draws (one state, consecutive draws) to the GPU as one draw. Every driver entry point except
