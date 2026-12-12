@@ -33,6 +33,7 @@
  * 4 buffer upload + draw, 5 back buffer upload, 6 back buffer read-back, 7 texture hash, 8 texture upload, 9 Flip.
  */
 extern int gRec2_gl_cnt[12];                /* defined in rec2-gfx.c */
+extern int Rec2GfxRacing(void);             /* rec2-gfx.c: a race is running (multisampling allowed) */
 extern unsigned long long gRec2_gl_t[10];
 extern unsigned long long gRec2_gl_tick_hz;
 #define PERF_T() SDL_GetPerformanceCounter()
@@ -987,7 +988,11 @@ static void sync_single(void) {
 }
 
 static void bind_draw_target(void) {
-    if (G.msaa_fbo == 0) {
+    if (G.msaa_fbo == 0 || !Rec2GfxRacing()) {
+        /* Multisampling only in races. The menus mix 2D pictures with small 3D draws (car preview) several times a
+         * frame; each mix copies the picture into the multisampled buffer and resolves it back, and on the Switch
+         * that round trip softens the whole menu. */
+        sync_single();
         p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
         return;
     }
@@ -1114,7 +1119,14 @@ static void overlay_composite(void) {
     if (!any) {
         return;
     }
-    bind_draw_target();
+    /* 2D pixels go where the newest picture is. When that is the single-sample picture (menus), do not copy it into
+     * the multisampled buffer just for them: on the Switch that copy and the resolve back soften the whole picture
+     * (menus turned blurry as soon as the cursor moved with MSAA on) */
+    if (G.msaa_fbo != 0 && G.in_msaa) {
+        bind_draw_target();
+    } else {
+        p_glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
+    }
     p_glDisable(GL_SCISSOR_TEST);
     p_glViewport(0, 0, D3DGL_WIDTH, D3DGL_HEIGHT);
     p_glUseProgram(G.overlay_prog);

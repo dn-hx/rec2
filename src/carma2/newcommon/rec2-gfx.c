@@ -17,6 +17,11 @@
 
 tRec2_gfx gRec2_gfx = { -1, 1.0f, 0, 0, 1.0f, 0, 0, 3 };
 int gRec2_filter;
+
+/* read by the OpenGL driver: multisampling only while a race runs */
+int Rec2GfxRacing(void) {
+    return gProgram_state.racing;
+}
 int gRec2_hud_overlay_window;
 float gRec2_distance_fog[10];
 
