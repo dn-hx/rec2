@@ -1478,9 +1478,9 @@ void C2_HOOK_FASTCALL GeneralisedPositionExternalCamera(tCar_spec* pCar, br_matr
             BrVector3Normalise(&vn, &a);
             if (gAction_replay_camera_mode != kActionReplayCameraMode_Standard || manual_swing
                     || BrVector3Dot((br_vector3*)pMat->m[2], &vn) < BrVector3Dot((br_vector3*)pMat->m[2], &gView_direction)) {
-                BrVector3Copy(&vn, &gView_direction);
-            } else {
                 BrVector3Copy(&gView_direction, &vn);
+            } else {
+                BrVector3Copy(&vn, &gView_direction);
             }
             BrVector3Scale(&vn, &vn, -d);
             BrVector3Accumulate(&a, &vn);
