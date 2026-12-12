@@ -34,6 +34,7 @@
 #define Rec2PerfEnd(pSection) ((void)0)
 #define Rec2PerfFrame() ((void)0)
 #define Rec2PerfMark(pLine) ((void)0)
+#define Rec2LoadMark(pName) ((void)0) /* TEST-AID */
 #define Rec2AutodriveApply() ((void)0)
 #define Rec2SkyHorizonColour(pSky) 0u
 #define Rec2GfxEffectColour(pEffect) 0u
@@ -91,6 +92,7 @@ extern void C2_HOOK_FASTCALL Rec2PerfEnd(int pSection);
 extern void C2_HOOK_FASTCALL Rec2PerfFrame(void);
 /* TEST-AID: time stamp at a source line of the main loop; a frame over 60 ms logs the stretches between the marks (LONGFRAME) */
 extern void C2_HOOK_FASTCALL Rec2PerfMark(int pLine);
+extern void C2_HOOK_FASTCALL Rec2LoadMark(const char* pName); /* TEST-AID: LOADMARK lines, time of the race loading steps */
 /* TEST-AID: mark id offsets for marks outside 21-mainloop.c (Rec2PerfMark(kRec2PerfMark_car + __LINE__)) */
 enum { kRec2PerfMark_car = 100000, kRec2PerfMark_gfx = 300000, kRec2PerfMark_ctl = 400000, kRec2PerfMark_phil = 600000 };
 /* TEST-AID: REC2_PERF is set */

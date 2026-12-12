@@ -398,6 +398,20 @@ int C2_HOOK_FASTCALL Rec2PerfEnabled(void) {
     return Rec2PerfOn();
 }
 
+/* TEST-AID: LOADMARK <step>: ms since "DoGame entered" and since the previous mark (stderr). */
+void C2_HOOK_FASTCALL Rec2LoadMark(const char* pName) {
+    static unsigned int first_us;
+    static unsigned int last_us;
+    unsigned int now = (unsigned int)PDGetMicroseconds();
+
+    if (strcmp(pName, "DoGame entered") == 0) {
+        first_us = now;
+        last_us = now;
+    }
+    fprintf(stderr, "LOADMARK %-34s %7.0f ms  (+%.0f ms)\n", pName, (double)(now - first_us) / 1000.0, (double)(now - last_us) / 1000.0);
+    last_us = now;
+}
+
 void C2_HOOK_FASTCALL Rec2PerfMark(int pLine) {
     unsigned int now;
     int i;

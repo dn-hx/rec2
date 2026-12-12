@@ -258,6 +258,7 @@ extern void C2_HOOK_FASTCALL PrintMemoryDump(int pFlags, const char* pTitle);
 void C2_HOOK_FASTCALL InitRace(void) {
     int i;
 
+    Rec2LoadMark("InitRace start");
     gMap_view = 1;
     InitFogificateMaterials();
     InitSmashTargets();
@@ -315,14 +316,17 @@ void C2_HOOK_FASTCALL InitRace(void) {
     gAuto_repair = 0;
     SetIntegerMapRenders();
     AdjustRenderScreenSize();
+    Rec2LoadMark("InitRace: fonts etc. done");
     PrintMemoryDump(0, "DIRECTLY BEFORE LOADING IN TRACK");
     LoadTrack(gProgram_state.track_file_name, &gProgram_state.track_spec, &gCurrent_race);
     if (gYon_multiplier != 1.0f) {
         AdjustRenderScreenSize();
     }
     PrintMemoryDump(0, "DIRECTLY AFTER LOADING IN TRACK");
+    Rec2LoadMark("LoadTrack done");
     ResetCrushSystems();
     LoadAIWorldForRace(&gCurrent_race);
+    Rec2LoadMark("LoadAIWorldForRace done");
 
     for (i = 0; i < (int)REC2_ASIZE(gRace_head_ups); i++) {
         gRace_head_ups[i] = NewTextHeadupSlot(16 + i, 0, 0, -1, "");
@@ -372,7 +376,9 @@ void C2_HOOK_FASTCALL InitRace(void) {
         ToggleDepthCueingQuietly();
     }
     PrintMemoryDump(0, "AFTER LOADING IN AI STUFF");
+    Rec2LoadMark("InitRace: depth/sky done");
     SaveShadeTables();
+    Rec2LoadMark("SaveShadeTables done");
     gCountdown = 7;
     gLap = 1;
     gTimer = 1000 * gCurrent_race.initial_timer[gProgram_state.skill_level];
@@ -414,6 +420,7 @@ void C2_HOOK_FASTCALL InitRace(void) {
     InitRace_SetupFFBValues();
     PossibleLock(1);
     PossibleUnlock(1);
+    Rec2LoadMark("InitRace end");
 }
 
 #ifdef REC2_MATCHING
@@ -1160,6 +1167,7 @@ static void DoGame(void) {
     tRace_result race_result;
     int game_completed;
 
+    Rec2LoadMark("DoGame entered");
     PrintMemoryDump(0, "START OF DoGame()");
     gAbandon_game = 0;
     gDisallow_abandon_race = 0;
@@ -1170,6 +1178,7 @@ static void DoGame(void) {
         gProgram_state.prog_status = eProg_idling;
         return;
     }
+    Rec2LoadMark("loading screen started");
     PrintMemoryDump(0, "BEFORE START RACE SCREEN");
 #ifndef REC2_MATCHING
     {
@@ -1204,6 +1213,7 @@ static void DoGame(void) {
         LoadRaceInfo(gProgram_state.current_race_index, &gCurrent_race);
         FillInRaceInfo(&gCurrent_race);
     }
+    Rec2LoadMark("LoadRaceInfo/FillInRaceInfo done");
     PrintMemoryDump(0, "AFTER START RACE SCREEN");
     if (gNet_mode != eNet_mode_none && (gCurrent_net_game->options.car_choice == 2 || gCurrent_net_game->options.car_choice == 1) && !gNo_races_yet) {
         DisableNetService();
@@ -1218,7 +1228,9 @@ static void DoGame(void) {
         ReenableNetService();
     }
     PrintMemoryDump(0, "AFTER LOADING OPPONENTS IN");
+    Rec2LoadMark("before InitRace");
     InitRace();
+    Rec2LoadMark("InitRace done");
     if (gNet_mode_of_last_game != gNet_mode) {
         gProgram_state.prog_status = eProg_idling;
         return;
@@ -1239,16 +1251,22 @@ static void DoGame(void) {
         dr_dprintf("Returning from DoGame()");
         return;
     }
+    Rec2LoadMark("positions set");
     InitialiseAIWorldForRace(&gCurrent_race);
+    Rec2LoadMark("InitialiseAIWorldForRace done");
     InitialiseCarsEtc(&gCurrent_race);
+    Rec2LoadMark("InitialiseCarsEtc done");
     InitSoundSources();
     InitLastDamageArrayEtc();
+    Rec2LoadMark("sounds etc. done");
     FogificateMaterials(1);
     EnableAutoFogification();
     RecordAPOAndCredits();
+    Rec2LoadMark("FogificateMaterials done");
 #ifndef REC2_MATCHING
     Rec2GfxPrewarmTextures(); /* native GL driver: upload the race textures behind the loading screen */
 #endif
+    Rec2LoadMark("prewarm done, DoRace");
     race_result = DoRace();
     DisableAutoFogification();
     DisposeRace();
