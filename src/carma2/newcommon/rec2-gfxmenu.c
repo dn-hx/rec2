@@ -169,9 +169,11 @@ static void WriteSlider(FILE* f, int pY, int pGroup) {
     WriteItem(f, "XXX", SLIDER_X, pY, 8, 16, 0, 1, 15, 0, 0, 0, 0);
     WriteItem(f, "XXX", SLIDER_X + 8, pY, SLIDER_WIDTH, 16, 0, 1, 16, 0, 0, 0, 0);
     WriteItem(f, "XXX", SLIDER_X + 8 + SLIDER_WIDTH, pY, 8, 16, 0, 1, 17, 0, 0, 0, 0);
-    WriteItem(f, "XXX", SLIDER_X, pY, 8, 16, 0, 1, 11, 1, pGroup, 1, 1);
-    WriteItem(f, "XXX", SLIDER_X + 8, pY, 4, 16, 0, 1, 14, 1, pGroup, 1, 1);
-    WriteItem(f, "XXX", SLIDER_X + 12, pY, 8, 16, 0, 1, 12, 1, pGroup, 1, 1);
+    /* the last field (glowDisabled) is really a glow group: every item sharing the selected item's non-zero value
+     * throbs with it, so each slider needs its own value or selecting one makes all of them blink */
+    WriteItem(f, "XXX", SLIDER_X, pY, 8, 16, 0, 1, 11, 1, pGroup, 1, pGroup);
+    WriteItem(f, "XXX", SLIDER_X + 8, pY, 4, 16, 0, 1, 14, 1, pGroup, 1, pGroup);
+    WriteItem(f, "XXX", SLIDER_X + 12, pY, 8, 16, 0, 1, 12, 1, pGroup, 1, pGroup);
     WriteElement(f, "X", SLIDER_X + SLIDER_WIDTH + 28, pY, 64, 16, 0, 0, 0, 0);
 }
 
