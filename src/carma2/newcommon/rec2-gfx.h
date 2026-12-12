@@ -60,6 +60,7 @@ typedef struct {
 extern tRec2_gfx gRec2_gfx;
 extern int gRec2_filter;             /* read by the OpenGL driver every frame */
 extern void (*gRec2_prewarm_hook)(void); /* set by the OpenGL driver: uploads all stored textures once */
+extern void (*gRec2_prewarm_report_hook)(void); /* TEST-AID: logs which prewarmed textures the race used */
 extern float gRec2_distance_fog[10]; /* read by the OpenGL driver: [2..4] colour, [6] sky fade on, [7] horizon row, [8] ramp */
 
 extern void C2_HOOK_FASTCALL Rec2GfxInit(void);

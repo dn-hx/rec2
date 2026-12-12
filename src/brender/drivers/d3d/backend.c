@@ -18,6 +18,12 @@
 #include "plib.h" /* PrimitiveLibraryD3D: texture prewarm */
 #include <SDL3/SDL.h>
 extern void (*gRec2_prewarm_hook)(void); /* rec2-gfx.c */
+extern void (*gRec2_prewarm_report_hook)(void); /* rec2-gfx.c, TEST-AID */
+extern void d3dgl_warm_begin(void);
+extern void d3dgl_warm_end(void);
+extern void d3dgl_warm_report(void);
+extern void d3dgl_warm_note_update(void);
+extern int gRec2_load_kind;
 void Rec2PrewarmTextures(void);
 #endif
 
@@ -1443,6 +1449,7 @@ int C2_HOOK_CDECL InitD3D(void) {
 
 #if !defined(_WIN32) && !defined(REC2_MATCHING)
     gRec2_prewarm_hook = Rec2PrewarmTextures;
+    gRec2_prewarm_report_hook = d3dgl_warm_report;
 #endif
     g640x480x16_display_mode_flags = 0;
 
@@ -2346,6 +2353,7 @@ void Rec2PrewarmTextures(void) {
     int loaded = 0;
     int uploaded = 0;
 
+    d3dgl_warm_begin();
     if (hl == NULL || (env != NULL && atoi(env) == 0)) {
         return;
     }
@@ -2367,6 +2375,7 @@ void Rec2PrewarmTextures(void) {
             gBuffered_textures[slot].field_0x24 = gFlip_count - 1;
         }
     }
+    d3dgl_warm_end();
     fprintf(stderr, "PREWARM %d texture buffers, %d loaded, %d uploaded, %.0f ms\n", seen, loaded, uploaded,
         (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency());
 }
@@ -2405,6 +2414,12 @@ int C2_HOOK_CDECL d3d_load(render_buffer_d3d* buffer, int arg2) {
     }
 
     if (buffer->field_0x4c != -1 && gBuffered_textures[buffer->field_0x4c].field_0x20 == buffer->uid) {
+#if !defined(_WIN32) && !defined(REC2_MATCHING)
+        gRec2_load_kind = (buffer->field_0x58 == 1) ? 1 : 0; /* TEST-AID PREWARMUSE */
+        if (buffer->field_0x58 == 1) {
+            d3dgl_warm_note_update();
+        }
+#endif
         if (buffer->field_0x58 == 1 && d3d_update_texture(buffer->field_0x4c, buffer, arg2) != 0) {
                 d3d_debug_printf("Call to d3d_load to update texture %d failed", buffer->field_0x4c);
                 return 1;
@@ -2532,6 +2547,9 @@ int C2_HOOK_CDECL d3d_load(render_buffer_d3d* buffer, int arg2) {
             buffer->width_p, buffer->height, tex_w, tex_h);
         return 1;
     }
+#if !defined(_WIN32) && !defined(REC2_MATCHING)
+    gRec2_load_kind = 2; /* TEST-AID PREWARMUSE */
+#endif
     if (d3d_update_texture(slot_index, buffer, arg2) != 0) {
         d3d_debug_printf("Call to d3d_load to load texture %d failed", slot_index);
         return 1;

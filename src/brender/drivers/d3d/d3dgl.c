@@ -86,6 +86,7 @@ struct d3dgl_object {
     uint64_t content_hash; /* hash of pixels + format + colour key, valid when hash_valid and !gl_dirty */
     int hash_valid;
     int cache_hint;
+    int dyn; /* TEST-AID: last content change came through d3d_load's update path (buffer flagged updated) */
     GLint gl_mag; /* last filters set on gl_tex (0 = not set yet) */
     GLint gl_min;
     DWORD handle;
@@ -1180,6 +1181,15 @@ typedef struct {
 #define TEXPOOL_MAX 512
 static tTexPool texpool[TEXPOOL_MAX];
 static int texpool_count;
+/* TEST-AID (PREWARMUSE): where the prewarm time goes, and how the in-race uploads relate to the game's update flag */
+int gRec2_load_kind; /* set by backend.c around d3d_update_texture: 1 = update of a loaded buffer, 2 = new load */
+static int warm_active;
+static Uint64 warm_up_total; /* texpool_upload total ticks while prewarming (GL calls + CPU mips) */
+static int warm_upd_calls;   /* d3d_load update-path calls after the prewarm */
+static int warm_load_changes; /* tex_Load calls that really changed the pixels after the prewarm */
+static int warm_load_changes_upd; /* ... of which in the update path */
+static int warm_miss_dyn;    /* in-race uploads of textures whose last change came through the update path */
+static int warm_done;
 static GLuint texpool_bound; /* array texture bound to unit 0 (0 = unknown) */
 
 static void bind_array(GLuint tex) {
@@ -1268,9 +1278,133 @@ static void texpool_free(int pool, int layer) {
     }
 }
 
+/* Staged upload (texture prewarm): every glTexSubImage3D costs 0.3-0.4 ms on the Switch whatever its size, so the
+ * prewarm (about 840 textures x 7 levels) spent 2 s in GL calls. While warm_active, texpool_put_level copies the texels
+ * of every level into a per-pool staging array (layer-major, so neighbouring layers are neighbours in memory) and
+ * texpool_stage_flush (d3dgl_warm_end) sends each run of consecutive staged layers as ONE call per level. */
+#define STAGE_LEVELS 12
+typedef struct {
+    uint8_t* buf[STAGE_LEVELS]; /* level l: layer * (w>>l) * (h>>l) * 4 bytes, grown to the highest staged layer */
+    unsigned char* touched;     /* layers written since the last flush */
+    int cap;                    /* layers the buffers hold */
+} tTexStage;
+static tTexStage texstage[TEXPOOL_MAX];
+static int texstage_pools; /* highest staged pool + 1, for the flush */
+
+static void texpool_put_level(int pool, int layer, int level, DWORD w, DWORD h, const uint8_t* data) {
+    if (warm_active && level < STAGE_LEVELS) {
+        tTexStage* st = &texstage[pool];
+        size_t bytes = (size_t)w * h * 4;
+        int l;
+
+        if (layer >= st->cap) {
+            int cap = st->cap == 0 ? 8 : st->cap;
+            unsigned char* touched;
+
+            while (cap <= layer) {
+                cap *= 2;
+            }
+            if (cap > texpool[pool].layers) {
+                cap = texpool[pool].layers;
+            }
+            touched = realloc(st->touched, (size_t)cap);
+            if (touched != NULL) {
+                memset(touched + st->cap, 0, (size_t)(cap - st->cap));
+                st->touched = touched;
+            }
+            for (l = 0; l < texpool[pool].levels && l < STAGE_LEVELS && touched != NULL; l++) {
+                DWORD lw = (DWORD)((texpool[pool].width >> l) > 0 ? (texpool[pool].width >> l) : 1);
+                DWORD lh = (DWORD)((texpool[pool].height >> l) > 0 ? (texpool[pool].height >> l) : 1);
+                uint8_t* nb = realloc(st->buf[l], (size_t)cap * lw * lh * 4);
+
+                if (nb == NULL) {
+                    touched = NULL;
+                } else {
+                    st->buf[l] = nb;
+                }
+            }
+            if (touched == NULL) {
+                goto direct; /* out of memory: upload this level directly instead */
+            }
+            st->cap = cap;
+        }
+        if (st->buf[level] != NULL) {
+            memcpy(st->buf[level] + (size_t)layer * bytes, data, bytes);
+            st->touched[layer] = 1;
+            if (pool + 1 > texstage_pools) {
+                texstage_pools = pool + 1;
+            }
+            return;
+        }
+    }
+direct:
+    bind_array(texpool[pool].tex);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    {
+        Uint64 tg = PERF_T(); /* TEST-AID: time of the GL upload calls alone (texgl) */
+
+        p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, (GLsizei)w, (GLsizei)h, 1, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        PERF_ADD(10, tg);
+    }
+}
+
+/* Sends everything staged since the prewarm began: one glTexSubImage3D per run of consecutive layers and level. */
+static void texpool_stage_flush(void) {
+    int pool;
+    int l;
+    int calls = 0;
+    int layers_sent = 0;
+    Uint64 t0 = SDL_GetPerformanceCounter();
+
+    for (pool = 0; pool < texstage_pools; pool++) {
+        tTexStage* st = &texstage[pool];
+
+        if (st->touched == NULL) {
+            continue;
+        }
+        bind_array(texpool[pool].tex);
+        p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        for (l = 0; l < texpool[pool].levels && l < STAGE_LEVELS; l++) {
+            DWORD lw = (DWORD)((texpool[pool].width >> l) > 0 ? (texpool[pool].width >> l) : 1);
+            DWORD lh = (DWORD)((texpool[pool].height >> l) > 0 ? (texpool[pool].height >> l) : 1);
+            int i = 0;
+
+            while (i < st->cap) {
+                int run;
+
+                if (!st->touched[i]) {
+                    i++;
+                    continue;
+                }
+                run = 1;
+                while (i + run < st->cap && st->touched[i + run]) {
+                    run++;
+                }
+                p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, i, (GLsizei)lw, (GLsizei)lh, run, GL_RGBA, GL_UNSIGNED_BYTE,
+                    st->buf[l] + (size_t)i * lw * lh * 4);
+                calls++;
+                if (l == 0) {
+                    layers_sent += run;
+                }
+                i += run;
+            }
+        }
+        for (l = 0; l < STAGE_LEVELS; l++) {
+            free(st->buf[l]);
+            st->buf[l] = NULL;
+        }
+        free(st->touched);
+        st->touched = NULL;
+        st->cap = 0;
+    }
+    texstage_pools = 0;
+    fprintf(stderr, "PREWARMUSE staged flush: %d layers in %d glTexSubImage3D calls, %.0f ms\n", layers_sent, calls,
+        (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency());
+}
+
 /* Uploads RGBA8 pixels into a pool layer, with the smaller mip levels made on the CPU (2x2 box filter). Two scratch
  * buffers are reused for all levels; the common case (both sides > 1) runs without per-texel branches. */
-static void texpool_upload(int pool, int layer, uint8_t* rgba, DWORD width, DWORD height) {
+static void texpool_upload_inner(int pool, int layer, uint8_t* rgba, DWORD width, DWORD height) {
     int level;
     int levels = texpool[pool].levels;
     DWORD w = width;
@@ -1279,14 +1413,7 @@ static void texpool_upload(int pool, int layer, uint8_t* rgba, DWORD width, DWOR
     uint8_t* scratch[2] = { NULL, NULL };
     size_t half;
 
-    bind_array(texpool[pool].tex);
-    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    {
-        Uint64 tg = PERF_T(); /* TEST-AID: time of the GL upload calls alone (texgl) */
-
-        p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, (GLsizei)w, (GLsizei)h, 1, GL_RGBA, GL_UNSIGNED_BYTE, cur);
-        PERF_ADD(10, tg);
-    }
+    texpool_put_level(pool, layer, 0, w, h, cur);
     if (levels <= 1) {
         return;
     }
@@ -1335,18 +1462,22 @@ static void texpool_upload(int pool, int layer, uint8_t* rgba, DWORD width, DWOR
                 }
             }
         }
-        {
-            Uint64 tg = PERF_T(); /* TEST-AID: texgl */
-
-            p_glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, (GLsizei)nw, (GLsizei)nh, 1, GL_RGBA, GL_UNSIGNED_BYTE, next);
-            PERF_ADD(10, tg);
-        }
+        texpool_put_level(pool, layer, level, nw, nh, next);
         cur = next;
         w = nw;
         h = nh;
     }
     free(scratch[0]);
     free(scratch[1]);
+}
+
+static void texpool_upload(int pool, int layer, uint8_t* rgba, DWORD width, DWORD height) {
+    Uint64 t0 = warm_active ? SDL_GetPerformanceCounter() : 0;
+
+    texpool_upload_inner(pool, layer, rgba, width, height);
+    if (warm_active) {
+        warm_up_total += SDL_GetPerformanceCounter() - t0;
+    }
 }
 
 /* 16-bit texel -> RGBA8 tables, one per pixel format + colour key (a race uses only a few); built on first use and
@@ -2492,6 +2623,8 @@ typedef struct tTexCacheEntry_s {
     unsigned last_use;
     int pool;  /* texture pool and layer holding the pixels */
     int layer;
+    unsigned char warmed; /* TEST-AID: uploaded by the prewarm */
+    unsigned char used;   /* TEST-AID: found by a draw after the prewarm */
 } tTexCacheEntry;
 
 #define TEXCACHE_MAX 2048
@@ -2500,6 +2633,10 @@ static tTexCacheEntry texcache[TEXCACHE_MAX];
 static int texcache_count;
 static unsigned long texcache_pixels;
 static unsigned texcache_clock;
+/* TEST-AID (PREWARMUSE): which prewarmed textures the race really used, and which in-race uploads the prewarm missed */
+static int warm_ev_used;    /* prewarmed entries a draw found */
+static int warm_miss_total; /* in-race uploads */
+static int warm_miss_same_size; /* ... of which a prewarmed entry of that size existed (content changed or evicted) */
 
 static uint64_t hash_mix(uint64_t h, uint64_t v) {
     h = (h ^ v) * 0x9E3779B97F4A7C15ULL;
@@ -2547,6 +2684,10 @@ static tTexCacheEntry* texcache_get(d3dgl_object* t) {
 
         if (e->tex != 0 && e->hash == t->content_hash && e->width == t->width && e->height == t->height) {
             e->last_use = texcache_clock;
+            if (warm_done && !warm_active && e->warmed && !e->used) {
+                e->used = 1;
+                warm_ev_used++;
+            }
             return e;
         }
     }
@@ -2556,6 +2697,10 @@ static tTexCacheEntry* texcache_get(d3dgl_object* t) {
         if (e->tex != 0 && e->hash == t->content_hash && e->width == t->width && e->height == t->height) {
             e->last_use = texcache_clock;
             t->cache_hint = i;
+            if (warm_done && !warm_active && e->warmed && !e->used) {
+                e->used = 1;
+                warm_ev_used++;
+            }
             return e;
         }
     }
@@ -2602,6 +2747,25 @@ static tTexCacheEntry* texcache_get(d3dgl_object* t) {
 
         upload_texture(t, texcache[slot].pool, texcache[slot].layer);
         gRec2_gl_cnt[5]++;
+        texcache[slot].warmed = (unsigned char)(warm_active != 0);
+        texcache[slot].used = 0;
+        if (warm_done && !warm_active) {
+            int k;
+            int same = 0;
+
+            warm_miss_total++;
+            for (k = 0; k < texcache_count; k++) {
+                if (k != slot && texcache[k].tex != 0 && texcache[k].warmed && texcache[k].width == t->width && texcache[k].height == t->height) {
+                    same = 1;
+                    break;
+                }
+            }
+            warm_miss_same_size += same;
+            warm_miss_dyn += t->dyn;
+            if (warm_miss_total <= 400) {
+                fprintf(stderr, "PREWARMUSE miss %dx%d same_size_warmed=%d hash=%08x handle_pixels=%p\n", (int)t->width, (int)t->height, same, (unsigned)(t->content_hash >> 32), (void*)t->pixels);
+            }
+        }
         PERF_ADD(8, t0);
     }
     texcache[slot].hash = t->content_hash;
@@ -2864,6 +3028,58 @@ static void resolve_texture(void) {
         G.cur_layer = (float)G.cur_entry->layer;
         G.cur_keyed = texture->has_key ? 1.0f : 0.0f;
     }
+}
+
+void d3dgl_warm_note_update(void) {
+    if (warm_done && !warm_active) {
+        warm_upd_calls++;
+    }
+}
+
+void d3dgl_warm_begin(void) {
+    warm_up_total = 0;
+    warm_upd_calls = 0;
+    warm_load_changes = 0;
+    warm_load_changes_upd = 0;
+    warm_miss_dyn = 0;
+    warm_active = 1;
+    warm_done = 0;
+    warm_ev_used = 0;
+    warm_miss_total = 0;
+    warm_miss_same_size = 0;
+}
+
+void d3dgl_warm_end(void) {
+    double ms_per_tick = 1000.0 / (double)SDL_GetPerformanceFrequency();
+
+    fprintf(stderr, "PREWARMUSE staging (CPU: conversion copies and mips) %.1f ms\n", (double)warm_up_total * ms_per_tick);
+    texpool_stage_flush();
+    warm_active = 0;
+    warm_done = 1;
+}
+
+/* TEST-AID: called at RACE OVER */
+void d3dgl_warm_report(void) {
+    int i;
+    int warmed = 0;
+    int used = 0;
+    unsigned long warmed_px = 0;
+    unsigned long unused_px = 0;
+
+    for (i = 0; i < texcache_count; i++) {
+        if (texcache[i].tex != 0 && texcache[i].warmed) {
+            warmed++;
+            warmed_px += (unsigned long)texcache[i].width * texcache[i].height;
+            if (texcache[i].used) {
+                used++;
+            } else {
+                unused_px += (unsigned long)texcache[i].width * texcache[i].height;
+            }
+        }
+    }
+    fprintf(stderr, "PREWARMUSE update path: %d d3d_load update calls, %d tex_Load content changes (%d via update path), %d in-race uploads of update-path textures\n", warm_upd_calls, warm_load_changes, warm_load_changes_upd, warm_miss_dyn);
+    fprintf(stderr, "PREWARMUSE warmed %d (still cached), used by a draw %d, never drawn %d (%lu of %lu kpixels); in-race uploads %d, of which %d with a prewarmed entry of the same size\n",
+        warmed, used, warmed - used, unused_px / 1024, warmed_px / 1024, warm_miss_total, warm_miss_same_size);
 }
 
 /* Used by the texture prewarm at the start of a race (backend.c): makes sure the texture behind handle is in the
@@ -3226,6 +3442,11 @@ HRESULT d3dgl_tex_Load(d3dgl_object* texture, LPDIRECT3DTEXTURE2 source) {
         return D3D_OK;
     }
     memcpy(texture->pixels, source->pixels, size);
+    texture->dyn = (gRec2_load_kind == 1);
+    if (warm_done && !warm_active) {
+        warm_load_changes++;
+        warm_load_changes_upd += (gRec2_load_kind == 1);
+    }
     texture->pf = source->pf;
     if (source->has_key) {
         texture->has_key = 1;

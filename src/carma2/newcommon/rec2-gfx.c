@@ -18,6 +18,7 @@
 tRec2_gfx gRec2_gfx = { -1, 1.0f, 0, 0, 1.0f, 0, 0, 3 };
 int gRec2_filter;
 void (*gRec2_prewarm_hook)(void);
+void (*gRec2_prewarm_report_hook)(void); /* TEST-AID: prewarm usage report, set by the OpenGL driver */
 
 /* Called at the end of the race loading, while the loading screen is still shown: the OpenGL driver uploads all
  * textures of the race now instead of on first sight. On the Switch each upload costs about 2 ms, so the textures

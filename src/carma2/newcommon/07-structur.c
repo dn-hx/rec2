@@ -753,6 +753,9 @@ void C2_HOOK_FASTCALL RaceCompleted(tRace_over_reason pReason) {
         static const char* const reasons[] = { "laps or checkpoints done", "all pedestrians killed", "all opponents wasted",
             "smash target reached", "abandoned", "out of time", "player wasted", "other (7)", "other (8)", "other (9)" };
 
+        if (gRec2_prewarm_report_hook != NULL) {
+            gRec2_prewarm_report_hook(); /* TEST-AID: PREWARMUSE */
+        }
         fprintf(stderr, "RACE OVER reason=%d (%s) time=%u\n", (int)pReason,
             (unsigned)pReason < sizeof(reasons) / sizeof(reasons[0]) ? reasons[pReason] : "?", (unsigned)GetTotalTime());
     }
